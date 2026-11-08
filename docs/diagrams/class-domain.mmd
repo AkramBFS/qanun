@@ -1,1 +1,62 @@
-%% TODO(Lead): paste Mermaid domain class diagram source here
+classDiagram
+  class LegalText {
+    +int id
+    +string kind
+    +string number
+    +date date_signed
+    +int norm_rank
+    +bool is_interpretation
+  }
+  class Article {
+    +int id
+    +string number
+    +date abrogated_on
+  }
+  class ArticleVersion {
+    +int id
+    +string content
+    +date valid_from
+    +date valid_to
+    +is_in_force(date) bool
+  }
+  class TextRelation {
+    +string relation_type
+    +date effective_date
+    +string evidence_snippet
+    +bool validated
+  }
+  class RuleCard {
+    +string name
+    +dict conditions
+    +dict conclusion
+    +bool validated
+  }
+  class Concept {
+    +string label_fr
+    +synonyms() list
+    +descendants() list
+  }
+  class Claim {
+    +string sentence
+    +int article_version_id
+    +string quote
+  }
+  class Answer {
+    +string short_answer
+    +string explanation
+    +string confidence
+    +bool refused
+  }
+  class VerificationReport {
+    +bool passed
+    +list failures
+  }
+  LegalText "1" *-- "many" Article : defines
+  Article "1" *-- "1..many" ArticleVersion : has
+  LegalText "1" --> "many" TextRelation : source
+  TextRelation --> Article : targets
+  ArticleVersion "1" --> "many" RuleCard : formalised by
+  Article "many" -- "many" Concept : tagged with
+  Answer "1" *-- "many" Claim : made of
+  Claim --> ArticleVersion : cites
+  Answer "1" --> "1" VerificationReport : checked by

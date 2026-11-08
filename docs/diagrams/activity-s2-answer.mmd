@@ -1,1 +1,23 @@
-%% TODO(Lead): paste Mermaid answer pipeline activity diagram source here
+flowchart TD
+  A[User submits question] --> B[Normalize and detect date]
+  B --> C[Query analysis by LLM]
+  C --> D{In scope?}
+  D -- no --> R[Refusal with closest articles]
+  D -- yes --> E[Ontology expansion]
+  E --> F[Hybrid retrieval filtered by date]
+  F --> G{Best score above threshold?}
+  G -- no --> R
+  G -- yes --> H[Graph expansion and norm ranking]
+  H --> I{Practical case?}
+  I -- no --> K[Generate claims as JSON]
+  I -- yes --> J{All needed facts known?}
+  J -- no --> CL[Ask one clarification question]
+  J -- yes --> RC[Rule engine and calculator]
+  RC --> K
+  K --> L{Verifier passes?}
+  L -- yes --> M[Compose answer a b c d with confidence]
+  L -- no --> N{Retry already used?}
+  N -- no --> K
+  N -- yes --> R
+  M --> Z[Display with clickable citations]
+  R --> Z

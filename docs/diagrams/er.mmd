@@ -1,1 +1,142 @@
-%% TODO(Lead): paste Mermaid ER diagram source here
+erDiagram
+  SOURCE ||--o{ JO_ISSUE : provides
+  JO_ISSUE ||--o{ LEGAL_TEXT : contains
+  LEGAL_TEXT ||--o{ STRUCTURAL_UNIT : has
+  STRUCTURAL_UNIT ||--o{ STRUCTURAL_UNIT : parent_of
+  LEGAL_TEXT ||--o{ ARTICLE : defines
+  STRUCTURAL_UNIT ||--o{ ARTICLE : groups
+  ARTICLE ||--|{ ARTICLE_VERSION : has_versions
+  LEGAL_TEXT ||--o{ ARTICLE_VERSION : introduces
+  LEGAL_TEXT ||--o{ TEXT_RELATION : source_of
+  LEGAL_TEXT ||--o{ TEXT_RELATION : target_of
+  ARTICLE ||--o{ TEXT_RELATION : targeted_by
+  CONCEPT ||--o{ CONCEPT : parent_of
+  CONCEPT ||--o{ CONCEPT_SYNONYM : has
+  ARTICLE ||--o{ ARTICLE_CONCEPT : tagged
+  CONCEPT ||--o{ ARTICLE_CONCEPT : tags
+  ARTICLE_VERSION ||--o{ RULE_CARD : formalised_by
+  ARTICLE_VERSION ||--o| ARTICLE_EMBEDDING : embedded_as
+  QA_RUN ||--o{ QA_RESULT : records
+  QA_TEST ||--o{ QA_RESULT : evaluated_in
+
+  SOURCE {
+    int id PK
+    string name
+    string base_url
+    string licence
+    boolean robots_allowed
+  }
+  JO_ISSUE {
+    int id PK
+    int source_id FK
+    int year
+    string number
+    string language
+    string pdf_url
+    string pdf_path
+    string sha256
+    string extraction_method
+    int page_count
+  }
+  LEGAL_TEXT {
+    int id PK
+    int jo_issue_id FK
+    string kind
+    string number
+    date date_signed
+    string title
+    int norm_rank
+    boolean is_interpretation
+    float relevance_score
+    boolean relevance_manual
+    text raw_text
+    int page_start
+    int page_end
+  }
+  STRUCTURAL_UNIT {
+    int id PK
+    int legal_text_id FK
+    int parent_id FK
+    string level
+    string label
+    int order_idx
+  }
+  ARTICLE {
+    int id PK
+    int legal_text_id FK
+    int unit_id FK
+    string number
+    date abrogated_on
+    int abrogated_by_text_id FK
+  }
+  ARTICLE_VERSION {
+    int id PK
+    int article_id FK
+    int introduced_by_text_id FK
+    text content
+    date valid_from
+    date valid_to
+    string content_hash
+    int page_ref
+  }
+  TEXT_RELATION {
+    int id PK
+    int from_text_id FK
+    int to_text_id FK
+    int to_article_id FK
+    string relation_type
+    date effective_date
+    text evidence_snippet
+    boolean validated
+  }
+  CONCEPT {
+    int id PK
+    int parent_id FK
+    string label_fr
+  }
+  CONCEPT_SYNONYM {
+    int id PK
+    int concept_id FK
+    string term
+  }
+  ARTICLE_CONCEPT {
+    int article_id FK
+    int concept_id FK
+  }
+  RULE_CARD {
+    int id PK
+    int article_version_id FK
+    string name
+    json conditions
+    json conclusion
+    boolean validated
+  }
+  ARTICLE_EMBEDDING {
+    int article_version_id PK
+    string model
+    blob vector
+  }
+  QA_TEST {
+    int id PK
+    string question
+    string level
+    text expected_answer
+    json expected_version_ids
+    date as_of_date
+    boolean should_refuse
+  }
+  QA_RUN {
+    int id PK
+    datetime started_at
+    json config
+  }
+  QA_RESULT {
+    int id PK
+    int run_id FK
+    int test_id FK
+    json retrieved_ids
+    int rank_of_expected
+    boolean citation_valid
+    boolean refused
+    float score
+  }

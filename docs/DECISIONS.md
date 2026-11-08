@@ -37,10 +37,10 @@ This document records the architectural and engineering decisions for Jurideazor
 ## Pending Decisions
 
 - **P-001: Effective-date rule for amendments**
-  - Clarify whether the effective date of an amendment defaults to the publication date in the Journal officiel or the date specified in the text's enacting clause.
+  - Use the date explicitly stated in the amending text; otherwise fall back to the JORADP publication date. Confirm against one or two real amending texts in P2 before treating as final.
 - **P-002: Dev / held-out split rule for benchmark evaluation**
   - Establish exact splitting methodology and ratio for the curated evaluation test set (F7.1).
 - **P-003: Language of code and documentation**
   - Retain English as the sole language for code, comments, docstrings, commit messages, and PRs per AGENTS.md, with Arabic/French reserved for legal domain text.
 - **P-004: Gemini model name**
-  - Specify the precise Gemini model identifier (e.g. `gemini-1.5-pro`, `gemini-2.0-flash`) imposed by course guidelines and set via `LLM_MODEL`.
+  - The professor will announce the real Gemini model identifier. Leave `LLM_MODEL` empty and `LLM_MODE=fake` until announced.

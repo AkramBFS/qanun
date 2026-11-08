@@ -1,1 +1,101 @@
-%% TODO(Lead): paste Mermaid services class diagram source here
+classDiagram
+  class LLMGateway {
+    +generate_json(prompt, schema) dict
+    +call_count() int
+    -cache_lookup(key)
+  }
+  class JoradpCollector {
+    +load_index() list
+    +is_allowed(url) bool
+    +download(issue) path
+  }
+  class PdfExtractor {
+    <<abstract>>
+    +extract(path) list
+  }
+  class TextPdfExtractor
+  class OcrPdfExtractor
+  class IssueSplitter {
+    +split(pages) list
+  }
+  class RelevanceFilter {
+    +score(text) float
+    +decide(text) bool
+  }
+  class ArticleSegmenter {
+    +segment(text) list
+  }
+  class RelationExtractor {
+    +extract(text) list
+  }
+  class VersionManager {
+    +apply(relation)
+    +as_of(article_id, date) ArticleVersion
+    +diff(v1, v2) string
+  }
+  class Retriever {
+    <<interface>>
+    +search(query, date, k) list
+  }
+  class Bm25Retriever
+  class DenseRetriever
+  class HybridRetriever {
+    +search(query, date, k) list
+    -rrf_fuse(rankings) list
+  }
+  class OntologyService {
+    +expand(query) list
+  }
+  class GraphService {
+    +neighbors(article_id) list
+    +rank_by_norm(articles) list
+  }
+  class QueryAnalyzer {
+    +analyze(question) Analysis
+  }
+  class RuleEngine {
+    +forward_chain(facts, rules) Trace
+  }
+  class Calculator {
+    +seniority(start, end) dict
+    +add_period(date, n, unit) date
+  }
+  class AnswerGenerator {
+    +generate(question, articles, facts) Answer
+  }
+  class CitationVerifier {
+    +verify(answer, date) VerificationReport
+  }
+  class AnswerPipeline {
+    +run(question) Answer
+  }
+  class EvalRunner {
+    +run_all(config) RunReport
+  }
+  PdfExtractor <|-- TextPdfExtractor
+  PdfExtractor <|-- OcrPdfExtractor
+  Retriever <|.. Bm25Retriever
+  Retriever <|.. DenseRetriever
+  Retriever <|.. HybridRetriever
+  HybridRetriever o-- Bm25Retriever
+  HybridRetriever o-- DenseRetriever
+  JoradpCollector --> PdfExtractor
+  PdfExtractor --> IssueSplitter
+  IssueSplitter --> RelevanceFilter
+  RelevanceFilter --> ArticleSegmenter
+  ArticleSegmenter --> RelationExtractor
+  RelationExtractor --> VersionManager
+  RelevanceFilter ..> LLMGateway
+  RelationExtractor ..> LLMGateway
+  QueryAnalyzer ..> LLMGateway
+  AnswerGenerator ..> LLMGateway
+  AnswerPipeline o-- QueryAnalyzer
+  AnswerPipeline o-- OntologyService
+  AnswerPipeline o-- HybridRetriever
+  AnswerPipeline o-- GraphService
+  AnswerPipeline o-- RuleEngine
+  AnswerPipeline o-- Calculator
+  AnswerPipeline o-- AnswerGenerator
+  AnswerPipeline o-- CitationVerifier
+  HybridRetriever ..> VersionManager : date filter
+  EvalRunner ..> AnswerPipeline
