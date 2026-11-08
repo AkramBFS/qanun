@@ -1,0 +1,49 @@
+default_install_hook_types: [pre-commit, pre-push]
+exclude: ^AGENTS\.md$
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.4
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: detect-private-key
+
+  - repo: local
+    hooks:
+      - id: forbid-secrets
+        name: forbid secrets and raw data
+        entry: python tools/hooks/forbid_secrets.py
+        language: system
+        stages: [pre-commit]
+
+      - id: check-tags
+        name: check tag contracts
+        entry: python tools/check_tags.py
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+
+      - id: build-feature-index
+        name: build feature index
+        entry: python tools/build_feature_index.py
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+
+      - id: pre-push
+        name: check protected branch push policy
+        entry: python tools/hooks/pre_push.py
+        language: system
+        stages: [pre-push]
+        always_run: true
+        pass_filenames: false

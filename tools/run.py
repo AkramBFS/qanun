@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""Unified CLI task runner for Jurideazor across all operating systems."""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def get_venv_python() -> Path:
+    """Locate the virtual environment Python interpreter."""
+    if sys.platform == "win32":
+        venv_py = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
+    else:
+        venv_py = REPO_ROOT / ".venv" / "bin" / "python"
+
+    if venv_py.is_file():
+        return venv_py
+    return Path(sys.executable)
+
+
+def get_npm_cmd() -> str:
+    """Return npm command suitable for the current operating system."""
+    if sys.platform == "win32":
+        return shutil.which("npm.cmd") or "npm"
+    return shutil.which("npm") or "npm"
+
+
+def run_command(
+    cmd: list[str],
+    cwd: Path | None = None,
+    extra_env: dict[str, str] | None = None,
+) -> int:
+    """Run a subprocess command and stream output."""
+    env = os.environ.copy()
+    # Ensure backend and repo root are in PYTHONPATH
+    backend_path = str(REPO_ROOT / "backend")
+    repo_path = str(REPO_ROOT)
+    existing_pythonpath = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = (
+        f"{backend_path}{os.pathsep}{repo_path}{os.pathsep}{existing_pythonpath}"
+        if existing_pythonpath
+        else f"{backend_path}{os.pathsep}{repo_path}"
+    )
+    if extra_env:
+        env.update(extra_env)
+
+    try:
+        proc = subprocess.run(cmd, check=False, cwd=cwd or REPO_ROOT, env=env)
+        return proc.returncode
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"Error executing {' '.join(cmd)}: {e}", file=sys.stderr)
+        return 1
+
+
+def cmd_setup(args: list[str]) -> int:
+    """Bootstrap local environment: create .venv, install dependencies and git hooks."""
+    print("=== [Jurideazor] Setting up environment ===")
+    venv_dir = REPO_ROOT / ".venv"
+    if not venv_dir.is_dir():
+        print(f"Creating virtual environment at {venv_dir}...")
+        rc = run_command([sys.executable, "-m", "venv", str(venv_dir)])
+        if rc != 0:
+            return rc
+
+    py = str(get_venv_python())
+
+    print("\nInstalling backend requirements-dev...")
+    req_file = REPO_ROOT / "backend" / "requirements-dev.txt"
+    rc = run_command([py, "-m", "pip", "install", "-r", str(req_file)])
+    if rc != 0:
+        return rc
+
+    frontend_dir = REPO_ROOT / "frontend"
+    if (frontend_dir / "package.json").is_file():
+        print("\nInstalling frontend npm dependencies...")
+        npm = get_npm_cmd()
+        rc = run_command([npm, "install"], cwd=frontend_dir)
+        if rc != 0:
+            return rc
+
+    print("\nInstalling pre-commit hooks for pre-commit and pre-push...")
+    rc = run_command(
+        [
+            py,
+            "-m",
+            "pre_commit",
+            "install",
+            "--hook-type",
+            "pre-commit",
+            "--hook-type",
+            "pre-push",
+        ]
+    )
+    if rc != 0:
+        return rc
+
+    print("\nSetup completed successfully.")
+    return 0
+
+
+def cmd_dev_backend(args: list[str]) -> int:
+    """Run FastAPI development server with uvicorn."""
+    py = str(get_venv_python())
+    print("Starting FastAPI development server on http://localhost:8000 ...")
+    return run_command(
+        [py, "-m", "uvicorn", "app.main:app", "--reload", "--port", "8000"]
+    )
+
+
+def cmd_dev_frontend(args: list[str]) -> int:
+    """Run Vite development server."""
+    npm = get_npm_cmd()
+    frontend_dir = REPO_ROOT / "frontend"
+    print("Starting Vite development server on http://localhost:5173 ...")
+    return run_command([npm, "run", "dev"], cwd=frontend_dir)
+
+
+def cmd_test(args: list[str]) -> int:
+    """Run pytest suite across backend and tools offline."""
+    py = str(get_venv_python())
+    test_paths = [
+        str(REPO_ROOT / "backend" / "tests"),
+        str(REPO_ROOT / "tools" / "tests"),
+    ]
+    # Filter only existing directories
+    existing_paths = [p for p in test_paths if Path(p).is_dir()]
+    cmd = [py, "-m", "pytest", "-c", str(REPO_ROOT / "backend" / "pyproject.toml")]
+    cmd.extend(existing_paths)
+    cmd.extend(args)
+    return run_command(cmd, extra_env={"LLM_MODE": "fake"})
+
+
+def cmd_lint(args: list[str]) -> int:
+    """Run code formatting checks, ruff linter, tag contract check, and frontend linter."""
+    py = str(get_venv_python())
+    print("Checking backend & tools with ruff...")
+    rc = run_command([py, "-m", "ruff", "check", "backend", "tools"])
+    if rc != 0:
+        return rc
+
+    print("Checking formatting with ruff format...")
+    rc = run_command([py, "-m", "ruff", "format", "--check", "backend", "tools"])
+    if rc != 0:
+        return rc
+
+    print("Verifying tag contracts with check_tags.py...")
+    rc = run_command([py, str(REPO_ROOT / "tools" / "check_tags.py")])
+    if rc != 0:
+        return rc
+
+    frontend_pkg = REPO_ROOT / "frontend" / "package.json"
+    if frontend_pkg.is_file():
+        print("Linting frontend...")
+        npm = get_npm_cmd()
+        rc = run_command([npm, "run", "lint"], cwd=REPO_ROOT / "frontend")
+        if rc != 0:
+            return rc
+
+    print("\nAll lint checks passed.")
+    return 0
+
+
+def cmd_format(args: list[str]) -> int:
+    """Automatically fix lint issues and format Python files."""
+    py = str(get_venv_python())
+    print("Applying ruff fixes...")
+    run_command([py, "-m", "ruff", "check", "--fix", "backend", "tools"])
+    print("Formatting code with ruff format...")
+    return run_command([py, "-m", "ruff", "format", "backend", "tools"])
+
+
+def cmd_index(args: list[str]) -> int:
+    """Regenerate or verify docs/FEATURE_INDEX.md."""
+    py = str(get_venv_python())
+    cmd = [py, str(REPO_ROOT / "tools" / "build_feature_index.py")]
+    cmd.extend(args)
+    return run_command(cmd)
+
+
+def cmd_where(args: list[str]) -> int:
+    """Find code locations for a feature ID or prefix."""
+    py = str(get_venv_python())
+    # Handle F=<ID> syntax from Make
+    cleaned_args: list[str] = []
+    for a in args:
+        if a.startswith("F="):
+            cleaned_args.append(a[2:])
+        else:
+            cleaned_args.append(a)
+    cmd = [py, str(REPO_ROOT / "tools" / "where.py")]
+    cmd.extend(cleaned_args)
+    return run_command(cmd)
+
+
+def cmd_demo(args: list[str]) -> int:
+    """Run console demo for a given feature ID."""
+    if not args:
+        print(
+            "Error: Feature ID required (e.g., python tools/run.py demo X3)",
+            file=sys.stderr,
+        )
+        return 1
+
+    raw_feat = args[0]
+    raw_feat = raw_feat.removeprefix("F=")
+
+    module_name = raw_feat.replace(".", "_").lower()
+    demo_file = REPO_ROOT / "backend" / "app" / "demos" / f"{module_name}.py"
+
+    if not demo_file.is_file():
+        print(f"No demo registered yet for feature '{raw_feat}'.")
+        return 0
+
+    py = str(get_venv_python())
+    return run_command([py, "-m", f"app.demos.{module_name}"])
+
+
+def cmd_drill(args: list[str]) -> int:
+    """Select a random implemented feature to practice oral defence explanation."""
+    py = str(get_venv_python())
+    cmd = [py, str(REPO_ROOT / "tools" / "drill.py")]
+    cmd.extend(args)
+    return run_command(cmd)
+
+
+def cmd_eval(args: list[str]) -> int:
+    """Evaluation runner placeholder (F7.2)."""
+    print("Feature F7.2 (Evaluation runner) is not implemented yet.")
+    return 0
+
+
+def cmd_db_init(args: list[str]) -> int:
+    """Database schema initialization placeholder (X2)."""
+    print("Feature X2 (Database initialization) is not implemented yet.")
+    return 0
+
+
+COMMANDS = {
+    "setup": cmd_setup,
+    "dev-backend": cmd_dev_backend,
+    "dev-frontend": cmd_dev_frontend,
+    "test": cmd_test,
+    "lint": cmd_lint,
+    "format": cmd_format,
+    "index": cmd_index,
+    "where": cmd_where,
+    "demo": cmd_demo,
+    "drill": cmd_drill,
+    "eval": cmd_eval,
+    "db-init": cmd_db_init,
+}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Jurideazor project task runner.")
+    parser.add_argument("command", choices=list(COMMANDS.keys()), help="Task to run")
+    parser.add_argument(
+        "args", nargs=argparse.REMAINDER, help="Additional task arguments"
+    )
+
+    parsed = parser.parse_args()
+    handler = COMMANDS[parsed.command]
+    return handler(parsed.args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,29 @@
+flowchart TD
+  A[Operator starts collection] --> B[Load JO index and build list]
+  B --> C[Pick next issue]
+  C --> D{Hash already stored?}
+  D -- yes --> C
+  D -- no --> E{robots txt allows?}
+  E -- no --> X[Log and skip] --> C
+  E -- yes --> F[Download with rate limit]
+  F --> G{Download ok?}
+  G -- no --> H{Retries left?}
+  H -- yes --> F
+  H -- no --> Y[Mark failed and log] --> C
+  G -- yes --> I{PDF has text layer?}
+  I -- yes --> J[Extract text with PyMuPDF]
+  I -- no --> K[OCR with Tesseract]
+  J --> L[Split issue into individual texts]
+  K --> L
+  L --> M[Score relevance by keywords]
+  M --> N{Score band}
+  N -- high --> P[Keep]
+  N -- low --> Q[Discard and log]
+  N -- borderline --> O[LLM classification cached]
+  O --> P
+  O --> Q
+  P --> R[Store legal_text with metadata and source link]
+  R --> S[Segment into articles]
+  S --> T[Extract relations]
+  T --> U[Apply versions]
+  U --> C

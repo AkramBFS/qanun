@@ -1,0 +1,23 @@
+[project]
+name = "jurideazor-backend"
+version = "0.1.0"
+description = "Jurideazor backend service"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.162.2",
+    "uvicorn==0.54.0",
+    "pydantic==2.14.3",
+    "python-dotenv==1.2.4",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "backend/tests", "tools/tests"]
+pythonpath = [".", "backend"]

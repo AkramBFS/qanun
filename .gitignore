@@ -1,0 +1,32 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+
+# Environment & Secrets
+.env
+
+# Databases
+*.sqlite
+*.sqlite3
+*.db
+
+# Operating System
+.DS_Store
+Thumbs.db
+
+# Data directories (ignore contents, preserve .gitkeep)
+data/raw/*
+!data/raw/.gitkeep
+data/interim/*
+!data/interim/.gitkeep
+data/db/*
+!data/db/.gitkeep
