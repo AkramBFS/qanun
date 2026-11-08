@@ -25,6 +25,10 @@ python tools/run.py dev-frontend  # Vite React on http://localhost:5173
 
 On systems with `make`, standard targets such as `make setup`, `make test`, and `make lint` are also available.
 
+### Windows
+
+On Windows (where `make` is typically unavailable by default), run commands in **Git Bash** or **PowerShell 7** using `python tools/run.py <target>` (e.g., `python tools/run.py setup`, `python tools/run.py where X3`, `python tools/run.py demo X3`).
+
 ## Git Workflow & Branch Model
 
 We follow a strict branch hierarchy:
