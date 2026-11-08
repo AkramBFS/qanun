@@ -1,0 +1,46 @@
+# Architectural Decision Records (ADR)
+
+This document records the architectural and engineering decisions for Jurideazor.
+
+## ADR Template
+
+- **ID**: `D-XXX`
+- **Status**: Accepted | Deprecated | Superseded
+- **Context**: Context and problem statement.
+- **Decision**: The selected solution.
+- **Consequences**: Trade-offs, benefits, and obligations.
+
+---
+
+## Accepted Decisions
+
+### D-001: Monorepo with strict branch hierarchy and squash merges into dev
+- **Status**: Accepted
+- **Context**: The project combines backend, frontend, tools, documentation, and evaluation assets. Multiple students collaborate on distinct features.
+- **Decision**: Maintain a single monorepo with `main` <- `dev` <- `feature/x`. `main` and `dev` are protected. All feature branches PR into `dev` and are squash-merged upon approval and green CI. Only the Lead merges `dev` into `main` at milestone gates.
+- **Consequences**: Clean, bisectable history on `dev`; no accidental breaking commits on protected branches.
+
+### D-002: SQLite with FTS5, NumPy vector search, hand-written pipeline, no orchestration frameworks
+- **Status**: Accepted
+- **Context**: High inspectability and deterministic execution are required. Orchestration frameworks (LangChain, LlamaIndex, CrewAI) add unnecessary abstraction layers and make oral defence explanations difficult.
+- **Decision**: Use SQLite with FTS5 for BM25 search, NumPy for local cosine similarity ranking, and hand-written Python functions for the Q0–Q8 pipeline.
+- **Consequences**: Every line of execution is transparent and explainable by team members; zero heavy external agent dependencies.
+
+### D-003: LLM_MODE=fake in automated tests and CI
+- **Status**: Accepted
+- **Context**: Automated tests and CI pipelines must run offline, deterministically, fast, and without leaking or requiring secret API keys.
+- **Decision**: Set `LLM_MODE=fake` as default in tests and CI. `LLMGateway` returns canned or deterministic test responses when `LLM_MODE=fake`.
+- **Consequences**: CI never hits external APIs, costs zero tokens, and cannot fail due to network instability.
+
+---
+
+## Pending Decisions
+
+- **P-001: Effective-date rule for amendments**
+  - Clarify whether the effective date of an amendment defaults to the publication date in the Journal officiel or the date specified in the text's enacting clause.
+- **P-002: Dev / held-out split rule for benchmark evaluation**
+  - Establish exact splitting methodology and ratio for the curated evaluation test set (F7.1).
+- **P-003: Language of code and documentation**
+  - Retain English as the sole language for code, comments, docstrings, commit messages, and PRs per AGENTS.md, with Arabic/French reserved for legal domain text.
+- **P-004: Gemini model name**
+  - Specify the precise Gemini model identifier (e.g. `gemini-1.5-pro`, `gemini-2.0-flash`) imposed by course guidelines and set via `LLM_MODEL`.
