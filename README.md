@@ -1,251 +1,49 @@
-# Qanun AI
+# Jurideazor
 
-> **Making Algerian legislation easier to find, understand, and navigate.**
+Jurideazor is an answer engine for Algerian labour law (Loi 90-11 and modifying texts).
+It collects official legal texts, tracks article versions over time, and retrieves answers with verifiable citations.
+Built for university module RCR (M1-IA, UC2), emphasizing deterministic verification where code decides and the LLM reads and writes.
 
-Qanun AI is an AI-powered legal information platform focused on **Algerian legislation, regulations, rights, and legal information**.
+## Quickstart
 
-The system combines **deterministic legal search, semantic retrieval, structured legal data, and retrieval-augmented generation (RAG)** to help users find relevant legal provisions and understand them through natural-language explanations.
+Bootstrap the local development environment and run tests:
 
-The goal is not to replace legal professionals.
+```bash
+# 1. Setup virtual environment, dependencies, and git hooks
+python tools/run.py setup
 
-The goal is to make authoritative legal information significantly easier to discover and understand.
+# 2. Run backend and tools tests offline
+python tools/run.py test
 
-## What It Does
+# 3. Run code quality checks (linting, formatting, tag validation)
+python tools/run.py lint
 
-A user can ask a natural-language question such as:
-
-> "What rights does an employee have regarding annual leave?"
-
-The system identifies the relevant legal context, retrieves the appropriate legislation and provisions, and produces an explanation grounded in those sources.
-
-Users can also bypass the conversational interface and perform structured legal research directly.
-
-## Core Capabilities
-
-### Natural-Language Legal Questions
-
-Users can ask questions about Algerian laws and rights using everyday language.
-
-### Deterministic Legal Search
-
-Advanced search allows users to search legislation using structured criteria such as:
-
-* Document type
-* Law or regulation
-* Article
-* Topic
-* Publication date
-* Effective date
-* Status
-* Keywords
-* Language
-
-### Hybrid Retrieval
-
-The retrieval system combines:
-
-* Traditional keyword search
-* Semantic vector search
-* Metadata filtering
-* Result ranking
-* Reranking
-
-This allows exact legal terminology and conceptual queries to work together.
-
-### RAG-Based Explanations
-
-Retrieved legal sources are provided to an LLM as context.
-
-The model then produces a natural-language explanation while remaining grounded in the retrieved material.
-
-```text
-User Question
-      │
-      ▼
-Query Understanding
-      │
-      ▼
-Hybrid Retrieval
- ┌────┴─────┐
- ▼          ▼
-Keyword    Vector
-Search     Search
- └────┬─────┘
-      ▼
-   Reranking
-      │
-      ▼
-Relevant Legal Provisions
-      │
-      ▼
-      LLM
-      │
-      ▼
-Explanation + Sources
+# 4. Start development servers
+python tools/run.py dev-backend   # FastAPI on http://localhost:8000
+python tools/run.py dev-frontend  # Vite React on http://localhost:5173
 ```
 
-### Source Citations
+On systems with `make`, standard targets such as `make setup`, `make test`, and `make lint` are also available.
 
-Answers should point users back to the underlying legal material rather than presenting an unsupported AI-generated response.
+## Git Workflow & Branch Model
 
-Users should be able to inspect:
-
-* The source document
-* Relevant article
-* Publication information
-* Relevant passage
-* Related legislation
-
-### Legal Version Tracking
-
-Legislation can change over time.
-
-The system therefore aims to represent relationships such as:
+We follow a strict branch hierarchy:
 
 ```text
-Original Law
-     │
-     ├── Amendment
-     │
-     ├── Amendment
-     │
-     └── Current Version
+main (protected)
+  ^
+  |
+dev (protected)
+  ^
+  |
+feature/<ID>-<slug> | fix/<slug> | chore/<slug> | docs/<slug> | test/<slug> | refactor/<slug>
 ```
 
-This allows the system to distinguish historical legislation from the currently applicable version where sufficient data is available.
+- Direct commits and pushes to `main` and `dev` are strictly forbidden.
+- Work branches branch from `dev` and pull requests target `dev`.
+- Every pull request requires green CI checks and review approval.
 
-### Arabic and French
+## Documentation & Rules
 
-The platform is designed around the bilingual nature of Algerian legal information, supporting legal research across Arabic and French sources.
-
-## Architecture
-
-```text
-                 Legal Sources
-                      │
-          ┌───────────┴───────────┐
-          │                       │
-       Official              Legal Documents
-       Portals                  / Sources
-          │                       │
-          └───────────┬───────────┘
-                      ▼
-                Ingestion Layer
-                      │
-                      ▼
-             Parsing / OCR / Cleaning
-                      │
-                      ▼
-             Legal Normalization
-                      │
-          ┌───────────┴───────────┐
-          ▼                       ▼
-    Structured Store          Vector Store
-          │                       │
-          └───────────┬───────────┘
-                      ▼
-               Hybrid Retrieval
-                      │
-                      ▼
-                  Reranking
-                      │
-                      ▼
-                 LLM / RAG
-                      │
-                      ▼
-            Answer + Citations
-```
-
-## Legal Data Model
-
-The underlying data model is intended to represent more than isolated document chunks.
-
-Potential entities include:
-
-```text
-Law
-Regulation
-Article
-Amendment
-Jurisdiction
-Publication
-Effective Date
-Legal Status
-Source
-```
-
-Relationships between these entities can allow the system to represent how legislation evolves over time.
-
-## Data Engineering
-
-The quality of a legal AI system depends heavily on the quality and structure of its underlying legal corpus.
-
-The ingestion pipeline therefore focuses on:
-
-```text
-Source Documents
-       │
-       ▼
-Document Acquisition
-       │
-       ▼
-Parsing / OCR
-       │
-       ▼
-Cleaning
-       │
-       ▼
-Legal Structure Extraction
-       │
-       ▼
-Metadata Extraction
-       │
-       ▼
-Version / Relationship Detection
-       │
-       ▼
-Structured Database + Vector Index
-```
-
-## Design Principles
-
-Qanun AI is built around several principles:
-
-**Source-first**
-The system should prioritize authoritative legal material.
-
-**Retrieval before generation**
-The LLM should explain retrieved information rather than inventing legal answers from memory.
-
-**Traceability**
-Users should be able to inspect the material behind an answer.
-
-**Structured search + AI**
-Conversational AI should complement traditional legal research rather than replace it.
-
-**Uncertainty awareness**
-The system should distinguish between retrieved facts, interpretations, and information that requires professional legal advice.
-
-## Project Goals
-
-The project explores how modern information-retrieval and language-model technologies can be applied to Algerian legal information.
-
-The long-term vision is a platform that combines:
-
-> **Legal search + structured legislation + AI assistance + source-grounded explanations.**
-
-## Project Status
-
-🚧 **Early-stage / Prototype**
-
-The initial development focuses on legal-data ingestion, document structuring, hybrid retrieval, RAG evaluation, and the first user-facing research workflows.
-
-## Disclaimer
-
-Qanun AI is an information and research tool, not a law firm or substitute for professional legal advice.
-
-Legal information can change, and users should verify important matters against authoritative sources and qualified legal professionals.
-
-## License
-
-License information will be added as the project matures.
+- [AGENTS.md](AGENTS.md): Binding repository rules, architecture constraints, and tag contracts.
+- [docs/README.md](docs/README.md): Project architecture, design decisions, use cases, and diagrams.
