@@ -1,0 +1,273 @@
+{
+  "_notice": "FAKE FIXTURE FOR UI DEVELOPMENT AND TESTS — All values are synthetic placeholders (« ‹…› »).",
+  "collecte": {
+    "model_calls_used": 4,
+    "sources_registry": [
+      {
+        "source": "Journal officiel (JORADP — SGG)",
+        "licence": "Domaine public / publication officielle",
+        "robots_verdict": "autorise",
+        "robots_label": "Autorisé (délai 2 s respecté)",
+        "last_status": "Synchronisé · ‹date›"
+      },
+      {
+        "source": "WIPO Lex (textes consolidés de référence)",
+        "licence": "Usage académique & recherche",
+        "robots_verdict": "autorise",
+        "robots_label": "Autorisé",
+        "last_status": "Vérifié · ‹date›"
+      },
+      {
+        "source": "Portail Ministère du Commerce (recueil juridique)",
+        "licence": "Restreint",
+        "robots_verdict": "bloque",
+        "robots_label": "Interdit par robots.txt — jamais récupéré (E02)",
+        "last_status": "Verrouillé par règle"
+      }
+    ],
+    "relevance_band": {
+      "haute": 14,
+      "limite": 4,
+      "basse": 19,
+      "borderline_model_decided": 4
+    },
+    "runs": [
+      {
+        "id": "RUN-‹2026-01› (FAKE)",
+        "start_time": "Aujourd'hui · 14 h 10",
+        "duration": "2 min 14 s",
+        "summary": "8 numéros · 4 nouveaux · 1 doublon · 1 bloqué · 1 échec · 1 OCR faible",
+        "groups": [
+          { "stage": "Collecter", "code_tag": "F1.2 · PoliteDownloader.fetch", "actor": "code", "summary": "Téléchargement avec respect de robots.txt et empreinte SHA-256" },
+          { "stage": "Lire", "code_tag": "F1.3 · PdfExtractor.extract", "actor": "code", "summary": "Extraction PyMuPDF (texte) et repli OCR Tesseract pour scans antérieurs à 2002" },
+          { "stage": "Découper", "code_tag": "F1.4 · IssueSplitter.split", "actor": "code", "summary": "Découpage d'un numéro du JO en textes individuels" },
+          { "stage": "Filtrer", "code_tag": "F1.5 · RelevanceFilter.score", "actor": "model", "summary": "Mots-clés + arbitrage par le modèle sur 4 cas limites (en cache)" },
+          { "stage": "Structurer", "code_tag": "F2.1 · ArticleSegmenter.segment", "actor": "code", "summary": "Segmentation en articles, hiérarchie et extraction des relations" },
+          { "stage": "Versionner", "code_tag": "F3.2 · VersionTimeline.apply", "actor": "code", "summary": "Application des amendements et fermeture des versions précédentes" }
+        ],
+        "items": [
+          { "id": "item-1", "title": "JO n° ‹n-1› · Loi ‹n› (FAKE)", "steps_done": 6, "steps_total": 6, "status": "nouveau", "label": "Nouveau" },
+          { "id": "item-2", "title": "JO n° ‹n-2› · Ordonnance ‹n-mod› (FAKE)", "steps_done": 6, "steps_total": 6, "status": "conserve", "label": "Conservé" },
+          { "id": "item-3", "title": "JO n° ‹n-1› (seconde copie SHA-256 identique)", "steps_done": 1, "steps_total": 6, "status": "doublon", "label": "Doublon ignoré" },
+          { "id": "item-4", "title": "Source externe restreinte (robots.txt Disallow)", "steps_done": 1, "steps_total": 6, "status": "bloque", "label": "Bloqué par robots.txt · jamais récupéré" },
+          { "id": "item-5", "title": "JO n° ‹n-scan› · Scan ancien dégradé (FAKE)", "steps_done": 2, "steps_total": 6, "status": "ocr_faible", "label": "OCR de faible qualité · hors index" },
+          { "id": "item-6", "title": "JO n° ‹n-err› · Serveur distant indisponible", "steps_done": 1, "steps_total": 6, "status": "echec", "label": "Échec après 3 essais" },
+          { "id": "item-7", "title": "JO n° ‹n-hs› · Décret hors droit du travail", "steps_done": 4, "steps_total": 6, "status": "hors_sujet", "label": "Hors sujet" },
+          { "id": "item-8", "title": "JO n° ‹n-amb› · Amendement à cible ambiguë", "steps_done": 5, "steps_total": 6, "status": "a_relire", "label": "À relire" }
+        ],
+        "logs": [
+          { "time": "14:10:02", "level": "info", "msg": "[F1.1] Chargement de l'index JORADP (fixture FAKE) · 8 entrées." },
+          { "time": "14:10:04", "level": "info", "msg": "[F1.2] Empreinte SHA-256 déjà présente pour JO n° ‹n-1› → doublon ignoré (E04)." },
+          { "time": "14:10:07", "level": "warn", "msg": "[F1.2] URL bloquée par robots.txt (Ministère du Commerce) → aucun paquet envoyé (E02)." },
+          { "time": "14:10:15", "level": "warn", "msg": "[F1.3] Confiance OCR < seuil sur JO n° ‹n-scan› → marqué ocr_low_quality, maintenu hors index (E03)." },
+          { "time": "14:10:28", "level": "error", "msg": "[F1.2] Échec HTTP 503 sur JO n° ‹n-err› après 3 tentatives (backoff 1s, 2s, 4s) (E01)." },
+          { "time": "14:11:05", "level": "info", "msg": "[F1.5] Cas limite transmis à LLMGateway (cache hit) → classé pertinent." },
+          { "time": "14:12:14", "level": "info", "msg": "[F3.2] Mise à jour de la chronologie des versions terminée · 0 erreur SQLite." }
+        ]
+      }
+    ]
+  },
+  "revue": {
+    "categories": [
+      { "id": "relations", "label": "Relations non résolues", "validated_pct": 78, "pending_count": 2 },
+      { "id": "frontieres", "label": "Frontières ambiguës", "validated_pct": 88, "pending_count": 1 },
+      { "id": "regles", "label": "Fiches de règles", "validated_pct": 84, "pending_count": 1 },
+      { "id": "concepts", "label": "Étiquettes de concept", "validated_pct": 94, "pending_count": 1 }
+    ],
+    "items": [
+      {
+        "id": "rev-rel-1",
+        "category": "relations",
+        "type_label": "Relation",
+        "summary": "Ordonnance ‹n-mod› → modifie → Loi ‹n› · art. ‹n›",
+        "confidence": "0,74 · à confirmer",
+        "age": "2 h",
+        "source_meta": "JO n° ‹n› · p. ‹n› · Ordonnance ‹n-mod› (FAKE)",
+        "source_excerpt": "« Art. ‹k›. — Les dispositions de l'article ‹n› de la loi ‹n› sont modifiées et complétées comme suit à compter du 12 mars 1993 : la durée applicable à ‹notion› est portée à ‹valeur-v2›. »",
+        "highlighted_phrase": "Les dispositions de l'article ‹n› de la loi ‹n› sont modifiées et complétées comme suit à compter du 12 mars 1993",
+        "relation_data": {
+          "source_text": "Ordonnance ‹n-mod›",
+          "relation_type": "modifie",
+          "target_article": "Art. ‹n› · Loi ‹n›",
+          "effective_date": "12 mars 1993",
+          "effective_date_note": "Date explicite dans le texte"
+        }
+      },
+      {
+        "id": "rev-rel-2",
+        "category": "relations",
+        "type_label": "Relation (E07)",
+        "summary": "Arrêté ‹n-arrete› → modifie → ‹texte inconnu›",
+        "confidence": "0,42 · cible non résolue",
+        "age": "5 h",
+        "concurrent_warning": "Cet élément vient d'être modifié par ‹coéquipier›. Votre version remplace la sienne.",
+        "source_meta": "JO n° ‹n› · p. ‹n› · Arrêté ‹n-arrete› (FAKE)",
+        "source_excerpt": "« Art. ‹m›. — Sont modifiées les dispositions de l'instruction antérieure du ‹date-ancienne› relative au barème technique. »",
+        "highlighted_phrase": "Sont modifiées les dispositions de l'instruction antérieure du ‹date-ancienne›",
+        "relation_data": {
+          "source_text": "Arrêté ‹n-arrete›",
+          "relation_type": "modifie",
+          "target_article": "‹texte inconnu · E07›",
+          "effective_date": "‹date-arrete›",
+          "effective_date_note": "Date de publication utilisée par défaut (E09)"
+        }
+      },
+      {
+        "id": "rev-regle-1",
+        "category": "regles",
+        "type_label": "Fiche de règle",
+        "summary": "R-‹01› · Calcul de ‹notion› selon ancienneté (Loi ‹n› · art. ‹n›)",
+        "confidence": "Brouillon Modèle",
+        "age": "1 j",
+        "source_meta": "JO n° ‹n› · p. ‹n› · Loi ‹n› · art. ‹n› (v3 FAKE)",
+        "source_excerpt": "« Alinéa 2. — La durée applicable à ‹notion› est déterminée par la formule ‹formule-v3› et ne peut être inférieure au seuil de ‹seuil-v3› lorsque ‹condition-A› est établie. »",
+        "highlighted_phrase": "déterminée par la formule ‹formule-v3› et ne peut être inférieure au seuil de ‹seuil-v3› lorsque ‹condition-A› est établie",
+        "rule_data": {
+          "rule_id": "R-‹01› (FAKE)",
+          "conditions": ["contrat == ‹type›", "ancienneté >= ‹seuil›", "condition == ‹condition-A›"],
+          "conclusion": "résultat = max(‹formule-v3›, ‹seuil-v3›)",
+          "article_chip": "Loi ‹n› · art. ‹n› (v3)",
+          "raw_json": "{\n  \"rule_id\": \"R-01-FAKE\",\n  \"source_version\": \"fake-ver-1-v3\",\n  \"if\": [\n    { \"field\": \"contract_type\", \"op\": \"==\", \"value\": \"<type>\" },\n    { \"field\": \"seniority_periods\", \"op\": \">=\", \"value\": \"<seuil>\" }\n  ],\n  \"then\": {\n    \"target\": \"duration_result\",\n    \"formula\": \"max(n * coeff, seuil_v3)\"\n  }\n}"
+        }
+      },
+      {
+        "id": "rev-front-1",
+        "category": "frontieres",
+        "type_label": "Frontière d'article (E05)",
+        "summary": "Découpage ambigu entre Art. ‹n› et Art. ‹n› bis (Décret ‹n-decret›)",
+        "confidence": "0,61 · OCR",
+        "age": "1 j",
+        "source_meta": "JO n° ‹n› · p. ‹n› · Décret ‹n-decret› (FAKE)",
+        "source_excerpt": "« Art. ‹n›. — Dispositions générales sur ‹notion›. […] Art. ‹n› bis. — Le décompte s'opère à raison de ‹coefficient› par période entière de ‹période› accomplie. »",
+        "highlighted_phrase": "Art. ‹n› bis. — Le décompte s'opère",
+        "boundary_data": {
+          "markers": [
+            { "id": "m1", "position": "Avant « Art. ‹n›. — Dispositions générales »", "status": "confirmé" },
+            { "id": "m2", "position": "Avant « Art. ‹n› bis. — Le décompte s'opère »", "status": "proposé (ambigu)" }
+          ]
+        }
+      },
+      {
+        "id": "rev-conc-1",
+        "category": "concepts",
+        "type_label": "Étiquette de concept",
+        "summary": "Rattachement de Loi ‹n› · art. ‹n› aux concepts de l'ontologie",
+        "confidence": "0,82 · Modèle",
+        "age": "2 j",
+        "source_meta": "Loi ‹n› · art. ‹n› (v3 FAKE)",
+        "source_excerpt": "« La durée applicable à ‹notion› est déterminée par la formule ‹formule-v3› et ne peut être inférieure au seuil de ‹seuil-v3›. »",
+        "highlighted_phrase": "durée applicable à ‹notion›",
+        "concept_data": {
+          "tags": ["‹concept-rupture›", "‹concept-periode›", "‹concept-seuil›"]
+        }
+      }
+    ]
+  },
+  "evaluation": {
+    "runs": [
+      { "id": "eval-run-04", "label": "Run #04 · Hybride + ontologie (actuel)", "config": "Hybride + ontologie", "date": "Aujourd'hui · 16 h 30" },
+      { "id": "eval-run-03", "label": "Run #03 · Hybride seul (précédent)", "config": "Hybride", "date": "Hier · 18 h 00" }
+    ],
+    "metrics": [
+      { "id": "r1", "label": "Recall@1", "value": "0,82", "delta": "+0,06", "direction": "up", "sparkline": [0.64, 0.70, 0.76, 0.82] },
+      { "id": "r3", "label": "Recall@3", "value": "0,94", "delta": "+0,04", "direction": "up", "sparkline": [0.78, 0.85, 0.90, 0.94] },
+      { "id": "r5", "label": "Recall@5", "value": "0,97", "delta": "+0,02", "direction": "up", "sparkline": [0.84, 0.91, 0.95, 0.97] },
+      { "id": "mrr", "label": "MRR", "value": "0,88", "delta": "+0,05", "direction": "up", "sparkline": [0.71, 0.78, 0.83, 0.88] },
+      { "id": "cit", "label": "Validité des citations", "value": "100 %", "delta": "0,0 %", "direction": "neutral", "sparkline": [0.96, 1.0, 1.0, 1.0] },
+      { "id": "ref", "label": "Exactitude des refus", "value": "0,95", "delta": "+0,05", "direction": "up", "sparkline": [0.80, 0.85, 0.90, 0.95] },
+      { "id": "calc", "label": "Exactitude des calculs", "value": "100 %", "delta": "0,0 %", "direction": "neutral", "sparkline": [1.0, 1.0, 1.0, 1.0] },
+      { "id": "calls", "label": "Appels au modèle (non-cachés)", "value": "4", "delta": "−18", "direction": "up", "sparkline": [38, 29, 22, 4] }
+    ],
+    "retriever_comparison": [
+      { "config": "Naïf (mots-clés SQL)", "r1": "0,52", "r3": "0,68", "r5": "0,74", "mrr": "0,60", "best": {} },
+      { "config": "BM25 (FTS5)", "r1": "0,71", "r3": "0,84", "r5": "0,89", "mrr": "0,77", "best": {} },
+      { "config": "Sémantique (Dense e5)", "r1": "0,68", "r3": "0,86", "r5": "0,92", "mrr": "0,76", "best": {} },
+      { "config": "Hybride (RRF)", "r1": "0,76", "r3": "0,90", "r5": "0,95", "mrr": "0,83", "best": {} },
+      { "config": "Hybride + ontologie", "r1": "0,82", "r3": "0,94", "r5": "0,97", "mrr": "0,88", "best": { "r1": true, "r3": true, "r5": true, "mrr": true } }
+    ],
+    "questions": [
+      {
+        "id": "Q-01",
+        "question": "Que prévoit ‹le texte› au sujet de ‹notion› et de ses modalités ?",
+        "type": "Combinée",
+        "expected": ["Loi ‹n› · art. ‹n›", "Décret ‹n-decret› · art. ‹n› bis"],
+        "rank_obtained": "1",
+        "verdict": "reussie",
+        "verdict_label": "Réussie",
+        "turn_id": "turn-direct",
+        "changed_from_prev": "improvement"
+      },
+      {
+        "id": "Q-02",
+        "question": "Pour un contrat ‹type› avec ancienneté ‹n›, quel est le résultat calculé ?",
+        "type": "Calcul",
+        "expected": ["Loi ‹n› · art. ‹n›", "R-‹01›"],
+        "rank_obtained": "1",
+        "verdict": "reussie",
+        "verdict_label": "Réussie",
+        "turn_id": "turn-practical",
+        "changed_from_prev": null
+      },
+      {
+        "id": "Q-03",
+        "question": "Quelle était la règle applicable à ‹notion› en 1993 ?",
+        "type": "Datée",
+        "expected": ["Loi ‹n› · art. ‹n› (v2)"],
+        "rank_obtained": "1",
+        "verdict": "reussie",
+        "verdict_label": "Réussie",
+        "turn_id": "turn-dated",
+        "changed_from_prev": "improvement"
+      },
+      {
+        "id": "Q-04",
+        "question": "Quelle est la règle applicable pour ‹juridiction-étrangère› ?",
+        "type": "Hors périmètre",
+        "expected": ["Refus attendu"],
+        "rank_obtained": "—",
+        "verdict": "refus_correct",
+        "verdict_label": "Refus correct",
+        "turn_id": "turn-refusal",
+        "changed_from_prev": null
+      },
+      {
+        "id": "Q-05",
+        "question": "Que précise l'instruction administrative sur ‹notion-interprétée› ?",
+        "type": "Directe",
+        "expected": ["Circulaire ‹n-circ› · § ‹n›"],
+        "rank_obtained": "1",
+        "verdict": "reussie",
+        "verdict_label": "Réussie",
+        "turn_id": "turn-circulaire",
+        "changed_from_prev": null
+      },
+      {
+        "id": "Q-06",
+        "question": "Question ‹complexe› non présente dans le cache lorsque le quota est épuisé (E25)",
+        "type": "Pratique",
+        "expected": ["Loi ‹n› · art. ‹n›"],
+        "rank_obtained": "2",
+        "verdict": "ignoree",
+        "verdict_label": "Ignorée",
+        "turn_id": "turn-direct",
+        "changed_from_prev": null
+      },
+      {
+        "id": "Q-07",
+        "question": "Question portant sur une nuance implicite non couverte par l'ontologie",
+        "type": "Combinée",
+        "expected": ["Décret ‹n-decret› · art. ‹n› bis"],
+        "rank_obtained": "4",
+        "verdict": "echec",
+        "verdict_label": "Échec",
+        "turn_id": "turn-direct",
+        "changed_from_prev": "regression"
+      }
+    ],
+    "threshold_distribution": {
+      "threshold": 0.58,
+      "refusal_scores": [0.14, 0.19, 0.24, 0.29, 0.31, 0.38, 0.44, 0.51],
+      "answerable_scores": [0.62, 0.68, 0.73, 0.79, 0.84, 0.88, 0.91, 0.96]
+    }
+  }
+}

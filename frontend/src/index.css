@@ -1,1 +1,254 @@
 @import "tailwindcss";
+
+:root {
+  /* Light theme surfaces and text (§5.1) */
+  --canvas: #FAF9F6;
+  --sidebar: #F3F1EB;
+  --raised: #FFFFFF;
+  --sunken: #EFECE4;
+  --hairline: #E4E0D6;
+  --text-1: #1D1B18;
+  --text-2: #66615A;
+  --text-3: #968F84;
+
+  /* Accent — vert d'encre (§5.1) */
+  --accent: #1E6B58;
+  --accent-wash: rgba(30, 107, 88, 0.12);
+  --accent-wash-subtle: rgba(30, 107, 88, 0.06);
+  --accent-border: rgba(30, 107, 88, 0.24);
+
+  /* Semantic tones (§5.1) */
+  --rouille: #A94B2B;
+  --rouille-wash: rgba(169, 75, 43, 0.08);
+  --rouille-border: rgba(169, 75, 43, 0.22);
+
+  --ambre: #9A6A12;
+  --ambre-wash: rgba(154, 106, 18, 0.08);
+  --ambre-border: rgba(154, 106, 18, 0.22);
+
+  --ardoise: #4C6485;
+  --ardoise-wash: rgba(76, 100, 133, 0.08);
+  --ardoise-border: rgba(76, 100, 133, 0.22);
+
+  /* Norm-rank ramp (§5.1) */
+  --rank-1: #9C7421; /* Constitution */
+  --rank-2: #2C4A7B; /* Loi / Ordonnance */
+  --rank-3: #5A78A4; /* Décret */
+  --rank-4: #8FA5C2; /* Arrêté */
+  --rank-5: #8A857C; /* Circulaire (Interprétation) */
+
+  /* Interactive washes (§5.3) */
+  --hover-wash: rgba(29, 27, 24, 0.06);
+  --pressed-wash: rgba(29, 27, 24, 0.10);
+  --float-shadow: 0 12px 32px -4px rgba(29, 27, 24, 0.08), 0 2px 6px -1px rgba(29, 27, 24, 0.04);
+
+  /* Scrollbar thumb tones (§5.6) */
+  --scroll-thumb: rgba(150, 143, 132, 0.35);
+  --scroll-thumb-hover: rgba(150, 143, 132, 0.55);
+
+  /* Typography families (§5.2) */
+  --font-serif: "Newsreader", "Source Serif 4", Georgia, serif;
+  --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Scale multiplier for Mode soutenance (§17) */
+  --scale-bump: 0px;
+}
+
+[data-theme="dark"] {
+  --canvas: #1F1E1C;
+  --sidebar: #181715;
+  --raised: #2A2926;
+  --sunken: #171614;
+  --hairline: #36342F;
+  --text-1: #ECE9E2;
+  --text-2: #A9A399;
+  --text-3: #787268;
+
+  --accent: #6FCDB0;
+  --accent-wash: rgba(111, 205, 176, 0.16);
+  --accent-wash-subtle: rgba(111, 205, 176, 0.08);
+  --accent-border: rgba(111, 205, 176, 0.28);
+
+  --rouille: #E58F6E;
+  --rouille-wash: rgba(229, 143, 110, 0.10);
+  --rouille-border: rgba(229, 143, 110, 0.26);
+
+  --ambre: #E0B04F;
+  --ambre-wash: rgba(224, 176, 79, 0.10);
+  --ambre-border: rgba(224, 176, 79, 0.26);
+
+  --ardoise: #93A9C9;
+  --ardoise-wash: rgba(147, 169, 201, 0.10);
+  --ardoise-border: rgba(147, 169, 201, 0.26);
+
+  --rank-1: #D9B15C;
+  --rank-2: #9DBBEE;
+  --rank-3: #7C9BCB;
+  --rank-4: #5E7AA3;
+  --rank-5: #8A857C;
+
+  --hover-wash: rgba(236, 233, 226, 0.06);
+  --pressed-wash: rgba(236, 233, 226, 0.10);
+  --float-shadow: 0 14px 36px -4px rgba(0, 0, 0, 0.42), 0 2px 8px -1px rgba(0, 0, 0, 0.28);
+
+  --scroll-thumb: rgba(120, 114, 104, 0.35);
+  --scroll-thumb-hover: rgba(120, 114, 104, 0.55);
+}
+
+[data-soutenance="true"] {
+  --scale-bump: 1.5px;
+}
+
+[data-greyscale="true"] {
+  filter: grayscale(100%);
+}
+
+html,
+body {
+  background-color: var(--canvas);
+  color: var(--text-1);
+  font-family: var(--font-sans);
+  font-size: calc(14.5px + var(--scale-bump));
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  margin: 0;
+  padding: 0;
+}
+
+/* Typography helpers (§5.2) */
+.font-serif-law {
+  font-family: var(--font-serif);
+}
+
+.font-sans-ui {
+  font-family: var(--font-sans);
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
+}
+
+.small-caps-label {
+  font-size: calc(11px + var(--scale-bump) * 0.5);
+  line-height: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Focus ring (§18) */
+*:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.composer-focus:focus-within {
+  border-color: var(--text-3);
+  box-shadow: 0 0 0 3px var(--accent-wash);
+}
+
+/* Signature scrollbar (§5.6) */
+.juri-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+.juri-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.juri-scroll:hover::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.juri-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.juri-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
+  border-radius: 9999px;
+}
+
+.juri-scroll::-webkit-scrollbar-thumb:hover,
+.juri-scroll::-webkit-scrollbar-thumb:active {
+  background-color: var(--scroll-thumb-hover);
+}
+
+/* Legal redline (§11.3) */
+.redline-insert {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  background-color: var(--accent-wash);
+  border-radius: 3px;
+  padding-inline: 2px;
+}
+
+.redline-delete {
+  text-decoration: line-through;
+  text-decoration-color: var(--rouille);
+  text-decoration-thickness: 1px;
+  color: var(--text-3);
+  background-color: var(--rouille-wash);
+  border-radius: 3px;
+  padding-inline: 2px;
+}
+
+/* Hatched patterns for Time Machine & Skipped pills (§11.2, §16) */
+.hatch-neutral {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 4px,
+    rgba(150, 143, 132, 0.16) 4px,
+    rgba(150, 143, 132, 0.16) 8px
+  );
+}
+
+.hatch-rouille {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 4px,
+    var(--rouille-wash) 4px,
+    var(--rouille-wash) 8px
+  );
+}
+
+/* Calculator tape serrated bottom edge (§9) */
+.receipt-serrated {
+  position: relative;
+}
+.receipt-serrated::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: -6px;
+  height: 6px;
+  background-image: radial-gradient(circle at 6px 6px, transparent 4px, var(--sunken) 4.5px);
+  background-size: 12px 6px;
+}
+
+/* Screen-reader only utility */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}

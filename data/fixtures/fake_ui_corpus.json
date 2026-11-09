@@ -1,0 +1,360 @@
+{
+  "_notice": "FAKE FIXTURE FOR UI DEVELOPMENT AND TESTS — DO NOT USE FOR LEGAL DECISIONS. All article numbers, dates, durations, and texts below are synthetic placeholders (« ‹…› »).",
+  "corpus_stats": {
+    "texts_count": "‹n›",
+    "articles_count": "‹n›",
+    "versions_count": "‹n›",
+    "last_updated": "‹date›",
+    "model_calls_session": 4,
+    "cache_active": true
+  },
+  "texts": [
+    {
+      "id": "fake-txt-const",
+      "rank": 1,
+      "rank_label": "Constitution",
+      "kind": "Constitution",
+      "number": "‹n›",
+      "title": "Constitution (extrait FAKE — droits fondamentaux au travail)",
+      "short_title": "Constitution · art. ‹n›",
+      "pub_date": "‹date›",
+      "jo_number": "‹n›",
+      "jo_page": "‹n›",
+      "status": "en_vigueur",
+      "articles_count": 3,
+      "versions_count": 4,
+      "validated_pct": 100,
+      "concepts": ["‹concept-droits›", "‹concept-travail›"]
+    },
+    {
+      "id": "fake-txt-90-11",
+      "rank": 2,
+      "rank_label": "Loi / Ordonnance",
+      "kind": "Loi",
+      "number": "90-11 (FAKE)",
+      "title": "Loi ‹n› relative aux relations de travail [FIXTURE FAKE]",
+      "short_title": "Loi ‹n›",
+      "pub_date": "‹date-initiale›",
+      "jo_number": "‹n›",
+      "jo_page": "‹n›",
+      "status": "partiellement_modifie",
+      "articles_count": 12,
+      "versions_count": 19,
+      "validated_pct": 92,
+      "concepts": ["‹concept-contrat›", "‹concept-rupture›", "‹concept-conge›", "‹concept-periode›"]
+    },
+    {
+      "id": "fake-txt-ord-mod",
+      "rank": 2,
+      "rank_label": "Loi / Ordonnance",
+      "kind": "Ordonnance",
+      "number": "‹n-mod› (FAKE)",
+      "title": "Ordonnance ‹n-mod› modifiant et complétant la loi ‹n› [FIXTURE FAKE]",
+      "short_title": "Ordonnance ‹n-mod›",
+      "pub_date": "12 mars 1993",
+      "jo_number": "‹n›",
+      "jo_page": "‹n›",
+      "status": "en_vigueur",
+      "articles_count": 5,
+      "versions_count": 5,
+      "validated_pct": 100,
+      "concepts": ["‹concept-rupture›", "‹concept-periode›"]
+    },
+    {
+      "id": "fake-txt-decret-app",
+      "rank": 3,
+      "rank_label": "Décret",
+      "kind": "Décret exécutif",
+      "number": "‹n-decret› (FAKE)",
+      "title": "Décret exécutif ‹n-decret› fixant les modalités d'application de l'article ‹n› [FIXTURE FAKE]",
+      "short_title": "Décret ‹n-decret›",
+      "pub_date": "‹date-decret›",
+      "jo_number": "‹n›",
+      "jo_page": "‹n›",
+      "status": "en_vigueur",
+      "articles_count": 6,
+      "versions_count": 7,
+      "validated_pct": 85,
+      "concepts": ["‹concept-modalites›", "‹concept-calcul›"]
+    },
+    {
+      "id": "fake-txt-arrete",
+      "rank": 4,
+      "rank_label": "Arrêté",
+      "kind": "Arrêté",
+      "number": "‹n-arrete› (FAKE)",
+      "title": "Arrêté ministériel ‹n-arrete› précisant le barème technique [FIXTURE FAKE]",
+      "short_title": "Arrêté ‹n-arrete›",
+      "pub_date": "‹date-arrete›",
+      "jo_number": "‹n›",
+      "jo_page": "‹n›",
+      "status": "abroge",
+      "articles_count": 4,
+      "versions_count": 4,
+      "validated_pct": 75,
+      "concepts": ["‹concept-bareme›"]
+    },
+    {
+      "id": "fake-txt-circ",
+      "rank": 5,
+      "rank_label": "Circulaire",
+      "kind": "Circulaire",
+      "number": "‹n-circ› (FAKE)",
+      "title": "Note circulaire ‹n-circ› relative à l'interprétation administrative de ‹notion› [FIXTURE FAKE]",
+      "short_title": "Circulaire ‹n-circ›",
+      "pub_date": "‹date-circ›",
+      "jo_number": "‹n›",
+      "jo_page": "‹n›",
+      "status": "en_vigueur",
+      "articles_count": 2,
+      "versions_count": 2,
+      "validated_pct": 60,
+      "concepts": ["‹concept-interpretation›", "‹concept-rupture›"]
+    }
+  ],
+  "articles": [
+    {
+      "id": "fake-art-1",
+      "text_id": "fake-txt-90-11",
+      "text_short": "Loi ‹n›",
+      "rank": 2,
+      "number": "‹n›",
+      "breadcrumb": "Titre ‹I› › Chapitre ‹II› › Section ‹1›",
+      "title": "Dispositions relatives à ‹notion-principale› (FAKE)",
+      "concepts": ["‹concept-rupture›", "‹concept-periode›"],
+      "versions": [
+        {
+          "version_id": "fake-ver-1-v1",
+          "version_label": "v1",
+          "valid_from": "1990-04-25",
+          "valid_from_display": "25 avril 1990",
+          "valid_to": "1993-03-11",
+          "valid_to_display": "11 mars 1993",
+          "status": "remplacee",
+          "introduced_by": "Loi ‹n› (texte initial)",
+          "amending_text_id": "fake-txt-90-11",
+          "effective_date_flagged": false,
+          "extraction_method": "texte",
+          "validated": true,
+          "validated_by": "‹membre-équipe›",
+          "validated_at": "‹date›",
+          "jo_number": "‹n›",
+          "jo_page": "‹n›",
+          "supporting_sentence": "La durée applicable à ‹notion› est fixée selon la règle initiale de ‹valeur-v1› pour toute catégorie de ‹catégorie›.",
+          "paragraphs": [
+            "Alinéa 1er. — [TEXTE FICTIF DE DÉMONSTRATION] Tout travailleur soumis au présent dispositif bénéficie des garanties prévues au titre de ‹notion› dès la conclusion de l'acte.",
+            "Alinéa 2. — La durée applicable à ‹notion› est fixée selon la règle initiale de ‹valeur-v1› pour toute catégorie de ‹catégorie›.",
+            "Alinéa 3. — Les modalités particulières sont précisées par voie réglementaire sans préjudice des stipulations conventionnelles plus favorables."
+          ]
+        },
+        {
+          "version_id": "fake-ver-1-v2",
+          "version_label": "v2",
+          "valid_from": "1993-03-12",
+          "valid_from_display": "12 mars 1993",
+          "valid_to": "2004-06-30",
+          "valid_to_display": "30 juin 2004",
+          "status": "remplacee",
+          "introduced_by": "Ordonnance ‹n-mod›",
+          "amending_text_id": "fake-txt-ord-mod",
+          "effective_date_flagged": true,
+          "extraction_method": "OCR",
+          "validated": true,
+          "validated_by": "‹membre-équipe›",
+          "validated_at": "‹date›",
+          "jo_number": "‹n›",
+          "jo_page": "‹n›",
+          "supporting_sentence": "La durée applicable à ‹notion› est portée à ‹valeur-v2› lorsque la condition ‹condition-A› est réunie.",
+          "paragraphs": [
+            "Alinéa 1er. — [TEXTE FICTIF DE DÉMONSTRATION] Tout travailleur soumis au présent dispositif bénéficie des garanties prévues au titre de ‹notion› dès la conclusion de l'acte.",
+            "Alinéa 2. — La durée applicable à ‹notion› est portée à ‹valeur-v2› lorsque la condition ‹condition-A› est réunie, sous réserve d'une notification écrite.",
+            "Alinéa 3. — Les modalités particulières sont précisées par voie réglementaire sans préjudice des stipulations conventionnelles plus favorables."
+          ]
+        },
+        {
+          "version_id": "fake-ver-1-v3",
+          "version_label": "v3",
+          "valid_from": "2004-07-01",
+          "valid_from_display": "1er juillet 2004",
+          "valid_to": null,
+          "valid_to_display": "en vigueur",
+          "status": "en_vigueur",
+          "introduced_by": "Loi ‹n-mod-2›",
+          "amending_text_id": "fake-txt-ord-mod",
+          "effective_date_flagged": false,
+          "extraction_method": "texte",
+          "validated": true,
+          "validated_by": "‹membre-équipe›",
+          "validated_at": "‹date›",
+          "jo_number": "‹n›",
+          "jo_page": "‹n›",
+          "supporting_sentence": "La durée applicable à ‹notion› est déterminée par la formule ‹formule-v3› et ne peut être inférieure au seuil de ‹seuil-v3›.",
+          "paragraphs": [
+            "Alinéa 1er. — [TEXTE FICTIF DE DÉMONSTRATION] Tout travailleur soumis au présent dispositif bénéficie des garanties prévues au titre de ‹notion› dès la conclusion de l'acte.",
+            "Alinéa 2. — La durée applicable à ‹notion› est déterminée par la formule ‹formule-v3› et ne peut être inférieure au seuil de ‹seuil-v3› lorsque ‹condition-A› est établie.",
+            "Alinéa 3. — Les modalités particulières sont précisées par voie réglementaire sans préjudice des stipulations conventionnelles plus favorables.",
+            "Alinéa 4 (Nouvel alinéa). — Toute clause contraire aux dispositions du présent article est nulle et de nul effet."
+          ]
+        }
+      ],
+      "relations": [
+        {
+          "id": "rel-1",
+          "type": "modifie",
+          "source_text": "Ordonnance ‹n-mod›",
+          "target_text": "Loi ‹n› · art. ‹n›",
+          "effective_date": "12 mars 1993",
+          "validated": true,
+          "snippet": "« L'article ‹n› de la loi ‹n› est modifié et complété comme suit : […] »"
+        },
+        {
+          "id": "rel-2",
+          "type": "applique",
+          "source_text": "Décret ‹n-decret›",
+          "target_text": "Loi ‹n› · art. ‹n›",
+          "effective_date": "‹date-decret›",
+          "validated": true,
+          "snippet": "« En application des dispositions de l'article ‹n›, le calcul s'effectue selon ‹règle›. »"
+        },
+        {
+          "id": "rel-3",
+          "type": "cite",
+          "source_text": "Circulaire ‹n-circ›",
+          "target_text": "Loi ‹n› · art. ‹n›",
+          "effective_date": "‹date-circ›",
+          "validated": false,
+          "snippet": "« La présente note précise la lecture administrative de l'article ‹n›. »"
+        }
+      ]
+    },
+    {
+      "id": "fake-art-2",
+      "text_id": "fake-txt-decret-app",
+      "text_short": "Décret ‹n-decret›",
+      "rank": 3,
+      "number": "‹n› bis",
+      "breadcrumb": "Chapitre ‹I› › Section ‹2›",
+      "title": "Modalités de calcul de ‹notion› (FAKE)",
+      "concepts": ["‹concept-modalites›", "‹concept-calcul›"],
+      "versions": [
+        {
+          "version_id": "fake-ver-2-v1",
+          "version_label": "v1",
+          "valid_from": "1994-01-15",
+          "valid_from_display": "15 janvier 1994",
+          "valid_to": null,
+          "valid_to_display": "en vigueur",
+          "status": "en_vigueur",
+          "introduced_by": "Décret ‹n-decret›",
+          "amending_text_id": "fake-txt-decret-app",
+          "effective_date_flagged": false,
+          "extraction_method": "texte",
+          "validated": true,
+          "validated_by": "‹membre-équipe›",
+          "validated_at": "‹date›",
+          "jo_number": "‹n›",
+          "jo_page": "‹n›",
+          "supporting_sentence": "Le décompte s'opère à raison de ‹coefficient› par période entière de ‹période› accomplie.",
+          "paragraphs": [
+            "Alinéa 1er. — [TEXTE FICTIF DE DÉMONSTRATION] Pour l'application de l'article ‹n› de la loi ‹n›, sont prises en compte les périodes effectives définies au contrat.",
+            "Alinéa 2. — Le décompte s'opère à raison de ‹coefficient› par période entière de ‹période› accomplie, sans arrondissement par défaut."
+          ]
+        }
+      ],
+      "relations": []
+    },
+    {
+      "id": "fake-art-abroge",
+      "text_id": "fake-txt-arrete",
+      "text_short": "Arrêté ‹n-arrete›",
+      "rank": 4,
+      "number": "‹n-abrogé›",
+      "breadcrumb": "Section unique",
+      "title": "Ancien barème transitoire (FAKE — Abrogé)",
+      "concepts": ["‹concept-bareme›"],
+      "versions": [
+        {
+          "version_id": "fake-ver-abroge-v1",
+          "version_label": "v1",
+          "valid_from": "1991-06-01",
+          "valid_from_display": "1er juin 1991",
+          "valid_to": "1999-12-31",
+          "valid_to_display": "31 décembre 1999",
+          "status": "abroge",
+          "abrogated_by": "Décret ‹n-decret›",
+          "abrogated_date": "1er janvier 2000",
+          "introduced_by": "Arrêté ‹n-arrete›",
+          "amending_text_id": "fake-txt-arrete",
+          "effective_date_flagged": false,
+          "extraction_method": "OCR",
+          "validated": false,
+          "validated_by": null,
+          "validated_at": null,
+          "jo_number": "‹n›",
+          "jo_page": "‹n›",
+          "supporting_sentence": "Ce barème transitoire a été abrogé à compter du 1er janvier 2000.",
+          "paragraphs": [
+            "Alinéa unique. — [HISTORIQUE — ARTICLE ABROGÉ FICTIF] Les taux transitoires applicables durant la période initiale étaient fixés à ‹taux-ancien›."
+          ]
+        }
+      ],
+      "relations": []
+    },
+    {
+      "id": "fake-art-circ",
+      "text_id": "fake-txt-circ",
+      "text_short": "Circulaire ‹n-circ›",
+      "rank": 5,
+      "number": "Note § ‹n›",
+      "breadcrumb": "Instruction administrative",
+      "title": "Note interprétative sur ‹notion› (FAKE — Interprétation)",
+      "concepts": ["‹concept-interpretation›"],
+      "versions": [
+        {
+          "version_id": "fake-ver-circ-v1",
+          "version_label": "v1",
+          "valid_from": "2006-03-10",
+          "valid_from_display": "10 mars 2006",
+          "valid_to": null,
+          "valid_to_display": "en vigueur",
+          "status": "en_vigueur",
+          "introduced_by": "Circulaire ‹n-circ›",
+          "amending_text_id": "fake-txt-circ",
+          "effective_date_flagged": false,
+          "extraction_method": "texte",
+          "validated": false,
+          "validated_by": null,
+          "validated_at": null,
+          "jo_number": "‹n›",
+          "jo_page": "‹n›",
+          "supporting_sentence": "L'administration invite les services à apprécier ‹notion› selon le critère indicatif ‹critère›.",
+          "paragraphs": [
+            "Paragraphe 1er. — [TEXTE FICTIF — CIRCULAIRE] L'administration invite les services à apprécier ‹notion› selon le critère indicatif ‹critère›, lequel ne saurait créer d'obligation nouvelle non prévue par la loi."
+          ]
+        }
+      ],
+      "relations": []
+    }
+  ],
+  "graph": {
+    "nodes": [
+      { "id": "fake-txt-const", "label": "Constitution", "rank": 1, "date": "1989", "x": 15, "articles": 3, "status": "en_vigueur", "neighbor_of_90_11": true },
+      { "id": "fake-txt-90-11", "label": "Loi ‹n› (90-11 FAKE)", "rank": 2, "date": "1990", "x": 28, "articles": 12, "status": "partiellement_modifie", "neighbor_of_90_11": true },
+      { "id": "fake-txt-ord-mod", "label": "Ordonnance ‹n-mod›", "rank": 2, "date": "1993", "x": 48, "articles": 5, "status": "en_vigueur", "neighbor_of_90_11": true },
+      { "id": "fake-txt-loi-2004", "label": "Loi ‹n-mod-2›", "rank": 2, "date": "2004", "x": 74, "articles": 8, "status": "en_vigueur", "neighbor_of_90_11": true },
+      { "id": "fake-txt-decret-app", "label": "Décret ‹n-decret›", "rank": 3, "date": "1994", "x": 55, "articles": 6, "status": "en_vigueur", "neighbor_of_90_11": true },
+      { "id": "fake-txt-arrete", "label": "Arrêté ‹n-arrete›", "rank": 4, "date": "1991", "x": 36, "articles": 4, "status": "abroge", "neighbor_of_90_11": false },
+      { "id": "fake-txt-circ", "label": "Circulaire ‹n-circ›", "rank": 5, "date": "2006", "x": 82, "articles": 2, "status": "en_vigueur", "neighbor_of_90_11": true },
+      { "id": "fake-txt-inconnu", "label": "texte inconnu", "rank": 3, "date": "1998", "x": 65, "articles": 0, "status": "unresolved", "neighbor_of_90_11": false }
+    ],
+    "edges": [
+      { "id": "e1", "source": "fake-txt-90-11", "target": "fake-txt-const", "type": "applique", "validated": true, "date": "‹date›", "snippet": "« Vu la Constitution, notamment son article ‹n› […] »" },
+      { "id": "e2", "source": "fake-txt-ord-mod", "target": "fake-txt-90-11", "type": "modifie", "validated": true, "date": "12 mars 1993", "snippet": "« L'article ‹n› de la loi ‹n› est modifié comme suit […] »" },
+      { "id": "e3", "source": "fake-txt-loi-2004", "target": "fake-txt-90-11", "type": "complete", "validated": true, "date": "1er juillet 2004", "snippet": "« Il est inséré un alinéa 4 à l'article ‹n› […] »" },
+      { "id": "e4", "source": "fake-txt-decret-app", "target": "fake-txt-90-11", "type": "applique", "validated": true, "date": "15 janvier 1994", "snippet": "« En application de l'article ‹n› de la loi ‹n› […] »" },
+      { "id": "e5", "source": "fake-txt-decret-app", "target": "fake-txt-arrete", "type": "abroge", "validated": true, "date": "1er janvier 2000", "snippet": "« Sont abrogées toutes dispositions contraires, notamment l'arrêté ‹n-arrete›. »" },
+      { "id": "e6", "source": "fake-txt-circ", "target": "fake-txt-90-11", "type": "cite", "validated": false, "date": "10 mars 2006", "snippet": "« Référence est faite aux dispositions de l'article ‹n› […] »" },
+      { "id": "e7", "source": "fake-txt-arrete", "target": "fake-txt-inconnu", "type": "modifie", "validated": false, "unresolved": true, "date": "‹date›", "snippet": "« Modifie les dispositions du texte antérieur ‹référence non résolue›. »" }
+    ]
+  }
+}

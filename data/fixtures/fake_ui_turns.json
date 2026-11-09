@@ -1,0 +1,995 @@
+{
+  "_notice": "FAKE FIXTURE FOR UI DEVELOPMENT AND TESTS — All content uses placeholders ‹…›.",
+  "demo_questions": [
+    {
+      "id": "demo-direct",
+      "label": "Question directe (vérifiée)",
+      "prompt": "Que prévoit ‹le texte› au sujet de ‹notion› ?",
+      "turn_id": "turn-direct"
+    },
+    {
+      "id": "demo-practical",
+      "label": "Cas pratique + calcul (2 règles)",
+      "prompt": "Pour un contrat ‹type› avec une ancienneté de ‹n› périodes et une rupture à l'initiative de ‹partie›, quel est le résultat calculé ?",
+      "turn_id": "turn-practical"
+    },
+    {
+      "id": "demo-dated",
+      "label": "Question datée (1993 · version antérieure)",
+      "prompt": "Quelle était la règle applicable à ‹notion› en 1993 selon ‹le texte› ?",
+      "turn_id": "turn-dated"
+    },
+    {
+      "id": "demo-circulaire",
+      "label": "Circulaire seule (confiance plafonnée)",
+      "prompt": "Que précise l'instruction administrative au sujet de ‹notion-interprétée› ?",
+      "turn_id": "turn-circulaire"
+    },
+    {
+      "id": "demo-clarify",
+      "label": "Fait manquant (clarification E17)",
+      "prompt": "Je souhaite calculer le droit applicable à ‹notion› pour mon dossier.",
+      "turn_id": "turn-clarify"
+    },
+    {
+      "id": "demo-refusal",
+      "label": "Hors périmètre (refus UC10)",
+      "prompt": "Quelle est la règle applicable pour ‹juridiction-étrangère› ?",
+      "turn_id": "turn-refusal"
+    }
+  ],
+  "dossiers": [
+    {
+      "id": "dossier-rupture",
+      "name": "Dossier · Rupture & période (FAKE)",
+      "questions": [
+        { "id": "turn-practical", "title": "Calcul pour ‹type› · ancienneté ‹n›", "outcome": "calculated", "time": "2 h" },
+        { "id": "turn-dated", "title": "Règle applicable à ‹notion› en 1993", "outcome": "dated", "time": "1 j" }
+      ]
+    },
+    {
+      "id": "dossier-normes",
+      "name": "Dossier · Hiérarchie des normes (FAKE)",
+      "questions": [
+        { "id": "turn-circulaire", "title": "Portée de la circulaire ‹n-circ›", "outcome": "answered", "time": "3 j" },
+        { "id": "turn-refusal", "title": "Règle pour ‹juridiction-étrangère›", "outcome": "refusal", "time": "5 j" }
+      ]
+    }
+  ],
+  "recents": [
+    { "id": "turn-direct", "title": "Dispositions sur ‹notion› dans ‹le texte›", "outcome": "answered", "time": "22 min" },
+    { "id": "turn-clarify", "title": "Calcul de ‹notion› · fait manquant", "outcome": "clarifying", "time": "4 h" }
+  ],
+  "turns": {
+    "turn-direct": {
+      "id": "turn-direct",
+      "title": "Dispositions sur ‹notion› dans ‹le texte›",
+      "dossier": "Récents",
+      "user_prompt": "Que prévoit ‹le texte› au sujet de ‹notion› et de ses modalités d'application ?",
+      "retained_date": "aujourd'hui",
+      "question_type": "Question combinée",
+      "time_ago": "il y a 22 min",
+      "outcome": "answered",
+      "work_log": {
+        "total_duration": "4,2 s",
+        "summary_dots": "9 passages lus · 3 textes · 6/6 contrôles",
+        "regenerations": 0,
+        "model_calls": 2,
+        "code_steps": 7,
+        "groups": [
+          {
+            "id": "g-comprendre",
+            "title": "Comprendre",
+            "summary": "Question analysée · date retenue : aujourd'hui · 2 concepts",
+            "stages": [
+              {
+                "id": "Q0",
+                "code_tag": "F5.1 · QueryNormalizer.normalize",
+                "actor": "code",
+                "text": "Question normalisée · date de référence : aujourd'hui",
+                "micro_result": "fr · valide",
+                "duration": "0,04 s",
+                "duration_ms": 40,
+                "detail_summary": "Nettoyage typographique, aucune année explicite détectée → date du jour appliquée."
+              },
+              {
+                "id": "Q1",
+                "code_tag": "F5.1 · QueryAnalyzer.analyze",
+                "actor": "model",
+                "text": "Question analysée · question combinée · 2 concepts extraits",
+                "micro_result": "en périmètre",
+                "duration": "1,12 s",
+                "duration_ms": 1120,
+                "detail_summary": "Analyse structurée validée par schéma Pydantic.",
+                "q1_grid": {
+                  "in_scope": "Oui (droit du travail)",
+                  "difficulty": "Question combinée",
+                  "as_of_date": "Aujourd'hui (en vigueur)",
+                  "facts": ["‹aucun fait numérique requis›"],
+                  "concepts": ["‹concept-rupture›", "‹concept-modalites›"]
+                }
+              },
+              {
+                "id": "Q2",
+                "code_tag": "F4.4 · OntologyExpander.expand",
+                "actor": "code",
+                "text": "Requête élargie par l'ontologie · ‹concept-rupture› → ‹synonyme-1›, ‹synonyme-2›",
+                "micro_result": "+3 termes",
+                "duration": "0,06 s",
+                "duration_ms": 60,
+                "detail_summary": "Expansion déterministe depuis le graphe de concepts.",
+                "expansions": [
+                  { "from": "‹concept-rupture›", "to": ["‹synonyme-1›", "‹synonyme-2›"] },
+                  { "from": "‹concept-modalites›", "to": ["‹terme-application›"] }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "g-rechercher",
+            "title": "Rechercher",
+            "summary": "9 passages trouvés · 2 textes liés par le graphe",
+            "stages": [
+              {
+                "id": "Q3",
+                "code_tag": "F4.3 · HybridRetriever.run",
+                "actor": "code",
+                "text": "Recherche hybride · BM25 + sémantique + fusion · 9 passages",
+                "micro_result": "RRF top 9",
+                "duration": "0,48 s",
+                "duration_ms": 480,
+                "detail_summary": "Filtrage strict sur valid_to IS NULL (versions en vigueur aujourd'hui).",
+                "q3_columns": {
+                  "filter_label": "versions en vigueur au ‹date-jour›",
+                  "bm25": [
+                    { "art_id": "fake-art-1", "label": "Loi ‹n› · art. ‹n›", "score": 0.91, "rank": 1 },
+                    { "art_id": "fake-art-2", "label": "Décret ‹n-decret› · art. ‹n› bis", "score": 0.78, "rank": 2 },
+                    { "art_id": "fake-art-circ", "label": "Circulaire ‹n-circ› · § ‹n›", "score": 0.64, "rank": 3 }
+                  ],
+                  "dense": [
+                    { "art_id": "fake-art-2", "label": "Décret ‹n-decret› · art. ‹n› bis", "score": 0.89, "rank": 1 },
+                    { "art_id": "fake-art-1", "label": "Loi ‹n› · art. ‹n›", "score": 0.86, "rank": 2 },
+                    { "art_id": "fake-art-circ", "label": "Circulaire ‹n-circ› · § ‹n›", "score": 0.61, "rank": 3 }
+                  ],
+                  "rrf": [
+                    { "art_id": "fake-art-1", "label": "Loi ‹n› · art. ‹n›", "score": 0.96, "rank": 1 },
+                    { "art_id": "fake-art-2", "label": "Décret ‹n-decret› · art. ‹n› bis", "score": 0.93, "rank": 2 },
+                    { "art_id": "fake-art-circ", "label": "Circulaire ‹n-circ› · § ‹n›", "score": 0.62, "rank": 3 }
+                  ]
+                }
+              },
+              {
+                "id": "Q4",
+                "code_tag": "F4.5 · GraphExpander.expand_and_rank",
+                "actor": "code",
+                "text": "Graphe parcouru · 1 texte d'application ajouté · tri par rang de norme",
+                "micro_result": "Rang 2 > 3 > 5",
+                "duration": "0,11 s",
+                "duration_ms": 110,
+                "detail_summary": "Suivi de l'arête « applique » depuis Loi ‹n› vers Décret ‹n-decret›."
+              }
+            ]
+          },
+          {
+            "id": "g-raisonner",
+            "title": "Raisonner",
+            "summary": "0 calcul requis · rédaction structurée en 1 appel",
+            "stages": [
+              {
+                "id": "Q5",
+                "code_tag": "F5.4 · RuleEngine.evaluate",
+                "actor": "code",
+                "text": "Règles vérifiées · question théorique sans calcul numérique",
+                "micro_result": "0 calcul",
+                "duration": "0,03 s",
+                "duration_ms": 30,
+                "detail_summary": "Aucun cas pratique chiffré détecté ; passage direct à la génération."
+              },
+              {
+                "id": "Q6",
+                "code_tag": "F5.2 · ClaimGenerator.generate",
+                "actor": "model",
+                "text": "Réponse rédigée sous forme d'affirmations sourcées",
+                "micro_result": "3 affirmations",
+                "duration": "2,18 s",
+                "duration_ms": 2180,
+                "detail_summary": "Génération contrainte par schéma JSON avec citations verbatim."
+              }
+            ]
+          },
+          {
+            "id": "g-verifier",
+            "title": "Vérifier",
+            "summary": "6 contrôles réussis",
+            "stages": [
+              {
+                "id": "Q7",
+                "code_tag": "F5.3 · AnswerVerifier.verify_all",
+                "actor": "code",
+                "text": "Citations vérifiées · 6/6 contrôles déterministes",
+                "micro_result": "6/6 conformes",
+                "duration": "0,12 s",
+                "duration_ms": 120,
+                "detail_summary": "Toutes les affirmations pointent vers une version en vigueur et un extrait exact."
+              },
+              {
+                "id": "Q8",
+                "code_tag": "F5.5 · AnswerComposer.compose",
+                "actor": "code",
+                "text": "Réponse composée · confiance Élevée (4/4)",
+                "micro_result": "Élevée",
+                "duration": "0,06 s",
+                "duration_ms": 60,
+                "detail_summary": "Calcul déterministe du niveau de confiance à partir des signaux."
+              }
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "seal_label": "Vérifiée · 6/6",
+        "regenerated": false,
+        "short_answer": [
+          {
+            "text": "[DONNÉES DE DÉMONSTRATION FAKE] En vertu de la disposition législative en vigueur, la durée applicable à ‹notion› est déterminée par la formule ‹formule-v3› et ne saurait être inférieure au seuil de ‹seuil-v3› dès lors que ‹condition-A› est établie",
+            "claims": [
+              { "marker": 1, "art_id": "fake-art-1", "version_id": "fake-ver-1-v3", "rank": 2, "label": "Loi ‹n› · art. ‹n› (v3)" }
+            ]
+          },
+          {
+            "text": "Les modalités techniques de décompte s'opèrent à raison de ‹coefficient› par période entière de ‹période› accomplie en application du texte réglementaire",
+            "claims": [
+              { "marker": 2, "art_id": "fake-art-2", "version_id": "fake-ver-2-v1", "rank": 3, "label": "Décret ‹n-decret› · art. ‹n› bis" }
+            ]
+          }
+        ],
+        "explanation": {
+          "callouts": [
+            {
+              "type": "version_recente",
+              "label": "HISTORIQUE DES VERSIONS",
+              "body": "L'article ‹n› a fait l'objet de deux modifications depuis son adoption initiale (en 1993 puis en 2004). La réponse ci-dessus applique la version v3 actuellement en vigueur.",
+              "action_label": "Voir le comparatif →",
+              "action_tab": "comparatif",
+              "art_id": "fake-art-1"
+            }
+          ],
+          "sections": [
+            {
+              "heading": "Principe législatif et seuil minimal",
+              "paragraphs": [
+                "Le régime juridique de ‹notion› repose sur l'articulation entre la norme législative et son texte d'application. L'article ‹n› de la Loi ‹n› pose le principe selon lequel toute stipulation contraire est de nul effet lorsque le seuil de ‹seuil-v3› n'est pas respecté.",
+                "Ce dispositif a remplacé le régime antérieur issu de l'Ordonnance ‹n-mod› du 12 mars 1993."
+              ],
+              "quote": {
+                "rank": 2,
+                "before": "« Alinéa 1er. — Tout travailleur soumis au présent dispositif bénéficie des garanties prévues au titre de ‹notion› […]. Alinéa 2. — ",
+                "highlight": "La durée applicable à ‹notion› est déterminée par la formule ‹formule-v3› et ne peut être inférieure au seuil de ‹seuil-v3› lorsque ‹condition-A› est établie.",
+                "after": " »",
+                "attribution": {
+                  "text": "Loi ‹n›",
+                  "article": "art. ‹n›",
+                  "validity": "en vigueur depuis le 1er juillet 2004",
+                  "page": "JO n° ‹n› · p. ‹n›",
+                  "art_id": "fake-art-1"
+                }
+              }
+            },
+            {
+              "heading": "Modalités réglementaires et note administrative",
+              "paragraphs": [
+                "Le Décret ‹n-decret› précise la règle de calcul par période entière de ‹période›. Par ailleurs, la Circulaire ‹n-circ› mentionne un critère indicatif d'appréciation, lequel constitue une simple interprétation administrative."
+              ],
+              "table": {
+                "headers": ["TEXTE", "RANG DE NORME", "PORTÉE JURIDIQUE", "STATUT VÉRIFIÉ"],
+                "rows": [
+                  ["Loi ‹n› · art. ‹n›", "Rang 2 · Loi", "Fixe la formule ‹formule-v3› et le seuil ‹seuil-v3›", { "status": "conforme", "label": "En vigueur" }],
+                  ["Décret ‹n-decret› · art. ‹n› bis", "Rang 3 · Décret", "Précise le coefficient ‹coefficient› par ‹période›", { "status": "conforme", "label": "En vigueur" }],
+                  ["Circulaire ‹n-circ› · § ‹n›", "Rang 5 · Circulaire", "Critère indicatif ‹critère› (sans force obligatoire)", { "status": "ignoree", "label": "Interprétation" }]
+                ]
+              }
+            }
+          ]
+        },
+        "citations": [
+          {
+            "marker": 1,
+            "art_id": "fake-art-1",
+            "version_id": "fake-ver-1-v3",
+            "rank": 2,
+            "text_name": "Loi ‹n› (FAKE)",
+            "article_num": "§ ‹n›",
+            "version_badge": "version du 1er juillet 2004 · en vigueur",
+            "supporting_sentence": "La durée applicable à ‹notion› est déterminée par la formule ‹formule-v3› et ne peut être inférieure au seuil de ‹seuil-v3›.",
+            "validated": true,
+            "validated_by": "‹membre-équipe›",
+            "jo_ref": "JO n° ‹n› · p. ‹n›",
+            "is_circulaire": false
+          },
+          {
+            "marker": 2,
+            "art_id": "fake-art-2",
+            "version_id": "fake-ver-2-v1",
+            "rank": 3,
+            "text_name": "Décret ‹n-decret› (FAKE)",
+            "article_num": "§ ‹n› bis",
+            "version_badge": "version du 15 janvier 1994 · en vigueur",
+            "supporting_sentence": "Le décompte s'opère à raison de ‹coefficient› par période entière de ‹période› accomplie.",
+            "validated": true,
+            "validated_by": "‹membre-équipe›",
+            "jo_ref": "JO n° ‹n› · p. ‹n›",
+            "is_circulaire": false
+          },
+          {
+            "marker": 3,
+            "art_id": "fake-art-circ",
+            "version_id": "fake-ver-circ-v1",
+            "rank": 5,
+            "text_name": "Circulaire ‹n-circ› (FAKE)",
+            "article_num": "Note § ‹n›",
+            "version_badge": "version du 10 mars 2006 · interprétation",
+            "supporting_sentence": "L'administration invite les services à apprécier ‹notion› selon le critère indicatif ‹critère›.",
+            "validated": false,
+            "validated_by": null,
+            "jo_ref": "JO n° ‹n› · p. ‹n›",
+            "is_circulaire": true
+          }
+        ],
+        "confidence": {
+          "level": 4,
+          "label": "Élevée",
+          "capped": false,
+          "signals": [
+            { "label": "Écart entre les deux meilleurs passages", "value": "net (+0,18)" },
+            { "label": "Vérification déterministe", "value": "réussie du premier coup (6/6)" },
+            { "label": "Sources indépendantes de rang législatif ou réglementaire", "value": "2 textes (Loi + Décret)" },
+            { "label": "Circulaire seule source", "value": "non (écartée du dispositif principal)" }
+          ],
+          "limits": [
+            "Cette réponse porte sur les versions en vigueur à la date d'aujourd'hui (données de démonstration FAKE).",
+            "Les conventions collectives de branche peuvent prévoir des règles plus favorables non incluses dans le corpus JORADP."
+          ]
+        },
+        "verifier_checks": [
+          { "id": 1, "name": "Existence des identifiants d'articles et versions dans le corpus", "passed": true, "evidence": "3/3 versions présentes (fake-ver-1-v3, fake-ver-2-v1, fake-ver-circ-v1)" },
+          { "id": 2, "name": "Validité temporelle à la date retenue", "passed": true, "evidence": "3/3 versions ont valid_to = NULL à la date retenue" },
+          { "id": 3, "name": "Exactitude verbatim des extraits cités", "passed": true, "evidence": "Sous-chaîne exacte vérifiée après normalisation des espaces" },
+          { "id": 4, "name": "Traçabilité des nombres et dates mentionnés", "passed": true, "evidence": "Toutes les dates (1993, 1994, 2004) figurent dans les métadonnées citées" },
+          { "id": 5, "name": "Couverture de chaque phrase par au moins une affirmation", "passed": true, "evidence": "2/2 phrases de la réponse courte liées aux marqueurs [1] et [2]" },
+          { "id": 6, "name": "Signalement d'une version plus récente si applicable", "passed": true, "evidence": "Version v3 est déjà la plus récente ; historique signalé" }
+        ]
+      }
+    },
+    "turn-practical": {
+      "id": "turn-practical",
+      "title": "Calcul pour ‹type› · ancienneté ‹n›",
+      "dossier": "Dossier · Rupture & période (FAKE)",
+      "user_prompt": "Pour un contrat ‹type› avec une ancienneté de ‹n› périodes et une rupture à l'initiative de ‹partie›, quel est le résultat calculé ?",
+      "retained_date": "aujourd'hui",
+      "question_type": "Cas pratique",
+      "time_ago": "il y a 2 h",
+      "outcome": "calculated",
+      "work_log": {
+        "total_duration": "7,8 s",
+        "summary_dots": "9 passages lus · 2 règles · 6/6 contrôles · 1 régénération",
+        "regenerations": 1,
+        "retry_notice": "Vérification non concluante · une nouvelle rédaction a été demandée (1/1)",
+        "failed_checks_on_first_try": [
+          "Contrôle 4 : un nombre intermédiaire n'était pas relié au ruban de calcul"
+        ],
+        "model_calls": 3,
+        "code_steps": 8,
+        "groups": [
+          {
+            "id": "g-comprendre",
+            "title": "Comprendre",
+            "summary": "Cas pratique analysé · 3 faits extraits · date : aujourd'hui",
+            "stages": [
+              {
+                "id": "Q0",
+                "code_tag": "F5.1 · QueryNormalizer.normalize",
+                "actor": "code",
+                "text": "Question normalisée · paramètres détectés",
+                "micro_result": "cas pratique",
+                "duration": "0,03 s",
+                "duration_ms": 30,
+                "detail_summary": "Extraction des jetons et préparation de l'analyse."
+              },
+              {
+                "id": "Q1",
+                "code_tag": "F5.1 · QueryAnalyzer.analyze",
+                "actor": "model",
+                "text": "Question analysée · cas pratique · 3 faits extraits",
+                "micro_result": "3 faits",
+                "duration": "1,25 s",
+                "duration_ms": 1250,
+                "detail_summary": "Faits structurés extraits sans inférence.",
+                "q1_grid": {
+                  "in_scope": "Oui (cas pratique calculable)",
+                  "difficulty": "Cas pratique avec calcul",
+                  "as_of_date": "Aujourd'hui",
+                  "facts": ["Type de contrat : ‹type›", "Ancienneté : ‹n› périodes", "Initiative : ‹partie›"],
+                  "concepts": ["‹concept-calcul›", "‹concept-rupture›"]
+                }
+              }
+            ]
+          },
+          {
+            "id": "g-rechercher",
+            "title": "Rechercher",
+            "summary": "6 passages trouvés · 2 fiches de règles éligibles",
+            "stages": [
+              {
+                "id": "Q3",
+                "code_tag": "F4.3 · HybridRetriever.run",
+                "actor": "code",
+                "text": "Recherche hybride · 6 passages en vigueur",
+                "micro_result": "6 passages",
+                "duration": "0,41 s",
+                "duration_ms": 410,
+                "detail_summary": "Passages de la Loi ‹n› et du Décret ‹n-decret› récupérés."
+              }
+            ]
+          },
+          {
+            "id": "g-raisonner",
+            "title": "Raisonner",
+            "summary": "2 règles appliquées · 1 calcul exécuté · rédaction en 2 appels",
+            "stages": [
+              {
+                "id": "Q5",
+                "code_tag": "F5.4 · RuleEngine.forward_chain",
+                "actor": "code",
+                "text": "Règles appliquées · 2 branches ; calcul déterministe exécuté",
+                "micro_result": "‹résultat-calculé› ‹unité›",
+                "duration": "0,05 s",
+                "duration_ms": 50,
+                "detail_summary": "Chaînage avant sur fiches validées et exécution de l'outil Python."
+              },
+              {
+                "id": "Q6",
+                "code_tag": "F5.2 · ClaimGenerator.generate",
+                "actor": "model",
+                "text": "Réponse rédigée (2 appels après correction du contrôle 4)",
+                "micro_result": "3 affirmations",
+                "duration": "5,80 s",
+                "duration_ms": 5800,
+                "detail_summary": "Seconde rédaction conforme aux sorties exactes de la calculatrice."
+              }
+            ]
+          },
+          {
+            "id": "g-verifier",
+            "title": "Vérifier",
+            "summary": "6 contrôles réussis après 1 régénération",
+            "stages": [
+              {
+                "id": "Q7",
+                "code_tag": "F5.3 · AnswerVerifier.verify_all",
+                "actor": "code",
+                "text": "Citations et calculs vérifiés · 6/6",
+                "micro_result": "6/6 (essai 2)",
+                "duration": "0,18 s",
+                "duration_ms": 180,
+                "detail_summary": "Correspondance exacte avec le ruban de calcul Python."
+              },
+              {
+                "id": "Q8",
+                "code_tag": "F5.5 · AnswerComposer.compose",
+                "actor": "code",
+                "text": "Réponse composée · confiance Bonne (3/4)",
+                "micro_result": "Bonne",
+                "duration": "0,08 s",
+                "duration_ms": 80,
+                "detail_summary": "Niveau ajusté à 3/4 en raison d'une régénération."
+              }
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "seal_label": "Vérifiée après 1 régénération",
+        "regenerated": true,
+        "result_tile": {
+          "value": "‹résultat-calculé›",
+          "unit": "‹unité› (FAKE)",
+          "caption": "Calculé par la règle R-‹01› (rang supérieur) · Loi ‹n› et Décret ‹n-decret›",
+          "art_id": "fake-art-1"
+        },
+        "derivation": {
+          "facts": [
+            { "label": "Type de contrat", "value": "‹type›", "source": "issu de votre question" },
+            { "label": "Ancienneté accomplie", "value": "‹n› périodes", "source": "issu de votre question" },
+            { "label": "Initiative de la rupture", "value": "‹partie›", "source": "issu de votre question" }
+          ],
+          "rules": [
+            {
+              "id": "R-01 (FAKE)",
+              "branch_label": "Branche principale · Loi ‹n› (Rang 2 — l'emporte)",
+              "conditions": ["contrat == ‹type›", "ancienneté >= ‹seuil›", "initiative == ‹partie›"],
+              "conclusion": "base_légale = ‹formule-v3› (seuil ‹seuil-v3›)",
+              "art_label": "Loi ‹n› · art. ‹n›",
+              "version_badge": "v3 · en vigueur",
+              "validated_by": "‹membre-équipe›",
+              "winner": true
+            },
+            {
+              "id": "R-02 (FAKE)",
+              "branch_label": "Branche d'application · Décret ‹n-decret› (Rang 3)",
+              "conditions": ["base_légale établie", "période_entière == vrai"],
+              "conclusion": "résultat = ‹n› × ‹coefficient› = ‹résultat-calculé› ‹unité›",
+              "art_label": "Décret ‹n-decret› · art. ‹n› bis",
+              "version_badge": "v1 · en vigueur",
+              "validated_by": "‹membre-équipe›",
+              "winner": false
+            }
+          ],
+          "unfired_rules": [
+            { "id": "R-03 (FAKE)", "reason": "Condition non remplie : initiative != ‹autre-partie›" }
+          ],
+          "calculator_tape": [
+            { "step": "Entrée : nombre de périodes", "op": "n", "val": "‹n›" },
+            { "step": "Entrée : coefficient réglementaire", "op": "× coeff", "val": "‹coefficient›" },
+            { "step": "Produit intermédiaire (code Python)", "op": "= n × coeff", "val": "‹sous-total›" },
+            { "step": "Comparaison au seuil minimal légal", "op": "max(‹sous-total›, ‹seuil-v3›)", "val": "‹résultat-calculé› ‹unité›", "bold": true }
+          ]
+        },
+        "short_answer": [
+          {
+            "text": "[SIMULATION FAKE] Pour un contrat ‹type› comptant ‹n› périodes d'ancienneté, l'application combinée du seuil légal et du coefficient réglementaire aboutit à un résultat de ‹résultat-calculé› ‹unité›",
+            "claims": [
+              { "marker": 1, "art_id": "fake-art-1", "version_id": "fake-ver-1-v3", "rank": 2, "label": "Loi ‹n› · art. ‹n›" },
+              { "marker": 2, "art_id": "fake-art-2", "version_id": "fake-ver-2-v1", "rank": 3, "label": "Décret ‹n-decret› · art. ‹n› bis" }
+            ]
+          }
+        ],
+        "explanation": {
+          "callouts": [
+            {
+              "type": "conflit_normes",
+              "label": "ARTICULATION DES RÈGLES",
+              "body": "Deux règles se déclenchent : la règle législative (Rang 2) fixe le plancher impératif ‹seuil-v3›, tandis que le décret d'application (Rang 3) détermine le produit par période.",
+              "action_label": "Ouvrir la preuve complète →",
+              "action_tab": "preuve"
+            }
+          ],
+          "sections": [
+            {
+              "heading": "Détail du chaînage et de la vérification",
+              "paragraphs": [
+                "Conformément au principe de séparation des rôles, les faits ont été extraits de votre question, mais l'opération arithmétique a été exécutée exclusivement par le module Python déterministe (`F5.4`)."
+              ]
+            }
+          ]
+        },
+        "citations": [
+          {
+            "marker": 1,
+            "art_id": "fake-art-1",
+            "version_id": "fake-ver-1-v3",
+            "rank": 2,
+            "text_name": "Loi ‹n› (FAKE)",
+            "article_num": "§ ‹n›",
+            "version_badge": "version du 1er juillet 2004 · en vigueur",
+            "supporting_sentence": "La durée applicable à ‹notion› est déterminée par la formule ‹formule-v3› et ne peut être inférieure au seuil de ‹seuil-v3›.",
+            "validated": true,
+            "validated_by": "‹membre-équipe›",
+            "jo_ref": "JO n° ‹n› · p. ‹n›",
+            "is_circulaire": false
+          },
+          {
+            "marker": 2,
+            "art_id": "fake-art-2",
+            "version_id": "fake-ver-2-v1",
+            "rank": 3,
+            "text_name": "Décret ‹n-decret› (FAKE)",
+            "article_num": "§ ‹n› bis",
+            "version_badge": "version du 15 janvier 1994 · en vigueur",
+            "supporting_sentence": "Le décompte s'opère à raison de ‹coefficient› par période entière de ‹période› accomplie.",
+            "validated": true,
+            "validated_by": "‹membre-équipe›",
+            "jo_ref": "JO n° ‹n› · p. ‹n›",
+            "is_circulaire": false
+          }
+        ],
+        "confidence": {
+          "level": 3,
+          "label": "Bonne",
+          "capped": false,
+          "signals": [
+            { "label": "Écart entre les deux meilleurs passages", "value": "net (+0,15)" },
+            { "label": "Vérification déterministe", "value": "réussie après 1 régénération (6/6)" },
+            { "label": "Fiches de règles validées", "value": "2 fiches validées humainement" },
+            { "label": "Circulaire impliquée", "value": "non" }
+          ],
+          "limits": [
+            "Ce calcul repose uniquement sur les faits déclarés dans votre question (données fictives FAKE)."
+          ]
+        },
+        "verifier_checks": [
+          { "id": 1, "name": "Existence des identifiants d'articles et versions", "passed": true, "evidence": "2/2 versions présentes" },
+          { "id": 2, "name": "Validité temporelle à la date retenue", "passed": true, "evidence": "2/2 en vigueur" },
+          { "id": 3, "name": "Exactitude verbatim des extraits cités", "passed": true, "evidence": "Extraits vérifiés" },
+          { "id": 4, "name": "Traçabilité des nombres et dates mentionnés", "passed": true, "evidence": "Tous les nombres proviennent du ruban de calcul Python" },
+          { "id": 5, "name": "Couverture de chaque phrase par au moins une affirmation", "passed": true, "evidence": "1/1 phrase couverte" },
+          { "id": 6, "name": "Signalement d'une version plus récente si applicable", "passed": true, "evidence": "Versions actuelles utilisées" }
+        ]
+      }
+    },
+    "turn-dated": {
+      "id": "turn-dated",
+      "title": "Règle applicable à ‹notion› en 1993",
+      "dossier": "Dossier · Rupture & période (FAKE)",
+      "user_prompt": "Quelle était la règle applicable à ‹notion› en 1993 selon ‹le texte› ?",
+      "retained_date": "1993 · détectée",
+      "question_type": "Question datée",
+      "time_ago": "il y a 1 j",
+      "outcome": "dated",
+      "work_log": {
+        "total_duration": "3,9 s",
+        "summary_dots": "4 passages lus · 1 texte · 6/6 contrôles",
+        "regenerations": 0,
+        "model_calls": 2,
+        "code_steps": 7,
+        "groups": [
+          {
+            "id": "g-comprendre",
+            "title": "Comprendre",
+            "summary": "Question analysée · date retenue : 1993 · 1 concept",
+            "stages": [
+              {
+                "id": "Q0",
+                "code_tag": "F5.1 · QueryNormalizer.normalize",
+                "actor": "code",
+                "text": "Question normalisée · année détectée : 1993",
+                "micro_result": "1993-12-31",
+                "duration": "0,03 s",
+                "duration_ms": 30,
+                "detail_summary": "Détection de l'année 1993 dans la question."
+              }
+            ]
+          },
+          {
+            "id": "g-rechercher",
+            "title": "Rechercher",
+            "summary": "4 passages en vigueur en 1993 · 1 version plus récente signalée",
+            "stages": [
+              {
+                "id": "Q3",
+                "code_tag": "F3.3 · VersionManager.as_of",
+                "actor": "code",
+                "text": "Filtrage temporel as_of(1993) · version v2 retenue",
+                "micro_result": "v2 (1993–2004)",
+                "duration": "0,22 s",
+                "duration_ms": 220,
+                "detail_summary": "Exclusion de la version v1 (remplacée le 12 mars 1993) et de la version v3 (adoptée en 2004)."
+              }
+            ]
+          },
+          {
+            "id": "g-verifier",
+            "title": "Vérifier",
+            "summary": "6 contrôles réussis (dont mention de la version plus récente)",
+            "stages": [
+              {
+                "id": "Q7",
+                "code_tag": "F5.3 · AnswerVerifier.verify_all",
+                "actor": "code",
+                "text": "Contrôle 6 validé : remplacement ultérieur (2004) mentionné",
+                "micro_result": "6/6 conformes",
+                "duration": "0,10 s",
+                "duration_ms": 100,
+                "detail_summary": "La présence d'une version plus récente (v3) est explicitement signalée."
+              }
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "seal_label": "Vérifiée · 6/6",
+        "regenerated": false,
+        "short_answer": [
+          {
+            "text": "[SIMULATION FAKE — ÉTAT DU DROIT EN 1993] À la date de référence (après le 12 mars 1993), la durée applicable à ‹notion› était portée à ‹valeur-v2› dès lors que la condition ‹condition-A› était réunie, sous réserve d'une notification écrite",
+            "claims": [
+              { "marker": 1, "art_id": "fake-art-1", "version_id": "fake-ver-1-v2", "rank": 2, "label": "Loi ‹n› · art. ‹n› (v2 · 1993)" }
+            ]
+          }
+        ],
+        "explanation": {
+          "callouts": [
+            {
+              "type": "date_reference",
+              "label": "DATE DE RÉFÉRENCE",
+              "body": "Réponse établie à la date de 1993 (version v2 introduite par l'Ordonnance ‹n-mod› du 12 mars 1993).",
+              "action_label": "Ouvrir dans le Time Machine →",
+              "action_tab": "timemachine",
+              "art_id": "fake-art-1"
+            },
+            {
+              "type": "version_recente",
+              "label": "VERSION PLUS RÉCENTE",
+              "body": "Une version plus récente existe : cette version v2 a été remplacée le 1er juillet 2004 par la Loi ‹n-mod-2› (version v3 actuellement en vigueur).",
+              "action_label": "Voir le comparatif →",
+              "action_tab": "comparatif",
+              "art_id": "fake-art-1"
+            }
+          ],
+          "sections": [
+            {
+              "heading": "Évolution du texte en 1993",
+              "paragraphs": [
+                "Jusqu'au 11 mars 1993, la version initiale (v1) prévoyait ‹valeur-v1›. L'Ordonnance ‹n-mod› a substitué la valeur ‹valeur-v2› à compter du 12 mars 1993."
+              ]
+            }
+          ]
+        },
+        "citations": [
+          {
+            "marker": 1,
+            "art_id": "fake-art-1",
+            "version_id": "fake-ver-1-v2",
+            "rank": 2,
+            "text_name": "Loi ‹n› (FAKE)",
+            "article_num": "§ ‹n›",
+            "version_badge": "version du 12 mars 1993 · remplacée le 1er juillet 2004",
+            "supporting_sentence": "La durée applicable à ‹notion› est portée à ‹valeur-v2› lorsque la condition ‹condition-A› est réunie.",
+            "validated": true,
+            "validated_by": "‹membre-équipe›",
+            "jo_ref": "JO n° ‹n› · p. ‹n›",
+            "is_circulaire": false
+          }
+        ],
+        "confidence": {
+          "level": 4,
+          "label": "Élevée",
+          "capped": false,
+          "signals": [
+            { "label": "Résolution temporelle as_of", "value": "exacte (intervalle 1993-03-12 → 2004-06-30)" },
+            { "label": "Vérification déterministe", "value": "réussie du premier coup (6/6)" }
+          ],
+          "limits": [
+            "Cette réponse décrit un état historique du droit en 1993 ; la disposition a été remplacée le 1er juillet 2004."
+          ]
+        },
+        "verifier_checks": [
+          { "id": 1, "name": "Existence des identifiants d'articles et versions", "passed": true, "evidence": "fake-ver-1-v2 présent" },
+          { "id": 2, "name": "Validité temporelle à la date retenue (1993)", "passed": true, "evidence": "1993-03-12 <= 1993-12-31 <= 2004-06-30" },
+          { "id": 3, "name": "Exactitude verbatim des extraits cités", "passed": true, "evidence": "Extrait v2 conforme" },
+          { "id": 4, "name": "Traçabilité des nombres et dates mentionnés", "passed": true, "evidence": "Dates 12 mars 1993 et 1er juillet 2004 tracées" },
+          { "id": 5, "name": "Couverture de chaque phrase par au moins une affirmation", "passed": true, "evidence": "1/1 phrase couverte" },
+          { "id": 6, "name": "Signalement d'une version plus récente si applicable", "passed": true, "evidence": "Version v3 du 1er juillet 2004 explicitement signalée" }
+        ]
+      }
+    },
+    "turn-circulaire": {
+      "id": "turn-circulaire",
+      "title": "Portée de la circulaire ‹n-circ›",
+      "dossier": "Dossier · Hiérarchie des normes (FAKE)",
+      "user_prompt": "Que précise l'instruction administrative au sujet de ‹notion-interprétée› ?",
+      "retained_date": "aujourd'hui",
+      "question_type": "Question directe",
+      "time_ago": "il y a 3 j",
+      "outcome": "answered",
+      "work_log": {
+        "total_duration": "3,4 s",
+        "summary_dots": "2 passages lus · 1 circulaire · 6/6 contrôles",
+        "regenerations": 0,
+        "model_calls": 2,
+        "code_steps": 6,
+        "groups": [
+          {
+            "id": "g-rechercher",
+            "title": "Rechercher",
+            "summary": "Seule une circulaire (Rang 5) couvre ce point spécifique",
+            "stages": [
+              {
+                "id": "Q4",
+                "code_tag": "F4.5 · GraphExpander.expand_and_rank",
+                "actor": "code",
+                "text": "Alerte rang de norme : source unique de rang 5 (Circulaire)",
+                "micro_result": "Plafond activé",
+                "duration": "0,09 s",
+                "duration_ms": 90,
+                "detail_summary": "Une circulaire est une interprétation administrative, jamais une règle de droit."
+              }
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "seal_label": "Vérifiée · 6/6",
+        "regenerated": false,
+        "short_answer": [
+          {
+            "text": "[SIMULATION FAKE] Selon la note administrative, les services sont invités à apprécier ‹notion› d'après le critère indicatif ‹critère› ; toutefois, cette instruction constitue une simple interprétation de l'administration et ne crée aucune règle de droit opposable",
+            "claims": [
+              { "marker": 1, "art_id": "fake-art-circ", "version_id": "fake-ver-circ-v1", "rank": 5, "label": "Circulaire ‹n-circ› · Interprétation" }
+            ]
+          }
+        ],
+        "explanation": {
+          "callouts": [
+            {
+              "type": "interpretation",
+              "label": "INTERPRÉTATION DE L'ADMINISTRATION (RANG 5)",
+              "body": "Cette réponse repose exclusivement sur une circulaire. Dans la hiérarchie des normes, une circulaire exprime la doctrine administrative mais ne saurait modifier ou remplacer une loi ou un décret."
+            }
+          ],
+          "sections": [
+            {
+              "heading": "Portée de la note circulaire",
+              "paragraphs": [
+                "Aucun article de loi ou de décret du corpus ne définit directement ‹critère›. En conséquence, le niveau de confiance est plafonné par règle déterministe (`F5.5`)."
+              ]
+            }
+          ]
+        },
+        "citations": [
+          {
+            "marker": 1,
+            "art_id": "fake-art-circ",
+            "version_id": "fake-ver-circ-v1",
+            "rank": 5,
+            "text_name": "Circulaire ‹n-circ› (FAKE)",
+            "article_num": "Note § ‹n›",
+            "version_badge": "version du 10 mars 2006 · Interprétation",
+            "supporting_sentence": "L'administration invite les services à apprécier ‹notion› selon le critère indicatif ‹critère›.",
+            "validated": false,
+            "validated_by": null,
+            "jo_ref": "JO n° ‹n› · p. ‹n›",
+            "is_circulaire": true
+          }
+        ],
+        "confidence": {
+          "level": 2,
+          "label": "Réservée",
+          "capped": true,
+          "cap_reason": "Plafonnée (source unique : circulaire d'interprétation)",
+          "signals": [
+            { "label": "Circulaire impliquée comme source principale", "value": "oui → plafond Réservée (2/4) appliqué" },
+            { "label": "Vérification déterministe", "value": "6/6" }
+          ],
+          "limits": [
+            "Une circulaire est une interprétation de l'administration, jamais une règle de droit."
+          ]
+        },
+        "verifier_checks": [
+          { "id": 1, "name": "Existence des identifiants", "passed": true, "evidence": "1/1 présent" },
+          { "id": 2, "name": "Validité temporelle", "passed": true, "evidence": "En vigueur" },
+          { "id": 3, "name": "Exactitude verbatim", "passed": true, "evidence": "Conforme" },
+          { "id": 4, "name": "Traçabilité des nombres et dates", "passed": true, "evidence": "Conforme" },
+          { "id": 5, "name": "Couverture des phrases", "passed": true, "evidence": "Conforme" },
+          { "id": 6, "name": "Signalement de version plus récente", "passed": true, "evidence": "Conforme" }
+        ]
+      }
+    },
+    "turn-clarify": {
+      "id": "turn-clarify",
+      "title": "Calcul de ‹notion› · fait manquant",
+      "dossier": "Récents",
+      "user_prompt": "Je souhaite calculer le droit applicable à ‹notion› pour mon dossier.",
+      "retained_date": "aujourd'hui",
+      "question_type": "Cas pratique",
+      "time_ago": "il y a 4 h",
+      "outcome": "clarifying",
+      "work_log": {
+        "total_duration": "1,4 s",
+        "summary_dots": "analyse terminée · 2 faits manquants détectés",
+        "regenerations": 0,
+        "model_calls": 1,
+        "code_steps": 3,
+        "groups": [
+          {
+            "id": "g-comprendre",
+            "title": "Comprendre",
+            "summary": "Cas pratique incomplet · le moteur s'abstient de deviner (E17)",
+            "stages": [
+              {
+                "id": "Q1",
+                "code_tag": "F5.1 · QueryAnalyzer.check_required_facts",
+                "actor": "code",
+                "text": "Vérification des faits requis pour la règle R-‹01› · paramètres manquants",
+                "micro_result": "attente",
+                "duration": "0,05 s",
+                "duration_ms": 50,
+                "detail_summary": "La fiche de règle exige la date d'entrée ou le nombre de périodes ainsi que le type de contrat."
+              }
+            ]
+          }
+        ]
+      },
+      "clarification": {
+        "missing_sentence": "Pour calculer, il me manque : la date d'entrée en fonction (ou le nombre de périodes) et la nature du contrat.",
+        "fields": [
+          { "id": "contract_type", "label": "Nature du contrat", "type": "segmented", "options": ["‹Contrat type A›", "‹Contrat type B›", "‹Autre›"], "default": "‹Contrat type A›" },
+          { "id": "seniority", "label": "Nombre de périodes accomplies", "type": "number", "placeholder": "Ex. ‹n›" },
+          { "id": "entry_date", "label": "Date d'entrée en fonction", "type": "date", "default": "2022-01-15" }
+        ],
+        " resolves_to_turn": "turn-practical"
+      }
+    },
+    "turn-refusal": {
+      "id": "turn-refusal",
+      "title": "Règle pour ‹juridiction-étrangère›",
+      "dossier": "Dossier · Hiérarchie des normes (FAKE)",
+      "user_prompt": "Quelle est la règle applicable pour ‹juridiction-étrangère› ?",
+      "retained_date": "aujourd'hui",
+      "question_type": "Hors périmètre",
+      "time_ago": "il y a 5 j",
+      "outcome": "refusal",
+      "work_log": {
+        "total_duration": "6,1 s",
+        "summary_dots": "3 passages examinés · score sous le seuil (0,31 < 0,58)",
+        "regenerations": 0,
+        "model_calls": 1,
+        "code_steps": 4,
+        "groups": [
+          {
+            "id": "g-comprendre",
+            "title": "Comprendre",
+            "summary": "Question analysée · hors périmètre ou score insuffisant",
+            "stages": [
+              {
+                "id": "Q1",
+                "code_tag": "F5.1 · QueryAnalyzer.analyze",
+                "actor": "model",
+                "text": "Analyse de périmètre · juridiction ou matière absente du corpus",
+                "micro_result": "hors périmètre",
+                "duration": "1,10 s",
+                "duration_ms": 1100,
+                "detail_summary": "Le corpus couvre uniquement la loi 90-11 et ses textes liés (droit algérien du travail)."
+              },
+              {
+                "id": "Q3",
+                "code_tag": "F5.6 · RefusalGuard.check_threshold",
+                "actor": "code",
+                "text": "Meilleur score de recherche (0,31) inférieur au seuil de refus (0,58)",
+                "micro_result": "abstention",
+                "duration": "0,24 s",
+                "duration_ms": 240,
+                "detail_summary": "Abstention déterministe déclenchée."
+              }
+            ]
+          }
+        ]
+      },
+      "refusal": {
+        "reason_chip": "Hors périmètre",
+        "reason_options": ["Hors périmètre", "Aucun passage assez proche", "Vérification non concluante"],
+        "closest_articles": [
+          {
+            "art_id": "fake-art-1",
+            "rank": 2,
+            "text_name": "Loi ‹n› (FAKE)",
+            "article_num": "§ ‹n›",
+            "version_badge": "version du 1er juillet 2004 · en vigueur",
+            "score": 0.31,
+            "threshold": 0.58,
+            "supporting_sentence": "Tout travailleur soumis au présent dispositif bénéficie des garanties prévues au titre de ‹notion›."
+          },
+          {
+            "art_id": "fake-art-2",
+            "rank": 3,
+            "text_name": "Décret ‹n-decret› (FAKE)",
+            "article_num": "§ ‹n› bis",
+            "version_badge": "version du 15 janvier 1994 · en vigueur",
+            "score": 0.24,
+            "threshold": 0.58,
+            "supporting_sentence": "Pour l'application de l'article ‹n› de la loi ‹n›, sont prises en compte les périodes effectives."
+          },
+          {
+            "art_id": "fake-art-circ",
+            "rank": 5,
+            "text_name": "Circulaire ‹n-circ› (FAKE)",
+            "article_num": "Note § ‹n›",
+            "version_badge": "version du 10 mars 2006 · Interprétation",
+            "score": 0.19,
+            "threshold": 0.58,
+            "supporting_sentence": "L'administration invite les services à apprécier ‹notion› selon le critère indicatif ‹critère›."
+          }
+        ]
+      }
+    }
+  }
+}
