@@ -240,6 +240,12 @@ def cmd_db_init(args: list[str]) -> int:
     return 0
 
 
+def cmd_audit_gray(args: list[str]) -> int:
+    """Run grayscale colour-independence audit script."""
+    py = str(get_venv_python())
+    return run_command([py, str(REPO_ROOT / "tools" / "audit_gray.py"), *args])
+
+
 COMMANDS = {
     "setup": cmd_setup,
     "dev-backend": cmd_dev_backend,
@@ -253,6 +259,7 @@ COMMANDS = {
     "drill": cmd_drill,
     "eval": cmd_eval,
     "db-init": cmd_db_init,
+    "audit-gray": cmd_audit_gray,
 }
 
 
