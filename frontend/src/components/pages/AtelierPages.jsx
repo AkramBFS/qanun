@@ -7,12 +7,13 @@ import {
   JuriCard,
   SignatureScrollPane,
 } from '../primitives/Primitives'
-import { formatFr } from '../../i18n/fr'
+import { useLocale } from '../../i18n'
 
-// @feature F1.1  CollectePage - Operator ingestion and structuring workspace with run cards, E01-E07 pills, relevance band, and robots.txt registry (§14)
+// @feature F1.1  CollectePage - Operator ingestion and structuring workspace with run cards, E01-E07 pills, relevance band, and robots.txt registry
 // @tests   frontend/tests/AtelierPages.test.jsx
 // @demo    npm run dev
 export function CollectePage({ collecteData, onOpenRevue }) {
+  const { t, localize } = useLocale()
   const [expandedRun, setExpandedRun] = useState(true)
   const [logFilter, setLogFilter] = useState('all')
   const [autoFollow, setAutoFollow] = useState(true)
@@ -34,86 +35,92 @@ export function CollectePage({ collecteData, onOpenRevue }) {
 
   return (
     <SignatureScrollPane className="p-6 max-w-[1280px] mx-auto w-full space-y-6">
-      {/* Page Header (§14) */}
+      {/* Page Header */}
       <div className="flex items-end justify-between gap-4 flex-wrap pb-4 border-b border-[var(--hairline)]">
         <div>
-          <div className="small-caps-label mb-1">ATELIER OPÉRATEUR (UC6, UC7)</div>
+          <div className="small-caps-label mb-1">{t('collect.kicker')}</div>
           <h1 className="font-serif-law text-[28px] leading-[34px] text-[var(--text-1)]">
-            Collecte et structuration du Journal officiel
+            {t('collect.title')}
           </h1>
           <p className="text-[14px] text-[var(--text-2)] mt-0.5">
-            {formatFr('Relancer est sans risque : les doublons sont ignorés (empreinte SHA-256, E04).')}
+            {t('collect.subtitle')}
           </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
           <span className="px-3 py-1.5 rounded-full bg-[var(--sunken)] border border-[var(--hairline)] text-[12.5px] font-mono-code text-[var(--text-2)] tabular-nums">
-            appels au modèle utilisés : {collecteData?.model_calls_used ?? 4}
+            {t('collect.modelCallsUsed')} : {collecteData?.model_calls_used ?? 4}
           </span>
           <button
             type="button"
             onClick={triggerSimulatedRun}
-            className="h-9 px-3 rounded-[8px] bg-[var(--raised)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] text-[13px] text-[var(--text-1)] cursor-pointer"
+            className="btn-secondary h-9 px-3 text-[13px]"
           >
-            Reprendre les échecs
+            {t('collect.retryFailures')}
           </button>
           <button
             type="button"
             onClick={triggerSimulatedRun}
-            className="h-9 px-3 rounded-[8px] bg-[var(--raised)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] text-[13px] text-[var(--text-1)] cursor-pointer"
+            className="btn-secondary h-9 px-3 text-[13px]"
           >
-            Réindexer les versions modifiées
+            {t('collect.reindexModified')}
           </button>
           <button
             type="button"
             onClick={triggerSimulatedRun}
-            className="h-9 px-4 rounded-[8px] bg-[var(--text-1)] text-[var(--canvas)] text-[13.5px] font-medium hover:opacity-90 inline-flex items-center gap-2 cursor-pointer"
+            className="btn-primary h-9 px-4 text-[13.5px]"
           >
             <Icon name="collect" size={16} />
-            <span>{simulatingRun ? 'Collecte en cours…' : 'Lancer la collecte'}</span>
+            <span>
+              {simulatingRun
+                ? t('collect.runningCollect')
+                : t('collect.startCollect')}
+            </span>
           </button>
         </div>
       </div>
 
-      {/* Run Card using shared card anatomy + "A travaillé" collapsible (§14) */}
+      {/* Run Card using shared card anatomy + collapsible work log */}
       {run && (
         <JuriCard
           icon="collect"
-          label={`EXÉCUTION ${run.id} · ${run.start_time}`}
+          label={`${t('collect.runPrefix')} ${run.id} · ${run.start_time}`}
           actions={
             <button
               type="button"
               onClick={() => setExpandedRun((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-[13px] text-[var(--text-2)] hover:text-[var(--text-1)] cursor-pointer"
+              className="btn-ghost h-7 px-2 text-[13px]"
             >
               <Icon
                 name="chevron-down"
                 size={14}
                 className={`transition-transform ${expandedRun ? 'rotate-180' : ''}`}
               />
-              <span>A travaillé {run.duration}</span>
+              <span>
+                {t('collect.workedFor')} {run.duration}
+              </span>
             </button>
           }
           footer={
             <span>
-              Résumé : {formatFr(run.summary)} · 1 élément envoyé vers la file de Revue
+              {t('collect.summaryPrefix')} : {localize(run.summary)} ·{' '}
+              {t('collect.sentToReview')}
             </span>
           }
         >
           <div className="space-y-5">
-            {/* Level-1 / Level-2 groups inside the run */}
             {expandedRun && (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {(run.groups || []).map((g) => {
+                {(run.groups || []).map((g, idx) => {
                   const isModel = g.actor === 'model'
                   return (
                     <div
-                      key={g.stage}
+                      key={idx}
                       className="p-3 rounded-[10px] bg-[var(--sunken)] border border-[var(--hairline)] space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-[13px] text-[var(--text-1)]">
-                          {g.stage}
+                          {localize(g.stage)}
                         </span>
                         <span
                           className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10.5px] font-medium ${
@@ -123,35 +130,40 @@ export function CollectePage({ collecteData, onOpenRevue }) {
                           }`}
                         >
                           <Icon name={isModel ? 'actor-model' : 'actor-code'} size={11} />
-                          <span>{isModel ? 'Modèle' : 'Code'}</span>
+                          <span>
+                            {isModel ? t('common.actorModel') : t('common.actorCode')}
+                          </span>
                         </span>
                       </div>
                       <div className="font-mono-code text-[11px] text-[var(--text-3)]">
                         {g.code_tag}
                       </div>
-                      <p className="text-[12.5px] text-[var(--text-2)]">{formatFr(g.summary)}</p>
+                      <p className="text-[12.5px] text-[var(--text-2)]">
+                        {localize(g.summary)}
+                      </p>
                     </div>
                   )
                 })}
               </div>
             )}
 
-            {/* Per-item rows with 6-dot mini stepper and status pills (E01-E07) */}
+            {/* Per-item rows with 6-dot mini stepper and status pills */}
             <div className="space-y-2">
-              <div className="small-caps-label">TRAITEMENT PAR NUMÉRO DU JOURNAL OFFICIEL</div>
+              <div className="small-caps-label">{t('collect.perIssueHeader')}</div>
               <div className="rounded-[10px] border border-[var(--hairline)] divide-y divide-[var(--hairline)]">
                 {(run.items || []).map((item) => (
                   <div
                     key={item.id}
                     className="p-3 flex items-center justify-between gap-3 flex-wrap text-[13.5px]"
                   >
-                    <span className="font-medium text-[var(--text-1)]">{item.title}</span>
+                    <span className="font-medium text-[var(--text-1)]">
+                      {localize(item.title)}
+                    </span>
 
                     <div className="flex items-center gap-4">
-                      {/* 6-dot mini stepper */}
                       <div
                         className="flex items-center gap-1"
-                        title={`${item.steps_done}/${item.steps_total} étapes franchies`}
+                        title={`${item.steps_done}/${item.steps_total} ${t('collect.stepsCompleted')}`}
                       >
                         {Array.from({ length: item.steps_total || 6 }).map((_, idx) => (
                           <span
@@ -171,7 +183,7 @@ export function CollectePage({ collecteData, onOpenRevue }) {
                         }}
                         className={item.status === 'a_relire' ? 'cursor-pointer' : ''}
                       >
-                        <StatusPill status={item.status} label={item.label} />
+                        <StatusPill status={item.status} label={localize(item.label)} />
                       </div>
                     </div>
                   </div>
@@ -184,10 +196,9 @@ export function CollectePage({ collecteData, onOpenRevue }) {
 
       {/* Relevance filter band + Sources registry side by side */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Stacked relevance filter band (§14) */}
         <JuriCard
           icon="under-hood"
-          label="FILTRE DE PERTINENCE (F1.5)"
+          label={t('collect.relevanceHeader')}
           className="lg:col-span-5"
         >
           <div className="space-y-3">
@@ -195,17 +206,17 @@ export function CollectePage({ collecteData, onOpenRevue }) {
               <div
                 style={{ width: `${(band.haute / totalBand) * 100}%` }}
                 className="bg-[var(--accent)] h-full"
-                title={`Pertinence haute : ${band.haute}`}
+                title={`${t('collect.relevanceHigh')} : ${band.haute}`}
               />
               <div
                 style={{ width: `${(band.limite / totalBand) * 100}%` }}
                 className="bg-[var(--ambre)] h-full"
-                title={`Cas limites arbitrés par le modèle : ${band.limite}`}
+                title={`${t('collect.relevanceBorderline')} : ${band.limite}`}
               />
               <div
                 style={{ width: `${(band.basse / totalBand) * 100}%` }}
                 className="bg-[var(--sunken)] h-full"
-                title={`Hors sujet écartés : ${band.basse}`}
+                title={`${t('collect.relevanceLow')} : ${band.basse}`}
               />
             </div>
 
@@ -213,56 +224,76 @@ export function CollectePage({ collecteData, onOpenRevue }) {
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-[var(--text-2)]">
                   <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)]" />
-                  <span>Haute (mots-clés directs — Code)</span>
+                  <span>{t('collect.relevanceHigh')}</span>
                 </span>
-                <span className="font-medium tabular-nums">{band.haute} textes</span>
+                <span className="font-medium tabular-nums">
+                  {band.haute} {t('collect.textsUnit')}
+                </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-[var(--ambre)]">
                   <Icon name="actor-model" size={13} />
-                  <span>Zone limite (arbitrée par le Modèle · en cache)</span>
+                  <span>{t('collect.relevanceBorderline')}</span>
                 </span>
-                <span className="font-medium tabular-nums">{band.limite} textes</span>
+                <span className="font-medium tabular-nums">
+                  {band.limite} {t('collect.textsUnit')}
+                </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-[var(--text-3)]">
                   <span className="w-2.5 h-2.5 rounded-full bg-[var(--text-3)]" />
-                  <span>Basse (écartés par le Code)</span>
+                  <span>{t('collect.relevanceLow')}</span>
                 </span>
-                <span className="font-medium tabular-nums">{band.basse} textes</span>
+                <span className="font-medium tabular-nums">
+                  {band.basse} {t('collect.textsUnit')}
+                </span>
               </div>
             </div>
           </div>
         </JuriCard>
 
-        {/* Sources Registry table with robots.txt lock (E02) */}
+        {/* Sources Registry table with robots.txt lock */}
         <JuriCard
           icon="lock"
-          label="REGISTRE DES SOURCES ET RESPECT DE ROBOTS.TXT (F1.1)"
+          label={t('collect.sourcesHeader')}
           className="lg:col-span-7"
         >
           <div className="juri-scroll overflow-x-auto">
             <table className="w-full text-start border-collapse text-[13px]">
               <thead>
                 <tr className="border-b border-[var(--hairline)]">
-                  <th className="py-2 pe-3 small-caps-label text-start">SOURCE</th>
-                  <th className="py-2 px-3 small-caps-label text-start">LICENCE</th>
-                  <th className="py-2 px-3 small-caps-label text-start">VERDICT ROBOTS.TXT</th>
-                  <th className="py-2 ps-3 small-caps-label text-end">STATUT</th>
+                  <th className="py-2 pe-3 small-caps-label text-start">
+                    {t('collect.colSource')}
+                  </th>
+                  <th className="py-2 px-3 small-caps-label text-start">
+                    {t('collect.colLicense')}
+                  </th>
+                  <th className="py-2 px-3 small-caps-label text-start">
+                    {t('collect.colRobots')}
+                  </th>
+                  <th className="py-2 ps-3 small-caps-label text-end">
+                    {t('collect.colStatus')}
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {(collecteData?.sources_registry || []).map((src, i) => (
                   <tr key={i} className="h-[42px] border-b border-[var(--hairline)]">
-                    <td className="py-2 pe-3 font-medium text-[var(--text-1)]">{src.source}</td>
-                    <td className="py-2 px-3 text-[var(--text-2)]">{src.licence}</td>
+                    <td className="py-2 pe-3 font-medium text-[var(--text-1)]">
+                      {localize(src.source)}
+                    </td>
+                    <td className="py-2 px-3 text-[var(--text-2)]">
+                      {localize(src.licence)}
+                    </td>
                     <td className="py-2 px-3">
                       <StatusPill
                         status={src.robots_verdict === 'bloque' ? 'bloque' : 'conforme'}
-                        label={src.robots_label}
+                        label={localize(src.robots_label)}
                       />
                     </td>
-                    <td className="py-2 ps-3 text-end text-[var(--text-3)]">{src.last_status}</td>
+                    <td className="py-2 ps-3 text-end text-[var(--text-3)]">
+                      {localize(src.last_status)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -271,17 +302,17 @@ export function CollectePage({ collecteData, onOpenRevue }) {
         </JuriCard>
       </div>
 
-      {/* Live Journal Log Drawer (§14) */}
+      {/* Live Journal Log Drawer */}
       <div className="rounded-[12px] bg-[var(--sunken)] border border-[var(--hairline)] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
-            <span className="small-caps-label">JOURNAL D&apos;INGESTION EN DIRECT</span>
+            <span className="small-caps-label">{t('collect.liveLogHeader')}</span>
             <div className="inline-flex rounded-[6px] p-0.5 bg-[var(--raised)] border border-[var(--hairline)] text-[11.5px]">
               {[
-                { id: 'all', label: 'Tout' },
-                { id: 'info', label: 'Info' },
-                { id: 'warn', label: 'Avertissements' },
-                { id: 'error', label: 'Erreurs' },
+                { id: 'all', label: t('collect.logAll') },
+                { id: 'info', label: t('collect.logInfo') },
+                { id: 'warn', label: t('collect.logWarn') },
+                { id: 'error', label: t('collect.logError') },
               ].map((f) => (
                 <button
                   key={f.id}
@@ -308,14 +339,17 @@ export function CollectePage({ collecteData, onOpenRevue }) {
                 : 'text-[var(--text-3)] border-[var(--hairline)]'
             }`}
           >
-            Suivre : {autoFollow ? 'actif' : 'pause'}
+            {t('collect.follow')} :{' '}
+            {autoFollow ? t('collect.followActive') : t('collect.followPaused')}
           </button>
         </div>
 
         <div className="space-y-1 font-mono-code text-[12px] max-h-48 juri-scroll overflow-y-auto p-2 rounded-[8px] bg-[var(--raised)] border border-[var(--hairline)]">
           {filteredLogs.map((l, idx) => (
             <div key={idx} className="flex items-start gap-2.5">
-              <span className="text-[var(--text-3)] tabular-nums shrink-0">{l.time}</span>
+              <span className="text-[var(--text-3)] tabular-nums shrink-0">
+                {l.time}
+              </span>
               <span
                 className={`uppercase text-[10.5px] font-semibold w-12 shrink-0 ${
                   l.level === 'error'
@@ -327,7 +361,7 @@ export function CollectePage({ collecteData, onOpenRevue }) {
               >
                 {l.level}
               </span>
-              <span className="text-[var(--text-1)]">{formatFr(l.msg)}</span>
+              <span className="text-[var(--text-1)]">{localize(l.msg)}</span>
             </div>
           ))}
         </div>
@@ -336,19 +370,21 @@ export function CollectePage({ collecteData, onOpenRevue }) {
   )
 }
 
-// @feature F2.6  RevuePage - Legal reviewer triage workspace with source/extraction side-by-side, keyboard J/K/A/E/R/S, and stamp animation (§15)
+// @feature F2.6  RevuePage - Legal reviewer triage workspace with stacked 2-line stat cards, responsive side-by-side or segmented view, and keyboard J/K/A/E/R/S
 // @tests   frontend/tests/AtelierPages.test.jsx
 // @demo    npm run dev
-export function RevuePage({ revueData }) {
+export function RevuePage({ revueData, paneOpen = false }) {
+  const { t, localize } = useLocale()
   const allItems = revueData?.items || []
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [selectedIdx, setSelectedIdx] = useState(0)
   const [decisions, setDecisions] = useState({})
-  const [reviewerName, setReviewerName] = useState('‹Membre-Équipe-M1›')
+  const [reviewerName, setReviewerName] = useState('‹Team-Member-M1›')
   const [editMode, setEditMode] = useState(false)
   const [showRawJson, setShowRawJson] = useState(false)
   const [justStamped, setJustStamped] = useState(false)
   const [relTypeOverride, setRelTypeOverride] = useState('modifie')
+  const [narrowPaneTab, setNarrowPaneTab] = useState('both') // 'both' | 'source' | 'extraction'
 
   const filteredItems = allItems.filter((item) => {
     if (categoryFilter !== 'all' && item.category !== categoryFilter) return false
@@ -376,7 +412,6 @@ export function RevuePage({ revueData }) {
     [currentItem, filteredItems.length, selectedIdx]
   )
 
-  /* Keyboard shortcuts J/K to move, A/E/R/S for review actions (§15) */
   useEffect(() => {
     const onKey = (e) => {
       const tag = document.activeElement?.tagName?.toLowerCase()
@@ -401,32 +436,37 @@ export function RevuePage({ revueData }) {
 
   return (
     <SignatureScrollPane className="p-6 max-w-[1320px] mx-auto w-full space-y-5">
-      {/* Header + 4 Category Progress Bars (§15) */}
+      {/* Header */}
       <div className="flex items-end justify-between gap-4 flex-wrap pb-4 border-b border-[var(--hairline)]">
         <div>
-          <div className="small-caps-label mb-1">ATELIER DE RELECTURE HUMAINE (UC8, F2.6)</div>
+          <div className="small-caps-label mb-1">{t('review.kicker')}</div>
           <h1 className="font-serif-law text-[28px] leading-[34px] text-[var(--text-1)]">
-            File de validation des extractions
+            {t('review.title')}
           </h1>
           <p className="text-[14px] text-[var(--text-2)]">
-            Vérifiez chaque relation, fiche de règle ou frontière face au texte source du Journal officiel.
+            {t('review.subtitle')}
           </p>
         </div>
 
         <div className="flex items-center gap-2 text-[13px]">
-          <span className="text-[var(--text-3)]">Relecteur&nbsp;:</span>
-          <input
-            type="text"
-            value={reviewerName}
-            onChange={(e) => setReviewerName(e.target.value)}
-            aria-label="Nom du relecteur"
-            className="h-8 px-2.5 rounded-[8px] bg-[var(--raised)] border border-[var(--hairline)] text-[13px] text-[var(--text-1)] font-medium w-44"
-          />
+          <span className="text-[var(--text-3)]">{t('review.reviewerLabel')} :</span>
+          <div className="input-shell h-8 px-2.5 rounded-[8px] flex items-center">
+            <input
+              type="text"
+              value={reviewerName}
+              onChange={(e) => setReviewerName(e.target.value)}
+              aria-label={t('review.reviewerAria')}
+              className="bg-transparent text-[13px] text-[var(--text-1)] font-medium w-40"
+            />
+          </div>
         </div>
       </div>
 
-      {/* Category Progress Overview Bars (clickable filters, §15) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* 4 Category Progress Overview Cards — label and percentage on separate lines (Sec. 4.3) */}
+      <div
+        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}
+        className="grid gap-3"
+      >
         {(revueData?.categories || []).map((cat) => {
           const active = categoryFilter === cat.id
           return (
@@ -443,11 +483,13 @@ export function RevuePage({ revueData }) {
                   : 'bg-[var(--raised)] border-[var(--hairline)] hover:bg-[var(--hover-wash)]'
               }`}
             >
-              <div className="flex items-center justify-between text-[13px]">
-                <span className="font-medium text-[var(--text-1)]">{cat.label}</span>
-                <span className="text-[12px] text-[var(--accent)] font-mono-code tabular-nums">
-                  {cat.validated_pct}&nbsp;% validé
-                </span>
+              <div className="space-y-0.5">
+                <div className="font-medium text-[13px] text-[var(--text-1)] leading-snug">
+                  {localize(cat.label)}
+                </div>
+                <div className="text-[12px] text-[var(--accent)] font-mono-code tabular-nums">
+                  {cat.validated_pct}% {t('review.validatedPctSuffix')}
+                </div>
               </div>
               <div className="h-1.5 w-full rounded-full bg-[var(--sunken)] overflow-hidden">
                 <div
@@ -460,13 +502,17 @@ export function RevuePage({ revueData }) {
         })}
       </div>
 
-      {/* Main Triage Workspace: Queue on start side, Source vs Extraction side-by-side in main area (§15) */}
+      {/* Main Triage Workspace: Queue + Responsive Source / Extraction */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Queue list */}
         <div className="lg:col-span-4 rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-3 space-y-2">
-          <div className="flex items-center justify-between px-1">
-            <span className="small-caps-label">FILE D&apos;ATTENTE ({filteredItems.length})</span>
-            <span className="text-[11px] font-mono-code text-[var(--text-3)]">J / K pour naviguer</span>
+          <div className="flex items-center justify-between gap-2 flex-wrap px-1">
+            <span className="small-caps-label">
+              {t('review.queueHeader')} ({filteredItems.length})
+            </span>
+            <span className="text-[11px] font-mono-code text-[var(--text-3)]">
+              {t('review.navigateHint')}
+            </span>
           </div>
 
           {filteredItems.map((it, idx) => {
@@ -483,227 +529,302 @@ export function RevuePage({ revueData }) {
                     : 'bg-transparent border-transparent hover:bg-[var(--hover-wash)]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 text-[12px]">
-                  <span className="font-semibold text-[var(--accent)]">{it.type_label}</span>
+                <div className="flex items-center justify-between gap-2 text-[12px] flex-wrap">
+                  <span className="font-semibold text-[var(--accent)]">
+                    {localize(it.type_label)}
+                  </span>
                   <div className="flex items-center gap-1.5">
                     {status === 'accept' && (
                       <span className="text-[var(--accent)] font-medium inline-flex items-center gap-1">
-                        <Icon name="seal-verified" size={12} filled /> Validé
+                        <Icon name="seal-verified" size={12} filled />{' '}
+                        {t('review.statusValidated')}
                       </span>
                     )}
                     {status === 'reject' && (
-                      <span className="text-[var(--rouille)] font-medium">Rejeté</span>
+                      <span className="text-[var(--rouille)] font-medium">
+                        {t('review.statusRejected')}
+                      </span>
                     )}
-                    <span className="text-[var(--text-3)] tabular-nums">{it.age}</span>
+                    <span className="text-[var(--text-3)] tabular-nums">
+                      {localize(it.age)}
+                    </span>
                   </div>
                 </div>
-                <div className="text-[13.5px] font-medium text-[var(--text-1)] truncate">
-                  {it.summary}
+                <div className="text-[13.5px] font-medium text-[var(--text-1)] line-clamp-2">
+                  {localize(it.summary)}
                 </div>
-                <div className="text-[11.5px] text-[var(--text-3)]">{it.confidence}</div>
+                <div className="text-[11.5px] text-[var(--text-3)]">
+                  {localize(it.confidence)}
+                </div>
               </button>
             )
           })}
         </div>
 
-        {/* Working area: Source on left, Extraction on right, always side-by-side (§15) */}
-        <div className="lg:col-span-8 space-y-4">
+        {/* Working area: Segmented view switcher + Side-by-side or single panel */}
+        <div className="lg:col-span-8 space-y-4 min-w-0">
           {currentItem ? (
             <>
-              {/* Concurrent edit warning notice (E24, §15) */}
+              {/* Concurrent edit warning notice */}
               {currentItem.concurrent_warning && (
                 <div className="rounded-[10px] bg-[var(--ambre-wash)] border border-[var(--ambre-border)] px-3.5 py-2.5 flex items-center gap-2 text-[13px] text-[var(--ambre)]">
                   <Icon name="warning" size={16} />
-                  <span>{formatFr(currentItem.concurrent_warning)}</span>
+                  <span>{localize(currentItem.concurrent_warning)}</span>
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Segmented switcher when narrow or right panel is open */}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="inline-flex rounded-[8px] p-0.5 bg-[var(--sunken)] border border-[var(--hairline)] text-[12px]">
+                  <button
+                    type="button"
+                    onClick={() => setNarrowPaneTab('both')}
+                    className={`px-2.5 py-1 rounded-[6px] cursor-pointer ${
+                      narrowPaneTab === 'both'
+                        ? 'bg-[var(--raised)] text-[var(--text-1)] font-medium'
+                        : 'text-[var(--text-2)]'
+                    }`}
+                  >
+                    {t('review.tabSource')} + {t('review.tabExtraction')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNarrowPaneTab('source')}
+                    className={`px-2.5 py-1 rounded-[6px] cursor-pointer ${
+                      narrowPaneTab === 'source'
+                        ? 'bg-[var(--raised)] text-[var(--text-1)] font-medium'
+                        : 'text-[var(--text-2)]'
+                    }`}
+                  >
+                    {t('review.tabSource')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNarrowPaneTab('extraction')}
+                    className={`px-2.5 py-1 rounded-[6px] cursor-pointer ${
+                      narrowPaneTab === 'extraction'
+                        ? 'bg-[var(--raised)] text-[var(--text-1)] font-medium'
+                        : 'text-[var(--text-2)]'
+                    }`}
+                  >
+                    {t('review.tabExtraction')}
+                  </button>
+                </div>
+
+                <span className="px-2 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-medium text-[var(--text-3)]">
+                  {t('common.sourceTextFr')}
+                </span>
+              </div>
+
+              <div
+                className={`grid gap-4 ${
+                  narrowPaneTab === 'both' && !paneOpen
+                    ? 'grid-cols-1 xl:grid-cols-2'
+                    : 'grid-cols-1'
+                }`}
+              >
                 {/* Left: Source Page Excerpt */}
-                <JuriCard
-                  icon="source-page"
-                  label="1 · TEXTE SOURCE OFFICIEL (JORADP)"
-                  footer={<span>{currentItem.source_meta}</span>}
-                >
-                  <p className="font-serif-law text-[16.5px] leading-[27px] text-[var(--text-1)] bg-[var(--accent-wash-subtle)] p-3 rounded-[8px] border-s-2 border-[var(--accent)]">
-                    {currentItem.source_excerpt}
-                  </p>
-                </JuriCard>
+                {(narrowPaneTab === 'both' || narrowPaneTab === 'source') && (
+                  <JuriCard
+                    icon="source-page"
+                    label={t('review.sourceCardLabel')}
+                    footer={<span>{currentItem.source_meta}</span>}
+                  >
+                    <p
+                      className="font-serif-law text-[16.5px] leading-[27px] text-[var(--text-1)] bg-[var(--accent-wash-subtle)] p-3 rounded-[8px] border-s-2 border-[var(--accent)]"
+                      lang="fr"
+                    >
+                      {currentItem.source_excerpt}
+                    </p>
+                  </JuriCard>
+                )}
 
                 {/* Right: Extraction to Validate */}
-                <JuriCard
-                  icon="review"
-                  label={`2 · EXTRACTION PROPOSÉE (${currentItem.type_label.toUpperCase()})`}
-                  actions={
-                    justStamped || decisions[currentItem.id] === 'accept' ? (
-                      <motion.span
-                        initial={{ scale: 1.15 }}
-                        animate={{ scale: 1 }}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-wash)] text-[var(--accent)] text-[11.5px] font-medium"
-                      >
-                        <Icon name="seal-verified" size={13} filled />
-                        <span>validé par {reviewerName}</span>
-                      </motion.span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-[11.5px] text-[var(--text-3)]">
-                        <Icon name="seal-verified" size={13} filled={false} />
-                        <span>non validé</span>
-                      </span>
-                    )
-                  }
-                >
-                  {/* Case A: Relation review */}
-                  {currentItem.relation_data && (
-                    <div className="space-y-3 text-[14px]">
-                      <div className="p-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] leading-relaxed">
-                        <EntityChip
-                          variant="texte"
-                          rank={2}
-                          label={currentItem.relation_data.source_text}
-                        />{' '}
-                        <strong className="text-[var(--accent)] mx-1">
-                          {relTypeOverride || currentItem.relation_data.relation_type}
-                        </strong>{' '}
-                        <EntityChip
-                          variant="article"
-                          label={currentItem.relation_data.target_article}
-                        />
-                        , effet le{' '}
-                        <EntityChip
-                          variant="date"
-                          label={currentItem.relation_data.effective_date}
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <span className="text-[12px] text-[var(--text-3)]">
-                          Type de relation (modifiable)&nbsp;:
+                {(narrowPaneTab === 'both' || narrowPaneTab === 'extraction') && (
+                  <JuriCard
+                    icon="review"
+                    label={`${t('review.extractionCardLabel')} (${localize(
+                      currentItem.type_label
+                    ).toUpperCase()})`}
+                    actions={
+                      justStamped || decisions[currentItem.id] === 'accept' ? (
+                        <motion.span
+                          initial={{ scale: 1.15 }}
+                          animate={{ scale: 1 }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-wash)] text-[var(--accent)] text-[11.5px] font-medium"
+                        >
+                          <Icon name="seal-verified" size={13} filled />
+                          <span>
+                            {t('review.validatedBy')} {reviewerName}
+                          </span>
+                        </motion.span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[11.5px] text-[var(--text-3)]">
+                          <Icon name="seal-verified" size={13} filled={false} />
+                          <span>{t('review.unvalidated')}</span>
                         </span>
-                        <div className="flex items-center gap-1 flex-wrap">
-                          {['modifie', 'abroge', 'complète', 'applique', 'cite'].map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              onClick={() => setRelTypeOverride(t)}
-                              className={`px-2.5 py-1 rounded-[6px] text-[12px] font-mono-code border cursor-pointer ${
-                                relTypeOverride === t
-                                  ? 'bg-[var(--raised)] text-[var(--accent)] border-[var(--accent-border)] font-semibold'
-                                  : 'bg-[var(--sunken)] text-[var(--text-2)] border-[var(--hairline)]'
-                              }`}
-                            >
-                              {t}
-                            </button>
+                      )
+                    }
+                  >
+                    {/* Case A: Relation review */}
+                    {currentItem.relation_data && (
+                      <div className="space-y-3 text-[14px]">
+                        <div className="p-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] leading-relaxed">
+                          <EntityChip
+                            variant="texte"
+                            rank={2}
+                            label={currentItem.relation_data.source_text}
+                          />{' '}
+                          <strong className="text-[var(--accent)] mx-1">
+                            {relTypeOverride ||
+                              currentItem.relation_data.relation_type}
+                          </strong>{' '}
+                          <EntityChip
+                            variant="article"
+                            label={currentItem.relation_data.target_article}
+                          />
+                          , {t('review.effectiveOn')}{' '}
+                          <EntityChip
+                            variant="date"
+                            label={currentItem.relation_data.effective_date}
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <span className="text-[12px] text-[var(--text-3)]">
+                            {t('review.relationTypeEditable')} :
+                          </span>
+                          <div className="flex items-center gap-1 flex-wrap">
+                            {['modifie', 'abroge', 'complète', 'applique', 'cite'].map(
+                              (relT) => (
+                                <button
+                                  key={relT}
+                                  type="button"
+                                  onClick={() => setRelTypeOverride(relT)}
+                                  className={`px-2.5 py-1 rounded-[6px] text-[12px] font-mono-code border cursor-pointer ${
+                                    relTypeOverride === relT
+                                      ? 'bg-[var(--raised)] text-[var(--accent)] border-[var(--accent-border)] font-semibold'
+                                      : 'bg-[var(--sunken)] text-[var(--text-2)] border-[var(--hairline)]'
+                                  }`}
+                                >
+                                  {relT}
+                                </button>
+                              )
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="text-[12px] text-[var(--text-3)]">
+                          {t('review.effectiveDateNote')} :{' '}
+                          {localize(currentItem.relation_data.effective_date_note)}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Case B: Rule card review */}
+                    {currentItem.rule_data && (
+                      <div className="space-y-3">
+                        <div className="px-2.5 py-1.5 rounded-[8px] bg-[var(--ambre-wash)] border border-[var(--ambre-border)] text-[12px] text-[var(--ambre)] flex items-center gap-1.5">
+                          <Icon name="actor-model" size={14} />
+                          <span>{t('review.modelDraftNotice')}</span>
+                        </div>
+
+                        {!showRawJson ? (
+                          <div className="p-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] text-[13.5px] space-y-2">
+                            <div>
+                              <strong>{t('review.ifCondition')}</strong>{' '}
+                              {currentItem.rule_data.conditions.map((c, i) => (
+                                <span
+                                  key={i}
+                                  className="inline-block px-1.5 py-0.5 mx-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)] font-mono-code text-[12px]"
+                                >
+                                  {c}
+                                </span>
+                              ))}
+                            </div>
+                            <div>
+                              <strong>{t('review.thenConclusion')}</strong>{' '}
+                              <span className="inline-block px-1.5 py-0.5 rounded bg-[var(--accent-wash)] text-[var(--accent)] font-mono-code text-[12px] font-medium">
+                                {currentItem.rule_data.conclusion}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <pre className="p-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] font-mono-code text-[11.5px] overflow-x-auto">
+                            {currentItem.rule_data.raw_json}
+                          </pre>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => setShowRawJson((v) => !v)}
+                          className="text-[12px] font-mono-code text-[var(--accent)] hover:underline cursor-pointer"
+                        >
+                          {showRawJson
+                            ? t('review.showReadableRule')
+                            : t('review.showRawJson')}
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Case C: Boundary review */}
+                    {currentItem.boundary_data && (
+                      <div className="space-y-2 text-[13px]">
+                        <div className="text-[var(--text-2)]">
+                          {t('review.detectedBoundaries')} :
+                        </div>
+                        {currentItem.boundary_data.markers.map((m) => (
+                          <div
+                            key={m.id}
+                            className="p-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] flex items-center justify-between gap-2 flex-wrap"
+                          >
+                            <span>{localize(m.position)}</span>
+                            <span className="text-[11.5px] font-mono-code text-[var(--ambre)]">
+                              {localize(m.status)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Case D: Concept tags review */}
+                    {currentItem.concept_data && (
+                      <div className="space-y-2">
+                        <div className="text-[13px] text-[var(--text-2)]">
+                          {t('review.attachedTags')} :
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {currentItem.concept_data.tags.map((tag, i) => (
+                            <EntityChip key={i} variant="concept" label={tag} />
                           ))}
                         </div>
                       </div>
+                    )}
 
-                      <div className="text-[12px] text-[var(--text-3)]">
-                        Note date d&apos;effet : {currentItem.relation_data.effective_date_note}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Case B: Rule card review */}
-                  {currentItem.rule_data && (
-                    <div className="space-y-3">
-                      <div className="px-2.5 py-1.5 rounded-[8px] bg-[var(--ambre-wash)] border border-[var(--ambre-border)] text-[12px] text-[var(--ambre)] flex items-center gap-1.5">
-                        <Icon name="actor-model" size={14} />
-                        <span>
-                          Brouillon rédigé par le modèle — à valider impérativement face au texte avant exécution.
-                        </span>
-                      </div>
-
-                      {!showRawJson ? (
-                        <div className="p-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] text-[13.5px] space-y-2">
-                          <div>
-                            <strong>Si</strong>{' '}
-                            {currentItem.rule_data.conditions.map((c, i) => (
-                              <span
-                                key={i}
-                                className="inline-block px-1.5 py-0.5 mx-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)] font-mono-code text-[12px]"
-                              >
-                                {c}
-                              </span>
-                            ))}
-                          </div>
-                          <div>
-                            <strong>Alors</strong>{' '}
-                            <span className="inline-block px-1.5 py-0.5 rounded bg-[var(--accent-wash)] text-[var(--accent)] font-mono-code text-[12px] font-medium">
-                              {currentItem.rule_data.conclusion}
-                            </span>
-                          </div>
+                    {editMode && (
+                      <div className="mt-3 pt-3 border-t border-[var(--hairline)]">
+                        <div className="input-shell h-8 px-2.5 rounded-[6px] flex items-center">
+                          <input
+                            type="text"
+                            defaultValue={localize(currentItem.summary)}
+                            className="w-full bg-transparent text-[13px] text-[var(--text-1)]"
+                          />
                         </div>
-                      ) : (
-                        <pre className="p-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] font-mono-code text-[11.5px] overflow-x-auto">
-                          {currentItem.rule_data.raw_json}
-                        </pre>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => setShowRawJson((v) => !v)}
-                        className="text-[12px] font-mono-code text-[var(--accent)] hover:underline cursor-pointer"
-                      >
-                        {showRawJson ? 'Afficher la règle lisible' : 'Basculer vers JSON brut'}
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Case C: Boundary review (E05) */}
-                  {currentItem.boundary_data && (
-                    <div className="space-y-2 text-[13px]">
-                      <div className="text-[var(--text-2)]">
-                        Frontières de découpage d&apos;articles détectées&nbsp;:
                       </div>
-                      {currentItem.boundary_data.markers.map((m) => (
-                        <div
-                          key={m.id}
-                          className="p-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] flex items-center justify-between"
-                        >
-                          <span>{m.position}</span>
-                          <span className="text-[11.5px] font-mono-code text-[var(--ambre)]">
-                            {m.status}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Case D: Concept tags review */}
-                  {currentItem.concept_data && (
-                    <div className="space-y-2">
-                      <div className="text-[13px] text-[var(--text-2)]">
-                        Étiquettes de l&apos;ontologie rattachées&nbsp;:
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {currentItem.concept_data.tags.map((t, i) => (
-                          <EntityChip key={i} variant="concept" label={t} />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {editMode && (
-                    <div className="mt-3 pt-3 border-t border-[var(--hairline)]">
-                      <input
-                        type="text"
-                        defaultValue={currentItem.summary}
-                        className="w-full h-8 px-2.5 rounded-[6px] bg-[var(--sunken)] border border-[var(--hairline)] text-[13px]"
-                      />
-                    </div>
-                  )}
-                </JuriCard>
+                    )}
+                  </JuriCard>
+                )}
               </div>
 
-              {/* Action Bar with keycaps A / E / R / S (§15) */}
+              {/* Action Bar with keycaps A / E / R / S */}
               <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-3.5 flex items-center justify-between flex-wrap gap-3">
                 <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
                     onClick={() => recordDecision('accept')}
-                    className="h-9 px-4 rounded-[8px] bg-[var(--text-1)] text-[var(--canvas)] text-[13.5px] font-medium hover:opacity-90 inline-flex items-center gap-2 cursor-pointer"
+                    className="btn-primary h-9 px-4 text-[13.5px]"
                   >
-                    <span>Accepter</span>
+                    <span>{t('review.accept')}</span>
                     <kbd className="px-1.5 py-0.5 rounded bg-[var(--canvas)]/20 text-[11px] font-mono-code">
                       A
                     </kbd>
@@ -712,10 +833,10 @@ export function RevuePage({ revueData }) {
                   <button
                     type="button"
                     onClick={() => setEditMode((v) => !v)}
-                    className="h-9 px-3.5 rounded-[8px] bg-[var(--sunken)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] text-[13px] text-[var(--text-1)] inline-flex items-center gap-2 cursor-pointer"
+                    className="btn-secondary h-9 px-3.5 text-[13px]"
                   >
-                    <span>Modifier</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)] text-[11px] font-mono-code">
+                    <span>{t('review.edit')}</span>
+                    <kbd className="px-1.5 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-mono-code">
                       E
                     </kbd>
                   </button>
@@ -723,9 +844,9 @@ export function RevuePage({ revueData }) {
                   <button
                     type="button"
                     onClick={() => recordDecision('reject')}
-                    className="h-9 px-3.5 rounded-[8px] bg-transparent hover:bg-[var(--rouille-wash)] hover:text-[var(--rouille)] border border-[var(--hairline)] text-[13px] text-[var(--text-2)] inline-flex items-center gap-2 cursor-pointer"
+                    className="btn-secondary h-9 px-3.5 text-[13px] hover:text-[var(--rouille)]"
                   >
-                    <span>Rejeter</span>
+                    <span>{t('review.reject')}</span>
                     <kbd className="px-1.5 py-0.5 rounded bg-[var(--sunken)] text-[11px] font-mono-code">
                       R
                     </kbd>
@@ -735,9 +856,9 @@ export function RevuePage({ revueData }) {
                 <button
                   type="button"
                   onClick={() => recordDecision('skip')}
-                  className="h-9 px-3 rounded-[8px] text-[13px] text-[var(--text-3)] hover:text-[var(--text-1)] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="btn-ghost h-9 px-3 text-[13px]"
                 >
-                  <span>Passer</span>
+                  <span>{t('review.skip')}</span>
                   <kbd className="px-1.5 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-mono-code">
                     S
                   </kbd>
@@ -746,7 +867,7 @@ export function RevuePage({ revueData }) {
             </>
           ) : (
             <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-8 text-center text-[14px] text-[var(--text-2)]">
-              Plus rien à relire dans cette catégorie.
+              {t('review.emptyCategory')}
             </div>
           )}
         </div>
@@ -755,15 +876,25 @@ export function RevuePage({ revueData }) {
   )
 }
 
-// @feature F6.6  EvaluationPage - benchmark runner with 8 metric tiles, F4 retrieval table, per-question table with E25 skipped pill, and threshold plot (§16)
+// @feature F6.6  EvaluationPage - benchmark runner with 8 metric tiles, F4 retrieval table, per-question table with E25 skipped pill, and threshold plot
 // @tests   frontend/tests/AtelierPages.test.jsx
 // @demo    npm run dev
 export function EvaluationPage({ evalData, onInspectTurn }) {
-  const [selectedConfig, setSelectedConfig] = useState('Hybride + ontologie')
+  const { t, localize } = useLocale()
+  const [selectedConfigIdx, setSelectedConfigIdx] = useState(4)
   const [verdictFilter, setVerdictFilter] = useState('all')
   const [showCompareRuns, setShowCompareRuns] = useState(false)
   const [isRunningEval, setIsRunningEval] = useState(false)
   const [copiedTable, setCopiedTable] = useState(false)
+
+  const configs = t('eval.configs') || [
+    'Naive',
+    'BM25',
+    'Semantic',
+    'Hybrid',
+    'Hybrid + ontology',
+  ]
+  const selectedConfigLabel = configs[selectedConfigIdx] || configs[0]
 
   const metrics = evalData?.metrics || []
   const retrieverRows = evalData?.retriever_comparison || []
@@ -775,7 +906,9 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
   const copyRetrieverTable = () => {
     const lines = [
       'Configuration\tRecall@1\tRecall@3\tRecall@5\tMRR',
-      ...retrieverRows.map((r) => `${r.config}\t${r.r1}\t${r.r3}\t${r.r5}\t${r.mrr}`),
+      ...retrieverRows.map(
+        (r) => `${localize(r.config)}\t${r.r1}\t${r.r3}\t${r.r5}\t${r.mrr}`
+      ),
     ].join('\n')
     if (navigator?.clipboard?.writeText) {
       navigator.clipboard.writeText(lines)
@@ -786,15 +919,15 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
 
   return (
     <SignatureScrollPane className="p-6 max-w-[1320px] mx-auto w-full space-y-6">
-      {/* Header (§16) */}
+      {/* Header */}
       <div className="flex items-end justify-between gap-4 flex-wrap pb-4 border-b border-[var(--hairline)]">
         <div>
-          <div className="small-caps-label mb-1">ATELIER D&apos;ÉVALUATION SCIENTIFIQUE (UC9, F6.6, F7)</div>
+          <div className="small-caps-label mb-1">{t('eval.kicker')}</div>
           <h1 className="font-serif-law text-[28px] leading-[34px] text-[var(--text-1)]">
-            Tableau de bord d&apos;évaluation et métriques
+            {t('eval.title')}
           </h1>
           <p className="text-[14px] text-[var(--text-2)]">
-            Comparez les configurations de recherche, vérifiez la fidélité des citations et inspectez chaque question du jeu de test.
+            {t('eval.subtitle')}
           </p>
         </div>
 
@@ -802,9 +935,9 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
           <button
             type="button"
             onClick={() => setShowCompareRuns((v) => !v)}
-            className="h-9 px-3.5 rounded-[8px] bg-[var(--raised)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] text-[13px] text-[var(--text-1)] cursor-pointer"
+            className="btn-secondary h-9 px-3.5 text-[13px]"
           >
-            {showCompareRuns ? 'Masquer la comparaison des runs' : 'Comparer Run #04 vs Run #03'}
+            {showCompareRuns ? t('eval.hideCompareRuns') : t('eval.compareRuns')}
           </button>
           <button
             type="button"
@@ -812,24 +945,26 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
               setIsRunningEval(true)
               setTimeout(() => setIsRunningEval(false), 1200)
             }}
-            className="h-9 px-4 rounded-[8px] bg-[var(--text-1)] text-[var(--canvas)] text-[13.5px] font-medium hover:opacity-90 inline-flex items-center gap-2 cursor-pointer"
+            className="btn-primary h-9 px-4 text-[13.5px]"
           >
             <Icon name="eval" size={16} />
-            <span>{isRunningEval ? 'Exécution 17/42 · 1 ignorée…' : 'Lancer le jeu de test'}</span>
+            <span>
+              {isRunningEval ? t('eval.runningBenchmark') : t('eval.runBenchmark')}
+            </span>
           </button>
         </div>
       </div>
 
-      {/* Segmented Configuration Selector (§16) */}
+      {/* Segmented Configuration Selector */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="inline-flex rounded-[10px] p-1 bg-[var(--sunken)] border border-[var(--hairline)] flex-wrap">
-          {['Naïf', 'BM25', 'Sémantique', 'Hybride', 'Hybride + ontologie'].map((cfg) => (
+          {configs.map((cfg, idx) => (
             <button
               key={cfg}
               type="button"
-              onClick={() => setSelectedConfig(cfg)}
+              onClick={() => setSelectedConfigIdx(idx)}
               className={`px-3 py-1 rounded-[7px] text-[13px] cursor-pointer transition-colors ${
-                selectedConfig === cfg
+                selectedConfigIdx === idx
                   ? 'bg-[var(--raised)] text-[var(--text-1)] font-medium border border-[var(--hairline)]'
                   : 'text-[var(--text-2)] hover:text-[var(--text-1)]'
               }`}
@@ -840,11 +975,12 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
         </div>
 
         <span className="text-[12.5px] text-[var(--text-3)]">
-          Run actif : <strong>Run #04 ({selectedConfig})</strong> · Rejoué hors-ligne via <code className="font-mono-code">llm_cache</code>
+          {t('eval.activeRun')} : <strong>Run #04 ({selectedConfigLabel})</strong> ·{' '}
+          {t('eval.replayedOffline')} <code className="font-mono-code">llm_cache</code>
         </span>
       </div>
 
-      {/* 8 Metric Tiles (4 across, big serif tabular value, delta chip with glyph + sign, custom SVG sparkline) (§16) */}
+      {/* 8 Metric Tiles */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {metrics.map((m) => {
           const pts = m.sparkline || [0.6, 0.7, 0.8, 0.85]
@@ -865,7 +1001,7 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
               className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-4 flex flex-col justify-between space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="small-caps-label">{m.label}</span>
+                <span className="small-caps-label">{localize(m.label)}</span>
                 <span
                   className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11.5px] font-medium tabular-nums ${
                     m.direction === 'up'
@@ -875,7 +1011,9 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
                         : 'bg-[var(--sunken)] text-[var(--text-2)]'
                   }`}
                 >
-                  <span>{m.direction === 'up' ? '▲' : m.direction === 'down' ? '▼' : '•'}</span>
+                  <span>
+                    {m.direction === 'up' ? '▲' : m.direction === 'down' ? '▼' : '•'}
+                  </span>
                   <span>{m.delta}</span>
                 </span>
               </div>
@@ -885,7 +1023,6 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
                   {m.value}
                 </span>
 
-                {/* Lean custom SVG sparkline (1.5px stroke, §16) */}
                 <svg width="80" height="24" viewBox="0 0 80 24" className="overflow-visible">
                   <line
                     x1="0"
@@ -910,37 +1047,32 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
         })}
       </div>
 
-      {/* Optional Side-by-side Run Comparison (§16) */}
+      {/* Optional Side-by-side Run Comparison */}
       {showCompareRuns && (
-        <JuriCard
-          icon="version"
-          label="COMPARAISON CÔTE À CÔTE : RUN #04 (HYBRIDE + ONTOLOGIE) VS RUN #03 (HYBRIDE SEUL)"
-        >
+        <JuriCard icon="version" label={t('eval.compareHeader')}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[13px]">
             <div className="p-3 rounded-[10px] bg-[var(--rouille-wash)] border border-[var(--rouille-border)] space-y-1">
               <div className="font-semibold text-[var(--rouille)]">
-                Régressions (1 question)
+                {t('eval.regressionsTitle')}
               </div>
-              <div>
-                • <strong>Q-07</strong> : passée du rang 3 au rang 4 (nuance implicite hors ontologie)
-              </div>
+              <div>{t('eval.regressionItem')}</div>
             </div>
             <div className="p-3 rounded-[10px] bg-[var(--accent-wash-subtle)] border border-[var(--accent-border)] space-y-1">
               <div className="font-semibold text-[var(--accent)]">
-                Améliorations (+2 questions au rang 1)
+                {t('eval.improvementsTitle')}
               </div>
-              <div>• <strong>Q-01</strong> : passée du rang 2 au rang 1 grâce à l&apos;expansion ontologique</div>
-              <div>• <strong>Q-03</strong> : résolution temporelle 1993 exacte au rang 1</div>
+              <div>{t('eval.improvementItem1')}</div>
+              <div>{t('eval.improvementItem2')}</div>
             </div>
           </div>
         </JuriCard>
       )}
 
-      {/* Retrieval Comparison Table (F4 report table) + Refusal Threshold Distribution Chart (§16) */}
+      {/* Retrieval Comparison Table + Refusal Threshold Distribution Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <JuriCard
           icon="eval"
-          label="TABLEAU COMPARATIF DES MOTEURS DE RECHERCHE (RAPPORT F4.6)"
+          label={t('eval.retrieverTableHeader')}
           className="lg:col-span-7"
           actions={
             <button
@@ -949,7 +1081,7 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
               className="text-[12px] text-[var(--accent)] hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
               <Icon name="copy" size={13} />
-              <span>{copiedTable ? 'Copié !' : 'Copier le tableau'}</span>
+              <span>{copiedTable ? t('eval.copiedTable') : t('eval.copyTable')}</span>
             </button>
           }
         >
@@ -957,7 +1089,9 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
             <table className="w-full text-start border-collapse text-[13.5px] tabular-nums">
               <thead>
                 <tr className="border-b border-[var(--hairline)]">
-                  <th className="py-2 pe-3 small-caps-label text-start">CONFIGURATION</th>
+                  <th className="py-2 pe-3 small-caps-label text-start">
+                    {t('eval.colConfig')}
+                  </th>
                   <th className="py-2 px-3 small-caps-label text-end">RECALL@1</th>
                   <th className="py-2 px-3 small-caps-label text-end">RECALL@3</th>
                   <th className="py-2 px-3 small-caps-label text-end">RECALL@5</th>
@@ -965,16 +1099,20 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
                 </tr>
               </thead>
               <tbody>
-                {retrieverRows.map((row) => (
-                  <tr key={row.config} className="h-[42px] border-b border-[var(--hairline)]">
-                    <td className="py-2 pe-3 font-medium text-[var(--text-1)]">{row.config}</td>
+                {retrieverRows.map((row, rIdx) => (
+                  <tr key={rIdx} className="h-[42px] border-b border-[var(--hairline)]">
+                    <td className="py-2 pe-3 font-medium text-[var(--text-1)]">
+                      {localize(row.config)}
+                    </td>
                     {['r1', 'r3', 'r5', 'mrr'].map((colKey) => {
                       const isBest = row.best?.[colKey]
                       return (
                         <td
                           key={colKey}
                           className={`py-2 px-3 text-end ${
-                            isBest ? 'font-bold text-[var(--accent)]' : 'text-[var(--text-2)]'
+                            isBest
+                              ? 'font-bold text-[var(--accent)]'
+                              : 'text-[var(--text-2)]'
                           }`}
                         >
                           <span className="inline-flex items-center gap-1.5 justify-end">
@@ -993,20 +1131,15 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
           </div>
         </JuriCard>
 
-        {/* Threshold Distribution Plot (custom SVG justifying refusal threshold 0,58) (§16) */}
+        {/* Threshold Distribution Plot */}
         <JuriCard
           icon="confidence"
-          label="CALIBRATION DU SEUIL DE REFUS (SCORE RRF)"
+          label={t('eval.thresholdHeader')}
           className="lg:col-span-5"
-          footer={
-            <span>
-              Seuil retenu : <strong>0,58</strong> — sépare les questions hors périmètre des questions couvertes.
-            </span>
-          }
+          footer={<span>{t('eval.thresholdFooter')}</span>}
         >
           <div className="pt-2">
             <svg viewBox="0 0 320 130" className="w-full h-32 overflow-visible">
-              {/* Baseline hairline */}
               <line
                 x1="10"
                 y1="105"
@@ -1016,7 +1149,6 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
                 strokeWidth="1"
               />
 
-              {/* Refusal distribution curve (text-3) */}
               <path
                 d="M 15 105 Q 65 28 135 105"
                 fill="var(--sunken)"
@@ -1024,21 +1156,19 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
                 strokeWidth="1.5"
               />
               <text x="35" y="42" fill="var(--text-2)" fontSize="10">
-                Hors périmètre
+                {t('eval.outOfScopeCurve')}
               </text>
 
-              {/* Answerable distribution curve (accent) */}
               <path
                 d="M 165 105 Q 235 18 305 105"
                 fill="var(--accent-wash)"
                 stroke="var(--accent)"
                 strokeWidth="1.5"
               />
-              <text x="205" y="34" fill="var(--accent)" fontSize="10" fontWeight="600">
-                Questions couvertes
+              <text x="195" y="34" fill="var(--accent)" fontSize="10" fontWeight="600">
+                {t('eval.coveredCurve')}
               </text>
 
-              {/* Vertical Refusal Threshold Hairline at 0,58 */}
               <line
                 x1="154"
                 y1="12"
@@ -1048,46 +1178,43 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
                 strokeWidth="1.5"
                 strokeDasharray="3 2"
               />
-              <text x="130" y="10" fill="var(--ambre)" fontSize="10" fontWeight="600">
-                Seuil = 0,58
+              <text x="125" y="10" fill="var(--ambre)" fontSize="10" fontWeight="600">
+                {t('eval.thresholdLabel')}
               </text>
 
-              {/* Axis labels */}
               <text x="15" y="122" fill="var(--text-3)" fontSize="10">
-                0,00
+                0.00
               </text>
               <text x="145" y="122" fill="var(--ambre)" fontSize="10">
-                0,58
+                0.58
               </text>
               <text x="290" y="122" fill="var(--text-3)" fontSize="10">
-                1,00
+                1.00
               </text>
             </svg>
           </div>
         </JuriCard>
       </div>
 
-      {/* Per-question evaluation table with E25 hatched Ignorée pill + click to replay turn (§16) */}
+      {/* Per-question evaluation table */}
       <JuriCard
         icon="citation"
-        label="RÉSULTATS PAR QUESTION DU JEU DE TEST (CLIQUER POUR REJOUER LA TRACE)"
+        label={t('eval.perQuestionHeader')}
         actions={
           <div className="flex items-center gap-1 flex-wrap">
             {[
-              { id: 'all', label: 'Toutes' },
-              { id: 'reussie', label: 'Réussies' },
-              { id: 'refus_correct', label: 'Refus corrects' },
-              { id: 'ignoree', label: 'Ignorées (E25)' },
-              { id: 'echec', label: 'Échecs' },
+              { id: 'all', label: t('eval.filterAll') },
+              { id: 'reussie', label: t('eval.filterPassed') },
+              { id: 'refus_correct', label: t('eval.filterCorrectRefusal') },
+              { id: 'ignoree', label: t('eval.filterSkipped') },
+              { id: 'echec', label: t('eval.filterFailed') },
             ].map((vf) => (
               <button
                 key={vf.id}
                 type="button"
                 onClick={() => setVerdictFilter(vf.id)}
-                className={`px-2.5 py-0.5 rounded-full text-[11.5px] border cursor-pointer ${
-                  verdictFilter === vf.id
-                    ? 'bg-[var(--sunken)] text-[var(--text-1)] border-[var(--text-3)] font-medium'
-                    : 'text-[var(--text-3)] border-[var(--hairline)]'
+                className={`btn-chip px-2.5 py-0.5 text-[11.5px] ${
+                  verdictFilter === vf.id ? 'btn-chip-active' : ''
                 }`}
               >
                 {vf.label}
@@ -1100,11 +1227,21 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
           <table className="w-full text-start border-collapse text-[13.5px]">
             <thead>
               <tr className="border-b border-[var(--hairline)]">
-                <th className="py-2 pe-3 small-caps-label text-start">ID & QUESTION</th>
-                <th className="py-2 px-3 small-caps-label text-start">TYPE</th>
-                <th className="py-2 px-3 small-caps-label text-start">ARTICLES ATTENDUS</th>
-                <th className="py-2 px-3 small-caps-label text-center">RANG OBTENU</th>
-                <th className="py-2 ps-3 small-caps-label text-end">VERDICT</th>
+                <th className="py-2 pe-3 small-caps-label text-start">
+                  {t('eval.colQuestion')}
+                </th>
+                <th className="py-2 px-3 small-caps-label text-start">
+                  {t('eval.colType')}
+                </th>
+                <th className="py-2 px-3 small-caps-label text-start">
+                  {t('eval.colExpected')}
+                </th>
+                <th className="py-2 px-3 small-caps-label text-center">
+                  {t('eval.colRankObtained')}
+                </th>
+                <th className="py-2 ps-3 small-caps-label text-end">
+                  {t('eval.colVerdict')}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -1119,12 +1256,12 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
                       {q.id}
                     </span>
                     <span className="font-medium text-[var(--text-1)]">
-                      {formatFr(q.question)}
+                      {localize(q.question)}
                     </span>
                   </td>
                   <td className="py-2 px-3">
                     <span className="px-2 py-0.5 rounded-full bg-[var(--sunken)] border border-[var(--hairline)] text-[11.5px] text-[var(--text-2)] whitespace-nowrap">
-                      {q.type}
+                      {localize(q.type)}
                     </span>
                   </td>
                   <td className="py-2 px-3">
@@ -1138,7 +1275,10 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
                     {q.rank_obtained}
                   </td>
                   <td className="py-2 ps-3 text-end">
-                    <StatusPill status={q.verdict} label={q.verdict_label} />
+                    <StatusPill
+                      status={q.verdict}
+                      label={localize(q.verdict_label)}
+                    />
                   </td>
                 </tr>
               ))}

@@ -7,6 +7,7 @@ import {
   SignatureScrollPane,
 } from '../primitives/Primitives'
 import { TimeMachineTab } from '../pane/WorkbenchTabs'
+import { useLocale } from '../../i18n'
 
 // @feature F3.3  BibliothequePage - corpus browser with Index of texts and 3-column Reader (ToC + sticky Time Machine + Context)
 // @tests   frontend/tests/BibliothequePage.test.jsx
@@ -16,29 +17,37 @@ export function BibliothequePage({
   articles = [],
   onOpenPaneTab,
 }) {
+  const { t, localize } = useLocale()
   const [mode, setMode] = useState('index') // 'index' | 'reader'
-  const [selectedTextId, setSelectedTextId] = useState(corpusTexts[1]?.id || 'fake-txt-90-11')
-  const [selectedArtId, setSelectedArtId] = useState(articles[0]?.id || 'fake-art-1')
+  const [selectedTextId, setSelectedTextId] = useState(
+    corpusTexts[1]?.id || 'fake-txt-90-11'
+  )
+  const [selectedArtId, setSelectedArtId] = useState(
+    articles[0]?.id || 'fake-art-1'
+  )
   const [rankFilter, setRankFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
 
-  const filteredTexts = corpusTexts.filter((t) => {
-    if (rankFilter !== 'all' && String(t.rank) !== String(rankFilter)) return false
-    if (statusFilter !== 'all' && t.status !== statusFilter) return false
+  const filteredTexts = corpusTexts.filter((txt) => {
+    if (rankFilter !== 'all' && String(txt.rank) !== String(rankFilter))
+      return false
+    if (statusFilter !== 'all' && txt.status !== statusFilter) return false
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase()
       return (
-        t.title.toLowerCase().includes(q) ||
-        t.short_title.toLowerCase().includes(q) ||
-        t.number.toLowerCase().includes(q)
+        txt.title.toLowerCase().includes(q) ||
+        txt.short_title.toLowerCase().includes(q) ||
+        txt.number.toLowerCase().includes(q)
       )
     }
     return true
   })
 
   const currentText =
-    corpusTexts.find((t) => t.id === selectedTextId) || corpusTexts[1] || corpusTexts[0]
+    corpusTexts.find((txt) => txt.id === selectedTextId) ||
+    corpusTexts[1] ||
+    corpusTexts[0]
   const currentArticle =
     articles.find((a) => a.id === selectedArtId) || articles[0]
   const currentVer =
@@ -46,14 +55,15 @@ export function BibliothequePage({
 
   const openReaderForText = (textId) => {
     setSelectedTextId(textId)
-    const firstArt = articles.find((a) => a.text_id === textId) || articles[0]
+    const firstArt =
+      articles.find((a) => a.text_id === textId) || articles[0]
     if (firstArt) setSelectedArtId(firstArt.id)
     setMode('reader')
   }
 
   return (
     <SignatureScrollPane className="p-6 max-w-[1280px] mx-auto w-full space-y-6">
-      {/* Page Header + Breadcrumb mode switcher (§12) */}
+      {/* Page Header + Breadcrumb mode switcher */}
       <div className="flex items-end justify-between gap-4 flex-wrap pb-4 border-b border-[var(--hairline)]">
         <div>
           <div className="flex items-center gap-2 text-[13px] text-[var(--text-3)] mb-1">
@@ -64,26 +74,26 @@ export function BibliothequePage({
                 mode === 'index' ? 'font-semibold text-[var(--text-1)]' : ''
               }`}
             >
-              Bibliothèque du corpus
+              {t('library.breadcrumb')}
             </button>
             {mode === 'reader' && (
               <>
                 <span>›</span>
                 <span className="text-[var(--text-1)] font-medium">
-                  {currentText?.short_title} (Lecteur)
+                  {currentText?.short_title} ({t('library.readerSuffix')})
                 </span>
               </>
             )}
           </div>
           <h1 className="font-serif-law text-[28px] leading-[34px] text-[var(--text-1)]">
             {mode === 'index'
-              ? 'Bibliothèque des textes officiels'
-              : `${currentText?.short_title} — Lecteur chronologique`}
+              ? t('library.titleIndex')
+              : `${currentText?.short_title} — ${t('library.titleReaderSuffix')}`}
           </h1>
           <p className="text-[14px] text-[var(--text-2)] mt-0.5">
             {mode === 'index'
-              ? 'Consultez les textes classés par rang de norme, leur statut de vigueur et leur taux de validation.'
-              : 'Naviguez dans la hiérarchie des articles et déplacez le curseur temporel pour comparer les versions.'}
+              ? t('library.subtitleIndex')
+              : t('library.subtitleReader')}
           </p>
         </div>
 
@@ -91,49 +101,51 @@ export function BibliothequePage({
           <button
             type="button"
             onClick={() => setMode(mode === 'index' ? 'reader' : 'index')}
-            className="h-9 px-3.5 rounded-[8px] bg-[var(--raised)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] text-[13px] font-medium text-[var(--text-1)] inline-flex items-center gap-2 cursor-pointer"
+            className="btn-secondary h-9 px-3.5 text-[13px]"
           >
             <Icon name={mode === 'index' ? 'section' : 'library'} size={15} />
-            <span>{mode === 'index' ? 'Ouvrir le lecteur 3 colonnes' : "Retour à l'index"}</span>
+            <span>
+              {mode === 'index'
+                ? t('library.openReader')
+                : t('library.backToIndex')}
+            </span>
           </button>
         </div>
       </div>
 
-      {/* Mode 1: Index of texts (§12.1) */}
+      {/* Mode 1: Index of texts */}
       {mode === 'index' && (
         <div className="space-y-4">
-          {/* Search + Filter pills: rang · statut */}
+          {/* Search + Filter pills */}
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="relative flex-1 min-w-[240px] max-w-md">
-              <span className="absolute start-3 top-1/2 -translate-y-1/2 text-[var(--text-3)]">
+            <div className="input-shell flex-1 min-w-[240px] max-w-md h-9 px-3 rounded-[8px] flex items-center gap-2">
+              <span className="text-[var(--text-3)] shrink-0">
                 <Icon name="search" size={16} />
               </span>
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Rechercher un texte ou un numéro d'article (ex. 90-11, art. 33 bis)…"
-                className="w-full h-9 ps-9 pe-3 rounded-[8px] bg-[var(--raised)] border border-[var(--hairline)] text-[13.5px] text-[var(--text-1)]"
+                placeholder={t('library.searchPlaceholder')}
+                className="w-full bg-transparent text-[13.5px] text-[var(--text-1)]"
               />
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">
               {[
-                { id: 'all', label: 'Tous les rangs' },
-                { id: '1', label: 'Rang 1 · Constitution' },
-                { id: '2', label: 'Rang 2 · Loi / Ord.' },
-                { id: '3', label: 'Rang 3 · Décret' },
-                { id: '4', label: 'Rang 4 · Arrêté' },
-                { id: '5', label: 'Rang 5 · Circulaire' },
+                { id: 'all', label: t('library.allRanks') },
+                { id: '1', label: t('library.rank1') },
+                { id: '2', label: t('library.rank2') },
+                { id: '3', label: t('library.rank3') },
+                { id: '4', label: t('library.rank4') },
+                { id: '5', label: t('library.rank5') },
               ].map((rf) => (
                 <button
                   key={rf.id}
                   type="button"
                   onClick={() => setRankFilter(rf.id)}
-                  className={`px-3 py-1 rounded-full text-[12.5px] border transition-colors cursor-pointer ${
-                    rankFilter === rf.id
-                      ? 'bg-[var(--sunken)] text-[var(--text-1)] border-[var(--text-3)] font-medium'
-                      : 'bg-[var(--raised)] text-[var(--text-2)] border-[var(--hairline)] hover:text-[var(--text-1)]'
+                  className={`btn-chip px-3 py-1 text-[12.5px] ${
+                    rankFilter === rf.id ? 'btn-chip-active' : ''
                   }`}
                 >
                   {rf.label}
@@ -141,19 +153,17 @@ export function BibliothequePage({
               ))}
 
               {[
-                { id: 'all', label: 'Tout statut' },
-                { id: 'en_vigueur', label: 'En vigueur' },
-                { id: 'partiellement_modifie', label: 'Modifié' },
-                { id: 'abroge', label: 'Abrogé' },
+                { id: 'all', label: t('library.allStatus') },
+                { id: 'en_vigueur', label: t('library.statusInForce') },
+                { id: 'partiellement_modifie', label: t('library.statusModified') },
+                { id: 'abroge', label: t('library.statusAbrogated') },
               ].map((sf) => (
                 <button
                   key={sf.id}
                   type="button"
                   onClick={() => setStatusFilter(sf.id)}
-                  className={`px-3 py-1 rounded-full text-[12.5px] border transition-colors cursor-pointer ${
-                    statusFilter === sf.id
-                      ? 'bg-[var(--sunken)] text-[var(--text-1)] border-[var(--text-3)] font-medium'
-                      : 'bg-[var(--raised)] text-[var(--text-2)] border-[var(--hairline)] hover:text-[var(--text-1)]'
+                  className={`btn-chip px-3 py-1 text-[12.5px] ${
+                    statusFilter === sf.id ? 'btn-chip-active' : ''
                   }`}
                 >
                   {sf.label}
@@ -165,7 +175,7 @@ export function BibliothequePage({
           {/* List of texts */}
           {filteredTexts.length === 0 ? (
             <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-8 text-center text-[14px] text-[var(--text-3)]">
-              Aucun texte ne correspond à ces filtres.
+              {t('library.emptyFilter')}
             </div>
           ) : (
             <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] divide-y divide-[var(--hairline)]">
@@ -179,14 +189,17 @@ export function BibliothequePage({
                     <div className="flex items-center gap-2 flex-wrap">
                       <RankDot rank={txt.rank} />
                       <span className="text-[12px] font-medium text-[var(--text-2)]">
-                        {txt.rank_label}
+                        {localize(txt.rank_label)}
                       </span>
                       <span className="text-[var(--hairline)]">·</span>
                       <span className="text-[12px] text-[var(--text-3)] tabular-nums">
-                        Publié le {txt.pub_date} (JO n° {txt.jo_number})
+                        {t('library.publishedOn')} {txt.pub_date} (JO n° {txt.jo_number})
                       </span>
                     </div>
-                    <div className="font-serif-law text-[18px] leading-[26px] text-[var(--text-1)]">
+                    <div
+                      className="font-serif-law text-[18px] leading-[26px] text-[var(--text-1)]"
+                      lang="fr"
+                    >
                       {txt.title}
                     </div>
                     <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
@@ -196,11 +209,15 @@ export function BibliothequePage({
                     </div>
                   </div>
 
-                  {/* Right side: status pill, article/version counts, validation completeness bar with seal */}
+                  {/* Right side: status pill, article/version counts, validation completeness bar */}
                   <div className="flex items-center gap-5 shrink-0">
                     <div className="text-end text-[12.5px] text-[var(--text-2)] tabular-nums">
-                      <div>{txt.articles_count} articles</div>
-                      <div className="text-[var(--text-3)]">{txt.versions_count} versions suivies</div>
+                      <div>
+                        {txt.articles_count} {t('library.articles')}
+                      </div>
+                      <div className="text-[var(--text-3)]">
+                        {txt.versions_count} {t('library.versionsTracked')}
+                      </div>
                     </div>
 
                     <div className="w-28 space-y-1">
@@ -212,9 +229,9 @@ export function BibliothequePage({
                             filled={txt.validated_pct === 100}
                             className="text-[var(--accent)]"
                           />
-                          <span>Validé</span>
+                          <span>{t('library.validated')}</span>
                         </span>
-                        <span>{txt.validated_pct}&nbsp;%</span>
+                        <span>{txt.validated_pct}%</span>
                       </div>
                       <div className="h-1.5 w-full rounded-full bg-[var(--sunken)] overflow-hidden">
                         <div
@@ -228,12 +245,12 @@ export function BibliothequePage({
                       status={txt.status}
                       label={
                         txt.rank === 5
-                          ? 'Interprétation'
+                          ? t('status.interpretation')
                           : txt.status === 'en_vigueur'
-                            ? 'En vigueur'
+                            ? t('status.en_vigueur')
                             : txt.status === 'abroge'
-                              ? 'Abrogé'
-                              : 'Partiellement modifié'
+                              ? t('status.abroge')
+                              : t('status.partiellement_modifie')
                       }
                     />
                   </div>
@@ -244,14 +261,16 @@ export function BibliothequePage({
         </div>
       )}
 
-      {/* Mode 2: Three-Column Reader (ToC · Article with sticky chronograph · Context) (§12.2) */}
+      {/* Mode 2: Three-Column Reader (ToC · Article with sticky chronograph · Context) */}
       {mode === 'reader' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Column 1: Table of Contents tree */}
           <div className="lg:col-span-3 rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-3.5 space-y-3">
-            <div className="small-caps-label">TABLE DES MATIÈRES</div>
+            <div className="small-caps-label">{t('library.toc')}</div>
             <div className="space-y-2 text-[13px]">
-              <div className="font-medium text-[var(--text-2)]">Titre ‹I› — Dispositions générales</div>
+              <div className="font-medium text-[var(--text-2)]">
+                {t('library.generalProvisions')}
+              </div>
               <div className="ps-2 border-s border-[var(--hairline)] space-y-1.5">
                 {articles.map((art) => {
                   const active = art.id === currentArticle?.id
@@ -282,7 +301,7 @@ export function BibliothequePage({
             </div>
           </div>
 
-          {/* Column 2: Article reader with embedded sticky Chronograph / Time Machine */}
+          {/* Column 2: Article reader with embedded Chronograph / Time Machine */}
           <div className="lg:col-span-6 rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] overflow-hidden">
             <TimeMachineTab
               article={currentArticle}
@@ -294,28 +313,33 @@ export function BibliothequePage({
 
           {/* Column 3: Context (relations, introduced-by, pop into workbench pane) */}
           <div className="lg:col-span-3 rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-4 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="small-caps-label">CONTEXTE & RELATIONS</span>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="small-caps-label">{t('library.contextRelations')}</span>
               <button
                 type="button"
                 onClick={() =>
-                  onOpenPaneTab && onOpenPaneTab('citation', { artId: currentArticle?.id })
+                  onOpenPaneTab &&
+                  onOpenPaneTab('citation', { artId: currentArticle?.id })
                 }
                 className="text-[12px] text-[var(--accent)] hover:underline cursor-pointer"
               >
-                Détacher dans le panneau →
+                {t('library.detachToPanel')}
               </button>
             </div>
 
             <div className="space-y-2 text-[13px]">
               <div>
-                <span className="text-[var(--text-3)]">Introduit par&nbsp;: </span>
+                <span className="text-[var(--text-3)]">
+                  {t('library.introducedBy')} :{' '}
+                </span>
                 <span className="font-medium text-[var(--text-1)]">
                   {currentVer?.introduced_by}
                 </span>
               </div>
               <div>
-                <span className="text-[var(--text-3)]">Référence JO&nbsp;: </span>
+                <span className="text-[var(--text-3)]">
+                  {t('library.joRef')} :{' '}
+                </span>
                 <span className="tabular-nums">
                   JO n° {currentVer?.jo_number} · p. {currentVer?.jo_page}
                 </span>
@@ -324,11 +348,11 @@ export function BibliothequePage({
 
             <div className="space-y-2 pt-2 border-t border-[var(--hairline)]">
               <div className="text-[12px] font-medium text-[var(--text-2)]">
-                Relations sortantes / entrantes&nbsp;:
+                {t('library.relationsList')} :
               </div>
               {(currentArticle?.relations || []).length === 0 ? (
                 <div className="text-[12.5px] text-[var(--text-3)]">
-                  Aucune relation directe enregistrée.
+                  {t('library.noRelations')}
                 </div>
               ) : (
                 (currentArticle?.relations || []).map((r) => (
@@ -337,10 +361,16 @@ export function BibliothequePage({
                     className="p-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] text-[12.5px] space-y-1"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-mono-code text-[var(--ardoise)]">{r.type}</span>
-                      <span className="text-[11px] text-[var(--text-3)]">{r.effective_date}</span>
+                      <span className="font-mono-code text-[var(--ardoise)]">
+                        {r.type}
+                      </span>
+                      <span className="text-[11px] text-[var(--text-3)]">
+                        {r.effective_date}
+                      </span>
                     </div>
-                    <div className="font-medium text-[var(--text-1)]">{r.source_text}</div>
+                    <div className="font-medium text-[var(--text-1)]">
+                      {r.source_text}
+                    </div>
                   </div>
                 ))
               )}

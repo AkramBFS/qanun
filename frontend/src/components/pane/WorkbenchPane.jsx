@@ -1,30 +1,23 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import { Icon } from '../primitives/Icons'
+import { SignatureScrollPane } from '../primitives/Primitives'
 import {
   CitationTab,
   TimeMachineTab,
   ComparatifTab,
   PreuveTab,
-  SousLeCapotTab,
   PageSourceTab,
 } from './WorkbenchTabs'
+import { useLocale } from '../../i18n'
+import { useDismissableLayer } from '../../common/useDismissableLayer'
 
-const TAB_DEFS = [
-  { id: 'citation', icon: 'citation', label: 'Art. ‹n› · Loi 90-11' },
-  { id: 'timemachine', icon: 'time-machine', label: 'Date (Time Machine)' },
-  { id: 'comparatif', icon: 'redline', label: 'Comparatif' },
-  { id: 'preuve', icon: 'seal-verified', label: 'Preuve' },
-  { id: 'capot', icon: 'under-hood', label: 'Sous le capot' },
-  { id: 'source', icon: 'source-page', label: 'Source p. ‹n›' },
-]
-
-// @feature F6.2  WorkbenchPane - resizable 44% right split workbench pane with closable tabs, maximise toggle, and responsive bottom/fullscreen sheet (§6.4)
+// @feature F6.2  WorkbenchPane - docked right panel on >=1280px (clamp(380px, 34vw, 520px)) and slide-over overlay below 1280px
 // @tests   frontend/tests/WorkbenchPane.test.jsx
 // @demo    npm run dev
 export function WorkbenchPane({
   open,
   onClose,
-  openTabs = ['citation', 'timemachine', 'comparatif', 'preuve', 'capot', 'source'],
+  openTabs = ['citation', 'timemachine', 'comparatif', 'preuve'],
   activeTabId = 'citation',
   onSelectTab,
   onCloseTab,
@@ -34,90 +27,73 @@ export function WorkbenchPane({
   turn,
   activeClaimMarker,
   onSelectClaimMarker,
+  routeKey,
 }) {
-  const [widthPct, setWidthPct] = useState(44)
-  const [maximised, setMaximised] = useState(false)
-  const draggingRef = useRef(false)
+  const { t } = useLocale()
+  const [fullWidth, setFullWidth] = useState(false)
+  const overlayRef = useRef(null)
 
-  useEffect(() => {
-    const onMove = (e) => {
-      if (!draggingRef.current) return
-      const winW = window.innerWidth || 1280
-      const fromRight = winW - e.clientX
-      const pct = Math.min(68, Math.max(30, (fromRight / winW) * 100))
-      setWidthPct(pct)
-    }
-    const onUp = () => {
-      draggingRef.current = false
-    }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
-    return () => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
-    }
-  }, [])
+  const TAB_DEFINITIONS = [
+    { id: 'citation', label: t('workbench.tabs.article'), icon: 'citation' },
+    { id: 'timemachine', label: t('workbench.tabs.timeMachine'), icon: 'clock-history' },
+    { id: 'comparatif', label: t('workbench.tabs.compare'), icon: 'diff' },
+    { id: 'preuve', label: t('workbench.tabs.proof'), icon: 'proof-chain' },
+    { id: 'source', label: t('workbench.tabs.source'), icon: 'source-page' },
+  ]
+
+  useDismissableLayer({
+    open: open && typeof window !== 'undefined' && window.innerWidth < 1280,
+    onDismiss: () => onClose && onClose(),
+    layerRef: overlayRef,
+    routeKey,
+  })
 
   if (!open) return null
 
-  const visibleTabs = TAB_DEFS.filter((t) => openTabs.includes(t.id))
-  const currentTab =
-    visibleTabs.find((t) => t.id === activeTabId)?.id ||
-    visibleTabs[0]?.id ||
-    'citation'
+  const visibleTabs = TAB_DEFINITIONS.filter(
+    (tab) => openTabs.includes(tab.id) || tab.id === activeTabId
+  )
 
-  return (
-    <section
-      aria-label="Panneau de travail et de preuve"
-      style={{
-        width: maximised ? '100%' : `${widthPct}%`,
-      }}
-      className="fixed inset-x-0 bottom-0 h-[78vh] lg:static lg:h-screen min-w-[360px] bg-[var(--canvas)] border-t lg:border-t-0 lg:border-s border-[var(--hairline)] flex flex-col z-30 shadow-xl lg:shadow-none rounded-t-[16px] lg:rounded-none"
-    >
-      {/* Resizable hairline drag handle on desktop start edge (§6.4) */}
-      <div
-        onMouseDown={() => {
-          draggingRef.current = true
-        }}
-        title="Glisser pour redimensionner le panneau"
-        className="hidden lg:block absolute inset-y-0 -start-1 w-2 cursor-col-resize group z-40"
-      >
-        <div className="h-full w-[1px] group-hover:w-[3px] bg-transparent group-hover:bg-[var(--accent)] transition-all mx-auto" />
-      </div>
-
-      {/* Tab Bar (R2 style: glyph + short title + close button on hover; sunken pill on active, §6.4) */}
-      <div className="h-12 px-2.5 border-b border-[var(--hairline)] bg-[var(--sidebar)] flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1 overflow-x-auto juri-scroll py-1">
+  const renderContent = () => (
+    <>
+      {/* Tab Bar Header — compact short labels, never horizontal scrollbar */}
+      <div className="min-h-11 px-2 py-1 border-b border-[var(--hairline)] flex items-center justify-between gap-1 bg-[var(--sunken)] shrink-0">
+        <div
+          role="tablist"
+          aria-label={t('workbench.ariaLabel')}
+          className="flex items-center gap-1 flex-wrap min-w-0"
+        >
           {visibleTabs.map((tab) => {
-            const active = tab.id === currentTab
+            const active = tab.id === activeTabId
             return (
               <div
                 key={tab.id}
-                className={`group inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[8px] text-[12.5px] whitespace-nowrap transition-colors ${
+                role="tab"
+                aria-selected={active}
+                onClick={() => onSelectTab && onSelectTab(tab.id)}
+                className={`group inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[7px] text-[12px] transition-colors cursor-pointer select-none whitespace-nowrap ${
                   active
-                    ? 'bg-[var(--sunken)] text-[var(--text-1)] font-medium border border-[var(--hairline)]'
-                    : 'text-[var(--text-2)] hover:bg-[var(--hover-wash)] hover:text-[var(--text-1)]'
+                    ? 'bg-[var(--raised)] text-[var(--text-1)] font-medium border border-[var(--hairline)]'
+                    : 'text-[var(--text-2)] hover:text-[var(--text-1)] hover:bg-[var(--hover-wash)]'
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => onSelectTab(tab.id)}
-                  className="inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Icon name={tab.icon} size={14} filled={active} />
-                  <span>{tab.label}</span>
-                </button>
+                <Icon
+                  name={tab.icon}
+                  size={13}
+                  className={active ? 'text-[var(--accent)]' : 'text-[var(--text-3)]'}
+                />
+                <span>{tab.label}</span>
                 {visibleTabs.length > 1 && (
                   <button
                     type="button"
+                    aria-label={`${t('workbench.closeTab')} ${tab.label}`}
                     onClick={(e) => {
                       e.stopPropagation()
-                      onCloseTab && onCloseTab(tab.id)
+                      if (onCloseTab) onCloseTab(tab.id)
                     }}
-                    aria-label={`Fermer l'onglet ${tab.label}`}
-                    className="opacity-0 group-hover:opacity-100 hover:text-[var(--rouille)] ms-0.5 cursor-pointer"
+                    className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-[var(--sunken)] text-[var(--text-3)] hover:text-[var(--text-1)] cursor-pointer"
                   >
-                    ×
+                    <Icon name="close" size={11} />
                   </button>
                 )}
               </div>
@@ -125,57 +101,90 @@ export function WorkbenchPane({
           })}
         </div>
 
-        {/* Maximise & Close controls */}
+        {/* Pane Controls: Full-width toggle & Close */}
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={() => setMaximised((v) => !v)}
-            aria-label={maximised ? 'Restaurer la largeur' : 'Plein écran du panneau'}
-            title={maximised ? 'Restaurer la largeur' : 'Maximiser le panneau'}
-            className="w-7 h-7 rounded-[6px] hover:bg-[var(--hover-wash)] flex items-center justify-center text-[var(--text-2)] hover:text-[var(--text-1)] cursor-pointer"
+            onClick={() => setFullWidth((v) => !v)}
+            aria-label={fullWidth ? t('workbench.reducePane') : t('workbench.expandPane')}
+            title={fullWidth ? t('workbench.reducePane') : t('workbench.expandPane')}
+            className="btn-icon w-7 h-7 hidden xl:inline-flex"
           >
-            <Icon name="maximise" size={14} />
+            <Icon name="fullscreen" size={14} />
           </button>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer le panneau de travail"
-            title="Fermer le panneau"
-            className="w-7 h-7 rounded-[6px] hover:bg-[var(--hover-wash)] flex items-center justify-center text-[var(--text-2)] hover:text-[var(--text-1)] cursor-pointer"
+            aria-label={t('workbench.closePane')}
+            title={t('workbench.closePane')}
+            className="btn-icon w-7 h-7"
           >
             <Icon name="close" size={15} />
           </button>
         </div>
       </div>
 
-      {/* Tab Body */}
-      <div className="flex-1 min-h-0 flex flex-col">
-        {currentTab === 'citation' && (
+      {/* Active Tab Content */}
+      <SignatureScrollPane className="flex-1">
+        {activeTabId === 'citation' && (
           <CitationTab
             article={article}
             selectedVersionId={selectedVersionId}
             onSelectVersion={onSelectVersion}
-            onSwitchTab={(t) => onSelectTab(t)}
+            onSwitchTab={onSelectTab}
           />
         )}
-        {currentTab === 'timemachine' && (
+
+        {activeTabId === 'timemachine' && (
           <TimeMachineTab
             article={article}
-            onSwitchTab={(t) => onSelectTab(t)}
+            onSwitchTab={onSelectTab}
           />
         )}
-        {currentTab === 'comparatif' && <ComparatifTab article={article} />}
-        {currentTab === 'preuve' && (
+
+        {activeTabId === 'comparatif' && (
+          <ComparatifTab article={article} />
+        )}
+
+        {activeTabId === 'preuve' && (
           <PreuveTab
             turn={turn}
             activeClaimMarker={activeClaimMarker}
-            onSelectClaimMarker={onSelectClaimMarker}
-            onOpenCitation={() => onSelectTab('citation')}
+            onSelectClaim={onSelectClaimMarker}
+            onOpenCitation={() => onSelectTab && onSelectTab('citation')}
           />
         )}
-        {currentTab === 'capot' && <SousLeCapotTab turn={turn} />}
-        {currentTab === 'source' && <PageSourceTab article={article} />}
+
+        {activeTabId === 'source' && (
+          <PageSourceTab article={article} />
+        )}
+      </SignatureScrollPane>
+    </>
+  )
+
+  return (
+    <>
+      {/* Desktop (>=1280px) Docked Right Panel */}
+      <aside
+        aria-label={t('workbench.ariaLabel')}
+        style={{
+          width: fullWidth ? '58vw' : 'clamp(380px, 34vw, 520px)',
+        }}
+        className="hidden xl:flex h-full border-s border-[var(--hairline)] bg-[var(--raised)] flex-col shrink-0 transition-[width] duration-200 z-20"
+      >
+        {renderContent()}
+      </aside>
+
+      {/* Tablet & Mobile (<1280px) Slide-over Overlay */}
+      <div className="xl:hidden fixed inset-0 z-40 flex justify-end bg-black/25">
+        <aside
+          ref={overlayRef}
+          aria-label={t('workbench.ariaLabel')}
+          className="h-full w-full md:w-[min(480px,100vw)] bg-[var(--raised)] border-s border-[var(--hairline)] flex flex-col shadow-xl"
+        >
+          {renderContent()}
+        </aside>
       </div>
-    </section>
+    </>
   )
 }

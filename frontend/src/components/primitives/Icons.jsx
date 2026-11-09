@@ -3,7 +3,7 @@
 // @demo    npm run dev
 
 /**
- * Bespoke custom SVG icon family for Jurideazor (§5.5).
+ * Bespoke custom SVG icon family for Jurideazor.
  * No third-party icon packages. 20x20 coordinate grid, 1.5px stroke, round caps & joins,
  * slightly soft corners, and one deliberate detail (notch, ribbon, dot, or tear) per glyph.
  *
@@ -11,7 +11,7 @@
  *   name (string) - Icon identifier.
  *   size (number) - Pixel dimension (16, 20, 24, or 36).
  *   filled (boolean) - Whether active/validated filled treatment is applied.
- *   animated (boolean) - Whether the § working animation is active.
+ *   animated (boolean) - Whether the brand working animation is active.
  *   className (string) - Optional CSS classes.
  *
  * Outputs:
@@ -47,7 +47,7 @@ export function Icon({
   }
 
   switch (name) {
-    /* Brand mark: § (section sign) with serif loops and tiny accent dot at upper loop */
+    /* Brand mark: section sign with serif loops and tiny accent dot at upper loop */
     case 'section':
     case 'brand':
       return (
@@ -66,7 +66,7 @@ export function Icon({
         </svg>
       )
 
-    /* Nouvelle question: sheet with folded notch + small spark at corner */
+    /* New question: sheet with folded notch + small spark at corner */
     case 'new-question':
       return (
         <svg {...commonProps}>
@@ -81,7 +81,7 @@ export function Icon({
         </svg>
       )
 
-    /* Rechercher: lens whose handle curves like a quill */
+    /* Search: lens whose handle curves like a quill */
     case 'search':
       return (
         <svg {...commonProps}>
@@ -98,7 +98,7 @@ export function Icon({
         </svg>
       )
 
-    /* Bibliothèque: three spines of different heights, one leaning, ribbon bookmark */
+    /* Library: three spines of different heights, one leaning, ribbon bookmark */
     case 'library':
       return (
         <svg {...commonProps}>
@@ -121,7 +121,7 @@ export function Icon({
         </svg>
       )
 
-    /* Graphe des textes: three nodes linked, top node larger (norm rank) */
+    /* Text graph: three nodes linked, top node larger (norm rank) */
     case 'graph':
       return (
         <svg {...commonProps}>
@@ -142,7 +142,7 @@ export function Icon({
         </svg>
       )
 
-    /* Collecte: tray receiving a page, stacked sheets beneath */
+    /* Collect: tray receiving a page, stacked sheets beneath */
     case 'collect':
       return (
         <svg {...commonProps}>
@@ -157,7 +157,7 @@ export function Icon({
         </svg>
       )
 
-    /* Revue: sheet with a circular seal and check */
+    /* Review: sheet with a circular seal and check */
     case 'review':
       return (
         <svg {...commonProps}>
@@ -182,7 +182,7 @@ export function Icon({
         </svg>
       )
 
-    /* Évaluation: ruler with one highlighted tick */
+    /* Evaluation: ruler with one highlighted tick */
     case 'eval':
       return (
         <svg {...commonProps}>
@@ -201,8 +201,8 @@ export function Icon({
         </svg>
       )
 
-    /* Dossier: folder with a ribbon tab */
-    case 'dossier':
+    /* Folder: folder with a ribbon tab */
+    case 'folder':
       return (
         <svg {...commonProps}>
           {title && <title>{title}</title>}
@@ -215,7 +215,8 @@ export function Icon({
         </svg>
       )
 
-    /* Sous le capot: stacked stage lines under a lens */
+    /* Pipeline inspection: stacked stage lines under a lens */
+    case 'pipeline':
     case 'under-hood':
       return (
         <svg {...commonProps}>
@@ -251,7 +252,7 @@ export function Icon({
         </svg>
       )
 
-    /* Reçu / citation: ticket with serrated (torn) lower edge */
+    /* Citation / receipt: ticket with serrated (torn) lower edge */
     case 'citation':
       return (
         <svg {...commonProps}>
@@ -280,7 +281,7 @@ export function Icon({
         </svg>
       )
 
-    /* Redline / Comparatif: sheet with one struck line and one underlined line */
+    /* Redline / Compare: sheet with one struck line and one underlined line */
     case 'redline':
       return (
         <svg {...commonProps}>
@@ -300,7 +301,7 @@ export function Icon({
         </svg>
       )
 
-    /* Vérifié seal: circle with check and tiny notches around. Filled = human validated, hollow = unvalidated */
+    /* Verified seal: circle with check and tiny notches around. Filled = human validated, hollow = unvalidated */
     case 'seal-verified':
       return (
         <svg {...commonProps}>
@@ -329,7 +330,7 @@ export function Icon({
         </svg>
       )
 
-    /* Rang de norme: stepped bars decreasing in width */
+    /* Norm rank: stepped bars decreasing in width */
     case 'norm-rank':
       return (
         <svg {...commonProps}>
@@ -340,7 +341,7 @@ export function Icon({
         </svg>
       )
 
-    /* Circulaire / interprétation: sheet drawn with dashed outline */
+    /* Circular / interpretation: sheet drawn with dashed outline */
     case 'circulaire':
       return (
         <svg {...commonProps}>
@@ -359,7 +360,7 @@ export function Icon({
         </svg>
       )
 
-    /* Abrogé: sheet with clean diagonal cut */
+    /* Abrogated: sheet with clean diagonal cut */
     case 'abroge':
       return (
         <svg {...commonProps}>
@@ -369,7 +370,7 @@ export function Icon({
         </svg>
       )
 
-    /* Calcul: receipt paper curling, with equals sign */
+    /* Calculator: receipt paper curling, with equals sign */
     case 'calculator':
       return (
         <svg {...commonProps}>
@@ -383,7 +384,7 @@ export function Icon({
         </svg>
       )
 
-    /* Règle: small branch (if -> then) */
+    /* Rule: small branch (if -> then) */
     case 'rule':
       return (
         <svg {...commonProps}>
@@ -395,7 +396,7 @@ export function Icon({
         </svg>
       )
 
-    /* Confiance: four tapering columns */
+    /* Confidence: four tapering columns */
     case 'confidence':
       return (
         <svg {...commonProps}>
@@ -405,7 +406,7 @@ export function Icon({
         </svg>
       )
 
-    /* Page source: sheet with page-number tab */
+    /* Source page: sheet with page-number tab */
     case 'source-page':
       return (
         <svg {...commonProps}>
@@ -416,7 +417,7 @@ export function Icon({
         </svg>
       )
 
-    /* Aucun résultat / Refus: empty bracket pair [ ] */
+    /* Refusal / no result: empty bracket pair [ ] */
     case 'refusal':
     case 'empty-brackets':
       return (
@@ -428,7 +429,7 @@ export function Icon({
         </svg>
       )
 
-    /* Question en attente: sheet with two dots */
+    /* Clarifying question: sheet with two dots */
     case 'clarifying':
       return (
         <svg {...commonProps}>
@@ -439,7 +440,7 @@ export function Icon({
         </svg>
       )
 
-    /* Modèle marker: small four-point spark */
+    /* Model actor marker: small four-point spark */
     case 'actor-model':
       return (
         <svg {...commonProps}>
@@ -452,7 +453,7 @@ export function Icon({
         </svg>
       )
 
-    /* Code marker: small square brackets */
+    /* Code actor marker: small square brackets */
     case 'actor-code':
       return (
         <svg {...commonProps}>
@@ -462,7 +463,7 @@ export function Icon({
         </svg>
       )
 
-    /* Settings sliders (R3 style) */
+    /* Settings sliders */
     case 'settings':
       return (
         <svg {...commonProps}>
@@ -530,6 +531,15 @@ export function Icon({
         </svg>
       )
 
+    /* Minus */
+    case 'minus':
+      return (
+        <svg {...commonProps}>
+          {title && <title>{title}</title>}
+          <path d="M4.5 10H15.5" {...strokeProps} />
+        </svg>
+      )
+
     /* Close X */
     case 'close':
       return (
@@ -539,7 +549,7 @@ export function Icon({
         </svg>
       )
 
-    /* Chevron down / right */
+    /* Chevron down / right / left */
     case 'chevron-down':
       return (
         <svg {...commonProps}>
@@ -584,7 +594,7 @@ export function Icon({
         </svg>
       )
 
-    /* Sun / Moon for theme segmented toggle */
+    /* Sun / Moon */
     case 'sun':
       return (
         <svg {...commonProps}>
@@ -615,7 +625,7 @@ export function Icon({
         </svg>
       )
 
-    /* Check / Cross / Warning */
+    /* Check / Warning / Dots */
     case 'check':
       return (
         <svg {...commonProps}>
