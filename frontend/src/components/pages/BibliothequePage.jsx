@@ -36,9 +36,9 @@ export function BibliothequePage({
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase()
       return (
-        txt.title.toLowerCase().includes(q) ||
-        txt.short_title.toLowerCase().includes(q) ||
-        txt.number.toLowerCase().includes(q)
+        localize(txt.title).toLowerCase().includes(q) ||
+        localize(txt.short_title).toLowerCase().includes(q) ||
+        String(txt.number || '').toLowerCase().includes(q)
       )
     }
     return true
@@ -80,7 +80,7 @@ export function BibliothequePage({
               <>
                 <span>›</span>
                 <span className="text-[var(--text-1)] font-medium">
-                  {currentText?.short_title} ({t('library.readerSuffix')})
+                  {localize(currentText?.short_title)} ({t('library.readerSuffix')})
                 </span>
               </>
             )}
@@ -88,7 +88,7 @@ export function BibliothequePage({
           <h1 className="font-serif-law text-[28px] leading-[34px] text-[var(--text-1)]">
             {mode === 'index'
               ? t('library.titleIndex')
-              : `${currentText?.short_title} — ${t('library.titleReaderSuffix')}`}
+              : `${localize(currentText?.short_title)} — ${t('library.titleReaderSuffix')}`}
           </h1>
           <p className="text-[14px] text-[var(--text-2)] mt-0.5">
             {mode === 'index'
@@ -200,7 +200,7 @@ export function BibliothequePage({
                       className="font-serif-law text-[18px] leading-[26px] text-[var(--text-1)]"
                       lang="fr"
                     >
-                      {txt.title}
+                      {localize(txt.title)}
                     </div>
                     <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
                       {(txt.concepts || []).map((c, idx) => (
@@ -287,7 +287,7 @@ export function BibliothequePage({
                       }`}
                     >
                       <span className="truncate">
-                        Art. {art.number} — {art.title}
+                        Art. {art.number} — {localize(art.title)}
                       </span>
                       {vCount > 1 && (
                         <span className="px-1.5 py-0.5 rounded-full bg-[var(--accent-wash)] text-[var(--accent)] text-[10.5px] font-mono-code shrink-0">
@@ -333,7 +333,7 @@ export function BibliothequePage({
                   {t('library.introducedBy')} :{' '}
                 </span>
                 <span className="font-medium text-[var(--text-1)]">
-                  {currentVer?.introduced_by}
+                  {localize(currentVer?.introduced_by)}
                 </span>
               </div>
               <div>
@@ -369,7 +369,7 @@ export function BibliothequePage({
                       </span>
                     </div>
                     <div className="font-medium text-[var(--text-1)]">
-                      {r.source_text}
+                      {localize(r.source_text)}
                     </div>
                   </div>
                 ))

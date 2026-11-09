@@ -6,6 +6,7 @@ import fakeAtelierData from '../../../data/fixtures/fake_ui_atelier.json'
 
 import { LocaleProvider } from '../i18n/LocaleProvider'
 import { useLocale } from '../i18n'
+import { ErrorBoundary } from '../common/ErrorBoundary'
 import { Icon } from '../components/primitives/Icons'
 import {
   Sidebar,
@@ -134,6 +135,7 @@ function HomeWorkspace() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 1280 : false
   )
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const validPages = [
     'ask',
     'bibliotheque',
@@ -168,6 +170,7 @@ function HomeWorkspace() {
   const [healthBannerDismissed, setHealthBannerDismissed] = useState(false)
 
   useEffect(() => {
+    if (import.meta.env.VITE_API_ONLINE !== '1') return
     getHealth().catch(() => {
       /* Offline fixture fallback stays quiet unless simulated or explicitly failing */
     })
@@ -377,6 +380,8 @@ function HomeWorkspace() {
         {/* Left Sidebar (Sec. 4.1) */}
         <Sidebar
           collapsed={sidebarCollapsed}
+          mobileOpen={mobileDrawerOpen}
+          onCloseMobile={() => setMobileDrawerOpen(false)}
           onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
           activePage={activePage}
           onSelectPage={(page) => setActivePage(page)}
@@ -405,6 +410,7 @@ function HomeWorkspace() {
           onSetPalette={handleSetPalette}
           themeMode={themeMode}
           onSetThemeMode={handleSetThemeMode}
+          onClearLocalHistory={() => setActiveTurnIds([])}
           routeKey={routeKey}
         />
 
@@ -413,7 +419,8 @@ function HomeWorkspace() {
           <TopBar
             sidebarCollapsed={sidebarCollapsed}
             onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
-            breadcrumbSection={getBreadcrumbSection()}
+            onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
+            breadcrumbGroup={getBreadcrumbSection()}
             questionTitle={getQuestionTitle()}
             onTitleChange={(newTitle) => {
               if (currentPrimaryTurn) {
@@ -430,6 +437,17 @@ function HomeWorkspace() {
                       ? { ...r, title: newTitle }
                       : r
                   )
+                )
+              }
+            }}
+            canExport={activePage === 'ask' && activeTurns.length > 0}
+            onDeleteActiveTurn={() => {
+              if (currentPrimaryTurn) {
+                setRecents((prev) =>
+                  prev.filter((r) => r.id !== currentPrimaryTurn.id)
+                )
+                setActiveTurnIds((prev) =>
+                  prev.filter((tid) => tid !== currentPrimaryTurn.id)
                 )
               }
             }}
@@ -468,166 +486,169 @@ function HomeWorkspace() {
           )}
 
           {/* Main Canvas Area with 180ms route/turn transition (Sec. 7.3) */}
-          <main
-            key={routeKey}
-            className="page-fade-in flex-1 min-h-0 flex flex-col relative"
-          >
-            {activePage === 'ask' && (
-              <>
-                <PromptRail
-                  turns={activeTurns}
-                  activeTurnIdx={0}
-                  onJumpToTurn={(idx) => {
-                    const el = document.getElementById(`prompt-turn-${idx}`)
-                    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                  }}
-                />
+          <ErrorBoundary key={routeKey} scope="route">
+            <main
+              className="page-fade-in flex-1 min-h-0 flex flex-col relative"
+            >
+              {activePage === 'ask' && (
+                <>
+                  <PromptRail
+                    turns={activeTurns}
+                    activeTurnIdx={0}
+                    onJumpToTurn={(idx) => {
+                      const el = document.getElementById(`prompt-turn-${idx}`)
+                      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }}
+                  />
 
-                <SignatureScrollPane
-                  ticks={conversationTicks}
-                  activeTickId="tick-0"
-                  onTickClick={(tick) => {
-                    const idx = tick.id.split('-')[1]
-                    const el = document.getElementById(`prompt-turn-${idx}`)
-                    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                  }}
-                  className="flex flex-col"
-                >
-                  <AskSurface
-                    activeTurns={activeTurns}
-                    composerValue={composerValue}
-                    onComposerChange={setComposerValue}
-                    onSubmitQuestion={handleSubmitQuestion}
-                    isRunning={isRunning}
-                    onStopRunning={() => setIsRunning(false)}
-                    retainedDate={retainedDate}
-                    onDateChange={setRetainedDate}
-                    scopeText={scopeText}
-                    onScopeChange={setScopeText}
-                    retrievalOnly={simState.retrievalOnly}
-                    maintenanceMode={simState.maintenance}
-                    corpusEmptyMode={simState.corpusEmpty}
-                    corpusTexts={fakeCorpus.texts}
-                    demoQuestions={fakeTurnsData.demo_questions}
-                    onSelectDemoTurn={handleSelectTurn}
-                    onOpenPage={(p) => setActivePage(p)}
-                    routeKey={routeKey}
-                    renderTurn={(turn) => {
-                      const isExpanded = expandedLogs[turn.id] ?? false
-                      return (
-                        <div className="space-y-4">
-                          <WorkLog
-                            workLog={turn.work_log}
-                            isRunning={isRunning}
-                            soutenanceMode={soutenanceMode}
-                            expanded={isExpanded}
-                            onToggleExpand={() =>
-                              setExpandedLogs((prev) => ({
-                                ...prev,
-                                [turn.id]: !isExpanded,
-                              }))
-                            }
-                            selectedStageId={selectedStages[turn.id]}
-                            onSelectStage={(stId) =>
-                              setSelectedStages((prev) => ({
-                                ...prev,
-                                [turn.id]: stId,
-                              }))
-                            }
-                          />
-
-                          {/* Outcome 1: Retrieval-only mode */}
-                          {simState.retrievalOnly ? (
-                            <RetrievalOnlyTurn
-                              articles={fakeCorpus.articles}
-                              onOpenCitation={(artId) =>
-                                handleOpenPaneTab('citation', { artId })
-                              }
-                              onRetry={() =>
-                                setSimState((prev) => ({
+                  <SignatureScrollPane
+                    ticks={conversationTicks}
+                    activeTickId="tick-0"
+                    onTickClick={(tick) => {
+                      const idx = tick.id.split('-')[1]
+                      const el = document.getElementById(`prompt-turn-${idx}`)
+                      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }}
+                    className="flex flex-col"
+                  >
+                    <AskSurface
+                      activeTurns={activeTurns}
+                      composerValue={composerValue}
+                      onComposerChange={setComposerValue}
+                      onSubmitQuestion={handleSubmitQuestion}
+                      isRunning={isRunning}
+                      onStopRunning={() => setIsRunning(false)}
+                      retainedDate={retainedDate}
+                      onDateChange={setRetainedDate}
+                      scopeText={scopeText}
+                      onScopeChange={setScopeText}
+                      retrievalOnly={simState.retrievalOnly}
+                      maintenanceMode={simState.maintenance}
+                      corpusEmptyMode={simState.corpusEmpty}
+                      corpusTexts={fakeCorpus.texts}
+                      demoQuestions={fakeTurnsData.demo_questions}
+                      onSelectDemoTurn={handleSelectTurn}
+                      onOpenPage={(p) => setActivePage(p)}
+                      routeKey={routeKey}
+                      renderTurn={(turn) => {
+                        const isExpanded = expandedLogs[turn.id] ?? false
+                        return (
+                          <div className="space-y-4">
+                            <WorkLog
+                              workLog={turn.work_log}
+                              questionType={turn.question_type}
+                              retainedDate={turn.retained_date}
+                              isRunning={isRunning}
+                              soutenanceMode={soutenanceMode}
+                              expanded={isExpanded}
+                              onToggleExpand={() =>
+                                setExpandedLogs((prev) => ({
                                   ...prev,
-                                  retrievalOnly: false,
+                                  [turn.id]: !isExpanded,
+                                }))
+                              }
+                              selectedStageId={selectedStages[turn.id]}
+                              onSelectStage={(stId) =>
+                                setSelectedStages((prev) => ({
+                                  ...prev,
+                                  [turn.id]: stId,
                                 }))
                               }
                             />
-                          ) : turn.outcome === 'clarifying' ? (
-                            /* Outcome 2: Clarifying question */
-                            <ClarificationCard
-                              clarification={turn.clarification}
-                              onSubmitClarification={() =>
-                                handleSelectTurn('turn-practical')
-                              }
-                            />
-                          ) : turn.outcome === 'refusal' ? (
-                            /* Outcome 3: Dignified Refusal */
-                            <RefusalCard
-                              refusal={turn.refusal}
-                              onOpenCitation={(artId) =>
-                                handleOpenPaneTab('citation', { artId })
-                              }
-                              onReformulate={() =>
-                                setComposerValue(
-                                  'What does ‹the statute› provide regarding ‹concept›?'
-                                )
-                              }
-                              onSpecifyDate={() => setRetainedDate('12 mars 1993')}
-                            />
-                          ) : (
-                            /* Outcome 4: Unboxed Verified Answer Document (Sec. 6.2) */
-                            <AnswerSheet
-                              turn={turn}
-                              activeClaimMarker={activeClaimMarker}
-                              onOpenPaneTab={handleOpenPaneTab}
-                              onReplayTurn={(tid) => handleSelectTurn(tid)}
-                            />
-                          )}
-                        </div>
-                      )
-                    }}
-                  />
-                </SignatureScrollPane>
-              </>
-            )}
 
-            {activePage === 'bibliotheque' && (
-              <BibliothequePage
-                corpusTexts={fakeCorpus.texts}
-                articles={fakeCorpus.articles}
-                onOpenPaneTab={handleOpenPaneTab}
-              />
-            )}
+                            {/* Outcome 1: Retrieval-only mode */}
+                            {simState.retrievalOnly ? (
+                              <RetrievalOnlyTurn
+                                articles={fakeCorpus.articles}
+                                onOpenCitation={(artId) =>
+                                  handleOpenPaneTab('citation', { artId })
+                                }
+                                onRetry={() =>
+                                  setSimState((prev) => ({
+                                    ...prev,
+                                    retrievalOnly: false,
+                                  }))
+                                }
+                              />
+                            ) : turn.outcome === 'clarifying' ? (
+                              /* Outcome 2: Clarifying question */
+                              <ClarificationCard
+                                clarification={turn.clarification}
+                                onSubmitClarification={() =>
+                                  handleSelectTurn('turn-practical')
+                                }
+                              />
+                            ) : turn.outcome === 'refusal' ? (
+                              /* Outcome 3: Dignified Refusal */
+                              <RefusalCard
+                                refusal={turn.refusal}
+                                onOpenCitation={(artId) =>
+                                  handleOpenPaneTab('citation', { artId })
+                                }
+                                onReformulate={() =>
+                                  setComposerValue(
+                                    'What does ‹the statute› provide regarding ‹concept›?'
+                                  )
+                                }
+                                onSpecifyDate={() => setRetainedDate('12 mars 1993')}
+                              />
+                            ) : (
+                              /* Outcome 4: Unboxed Verified Answer Document (Sec. 6.2) */
+                              <AnswerSheet
+                                turn={turn}
+                                activeClaimMarker={activeClaimMarker}
+                                onOpenPaneTab={handleOpenPaneTab}
+                                onReplayTurn={(tid) => handleSelectTurn(tid)}
+                              />
+                            )}
+                          </div>
+                        )
+                      }}
+                    />
+                  </SignatureScrollPane>
+                </>
+              )}
 
-            {activePage === 'graphe' && (
-              <GraphePage
-                graphData={fakeCorpus.graph}
-                onOpenBibliotheque={() => setActivePage('bibliotheque')}
-              />
-            )}
+              {activePage === 'bibliotheque' && (
+                <BibliothequePage
+                  corpusTexts={fakeCorpus.texts}
+                  articles={fakeCorpus.articles}
+                  onOpenPaneTab={handleOpenPaneTab}
+                />
+              )}
 
-            {activePage === 'collecte' && (
-              <CollectePage
-                collecteData={fakeAtelierData.collecte}
-                onOpenRevue={() => setActivePage('revue')}
-              />
-            )}
+              {activePage === 'graphe' && (
+                <GraphePage
+                  graphData={fakeCorpus.graph}
+                  onOpenBibliotheque={() => setActivePage('bibliotheque')}
+                />
+              )}
 
-            {activePage === 'revue' && (
-              <RevuePage
-                revueData={fakeAtelierData.revue}
-                paneOpen={paneOpen}
-              />
-            )}
+              {activePage === 'collecte' && (
+                <CollectePage
+                  collecteData={fakeAtelierData.collecte}
+                  onOpenRevue={() => setActivePage('revue')}
+                />
+              )}
 
-            {activePage === 'evaluation' && (
-              <EvaluationPage
-                evalData={fakeAtelierData.evaluation}
-                onInspectTurn={(tid) => {
-                  handleSelectTurn(tid)
-                  handleOpenPaneTab('preuve', { turnId: tid })
-                }}
-              />
-            )}
-          </main>
+              {activePage === 'revue' && (
+                <RevuePage
+                  revueData={fakeAtelierData.revue}
+                  paneOpen={paneOpen}
+                />
+              )}
+
+              {activePage === 'evaluation' && (
+                <EvaluationPage
+                  evalData={fakeAtelierData.evaluation}
+                  onInspectTurn={(tid) => {
+                    handleSelectTurn(tid)
+                    handleOpenPaneTab('preuve', { turnId: tid })
+                  }}
+                />
+              )}
+            </main>
+          </ErrorBoundary>
         </div>
 
         {/* Right Workbench Panel (Sec. 4.2) */}
@@ -653,6 +674,7 @@ function HomeWorkspace() {
         open={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
         questions={fakeTurnsData.demo_questions}
+        recents={recents}
         articles={fakeCorpus.articles}
         texts={fakeCorpus.texts}
         onSelectTurn={handleSelectTurn}
@@ -672,9 +694,11 @@ function HomeWorkspace() {
 // @demo    npm run dev
 export function Home() {
   return (
-    <LocaleProvider defaultLocale="en">
-      <HomeWorkspace />
-    </LocaleProvider>
+    <ErrorBoundary scope="shell">
+      <LocaleProvider defaultLocale="en">
+        <HomeWorkspace />
+      </LocaleProvider>
+    </ErrorBoundary>
   )
 }
 

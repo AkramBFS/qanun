@@ -3,38 +3,33 @@ import enDict from './en.json'
 import frDict from './fr.json'
 import { LEGAL_GLOSSARY } from './glossary'
 
-const DICTIONARIES = {
+export const CATALOGUES = {
   en: enDict,
   fr: frDict,
 }
 
+export const SUPPORTED_LOCALES = ['en', 'fr']
+export const DEFAULT_LOCALE = 'en'
+export const LOCALE_STORAGE_KEY = 'juri_locale'
 export const EN_DATE_LOCALE = 'en-GB'
 export const FR_DATE_LOCALE = 'fr-FR'
 
-// @feature F6.1  i18n - locale context, t(key, params) translator, Intl formatters, and French/English typography helpers (Sec. 3)
-// @tests   frontend/tests/i18n.test.js
+// @feature F6.1  formatLocaleText - applies locale-specific punctuation and guillemet spacing
+// @tests   tools/tests/test_ui_revision.py
 // @demo    npm run dev
-export function translate(locale, key, params = {}) {
-  const dict = DICTIONARIES[locale] || DICTIONARIES.en
-  let str = dict[key] ?? DICTIONARIES.en[key] ?? key
-  if (params && typeof str === 'string') {
-    Object.entries(params).forEach(([k, v]) => {
-      str = str.replaceAll(`{${k}}`, String(v ?? ''))
-    })
-  }
-  return str
-}
-
-export function pickLocalized(obj, locale = 'en') {
-  if (!obj) return ''
-  if (typeof obj === 'string') return obj
-  if (typeof obj === 'object' && ('en' in obj || 'fr' in obj)) {
-    return obj[locale] ?? obj.en ?? obj.fr ?? ''
-  }
-  return String(obj)
-}
-
 export function formatLocaleText(text, locale = 'en') {
+  /**
+   * Formats a text string according to locale typography conventions:
+   * French uses non-breaking spaces before `: ; ? ! %` and inside `« … »`,
+   * while English uses tight punctuation without spaces before `: ; ? ! %`.
+   *
+   * @param {string} text - Input string to format.
+   * @param {string} locale - Active locale ('en' or 'fr').
+   * @returns {string} Typographically formatted string.
+   *
+   * Example:
+   *   formatLocaleText("Status: active", "en") // => "Status: active"
+   */
   if (!text || typeof text !== 'string') return text ?? ''
   if (locale === 'fr') {
     return text
@@ -47,6 +42,71 @@ export function formatLocaleText(text, locale = 'en') {
     .replace(/\u00A0([:;!?%])/g, '$1')
     .replace(/\s+([:;!?%])/g, '$1')
     .replace(/\b(art\.|Art\.|No\.|p\.)\s+/g, '$1\u00A0')
+}
+
+// @feature F6.1  localized - resolves a bilingual fixture value {en, fr} or plain string
+// @tests   tools/tests/test_ui_revision.py
+// @demo    npm run dev
+export function localized(value, locale = 'en') {
+  /**
+   * Resolves a bilingual fixture field (either a plain string, array, or `{ en, fr }` object)
+   * into the active locale value, falling back to English (`en`) when needed.
+   * Never returns an `{ en, fr }` object so React children never crash.
+   *
+   * @param {string|object|null|undefined} value - Plain string or bilingual `{ en, fr }` object.
+   * @param {string} locale - Active locale ('en' or 'fr').
+   * @returns {string|Array} Localised string or array safe for React rendering.
+   *
+   * Example:
+   *   localized({ en: "Law ‹n›", fr: "Loi ‹n›" }, "en") // => "Law ‹n›"
+   */
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string') return formatLocaleText(value, locale)
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  if (Array.isArray(value)) return value
+  if (typeof value === 'object') {
+    const picked = value[locale] ?? value.en ?? value.fr ?? ''
+    if (Array.isArray(picked)) {
+      return picked
+    }
+    if (typeof picked === 'string') {
+      return formatLocaleText(picked, locale)
+    }
+    return String(picked)
+  }
+  return String(value)
+}
+
+export const pickLocalized = localized
+
+// @feature F6.1  i18n - locale context, t(key, params) translator, Intl formatters, and French/English typography helpers (Sec. 3)
+// @tests   frontend/tests/i18n.test.js
+// @demo    npm run dev
+export function translate(locale, key, params = {}) {
+  /**
+   * Resolves a translation key in the active locale catalogue (`en` or `fr`),
+   * falling back to `en` if a key is missing in `fr`, and interpolating `{param}` tokens.
+   *
+   * @param {string} locale - Active locale ('en' or 'fr').
+   * @param {string} key - Dot-separated translation key.
+   * @param {Record<string, string|number>} params - Optional interpolation parameters.
+   * @returns {string} Translated string.
+   *
+   * Example:
+   *   translate("en", "composer.placeholder") // => "Ask a question on Algerian labour law…"
+   */
+  if (!key || typeof key !== 'string') return ''
+  const dict = CATALOGUES[locale] || CATALOGUES.en
+  let str = dict[key] ?? CATALOGUES.en[key]
+  if (str === undefined) {
+    str = key
+  }
+  if (params && typeof str === 'string') {
+    Object.entries(params).forEach(([k, v]) => {
+      str = str.replaceAll(`{${k}}`, String(localized(v, locale) ?? ''))
+    })
+  }
+  return str
 }
 
 export function formatDateIntl(isoDateStr, locale = 'en') {
@@ -104,7 +164,8 @@ export const LocaleContext = createContext({
   locale: 'en',
   setLocale: () => {},
   t: (key, params) => translate('en', key, params),
-  pick: (val) => pickLocalized(val, 'en'),
+  pick: (val) => localized(val, 'en'),
+  localize: (val) => localized(val, 'en'),
   formatText: (txt) => formatLocaleText(txt, 'en'),
   formatDate: (iso) => formatDateIntl(iso, 'en'),
   formatNumber: (num, opts) => formatNumberIntl(num, 'en', opts),

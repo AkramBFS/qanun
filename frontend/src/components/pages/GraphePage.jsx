@@ -8,7 +8,7 @@ import { useDismissableLayer } from '../../common/useDismissableLayer'
 // @tests   frontend/tests/GraphePage.test.jsx
 // @demo    npm run dev
 export function GraphePage({ graphData, onOpenBibliotheque }) {
-  const { t } = useLocale()
+  const { t, localize } = useLocale()
   const [limitTo9011, setLimitTo9011] = useState(true)
   const [selectedNodeId, setSelectedNodeId] = useState('fake-txt-90-11')
   const [hoveredEdge, setHoveredEdge] = useState(null)
@@ -450,7 +450,7 @@ export function GraphePage({ graphData, onOpenBibliotheque }) {
                   >
                     <div className="flex items-center gap-1.5 whitespace-nowrap">
                       <RankDot rank={node.rank} />
-                      <span>{node.label}</span>
+                      <span>{localize(node.label)}</span>
                     </div>
                     <div className="text-[10px] text-[var(--text-3)] tabular-nums">
                       {node.date} · {node.articles} art.
@@ -475,7 +475,7 @@ export function GraphePage({ graphData, onOpenBibliotheque }) {
                   </span>
                 </div>
                 <p className="font-serif-law text-[var(--text-1)]" lang="fr">
-                  {hoveredEdge.snippet}
+                  {localize(hoveredEdge.snippet)}
                 </p>
               </div>
             )}
@@ -517,7 +517,7 @@ export function GraphePage({ graphData, onOpenBibliotheque }) {
                     />
                   </div>
                   <h2 className="font-serif-law text-[22px] leading-[28px] text-[var(--text-1)] break-words">
-                    {selectedNode.label}
+                    {localize(selectedNode.label)}
                   </h2>
                   <div className="text-[12.5px] text-[var(--text-3)] tabular-nums">
                     {t('graph.pubYear')} : {selectedNode.date} · {selectedNode.articles}{' '}
@@ -551,7 +551,7 @@ export function GraphePage({ graphData, onOpenBibliotheque }) {
                           </span>
                         </div>
                         <p className="font-serif-law text-[var(--text-2)]" lang="fr">
-                          {rel.snippet}
+                          {localize(rel.snippet)}
                         </p>
                       </div>
                     ))}

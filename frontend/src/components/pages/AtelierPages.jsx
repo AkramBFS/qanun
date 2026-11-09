@@ -84,7 +84,7 @@ export function CollectePage({ collecteData, onOpenRevue }) {
       {run && (
         <JuriCard
           icon="collect"
-          label={`${t('collect.runPrefix')} ${run.id} · ${run.start_time}`}
+          label={`${t('collect.runPrefix')} ${run.id} · ${localize(run.start_time)}`}
           actions={
             <button
               type="button"
@@ -887,12 +887,12 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
   const [isRunningEval, setIsRunningEval] = useState(false)
   const [copiedTable, setCopiedTable] = useState(false)
 
-  const configs = t('eval.configs') || [
-    'Naive',
-    'BM25',
-    'Semantic',
-    'Hybrid',
-    'Hybrid + ontology',
+  const configs = [
+    t('eval.cfgNaive'),
+    t('eval.cfgBm25'),
+    t('eval.cfgSemantic'),
+    t('eval.cfgHybrid'),
+    t('eval.cfgHybridOnto'),
   ]
   const selectedConfigLabel = configs[selectedConfigIdx] || configs[0]
 
@@ -1014,13 +1014,13 @@ export function EvaluationPage({ evalData, onInspectTurn }) {
                   <span>
                     {m.direction === 'up' ? '▲' : m.direction === 'down' ? '▼' : '•'}
                   </span>
-                  <span>{m.delta}</span>
+                  <span>{localize(m.delta)}</span>
                 </span>
               </div>
 
               <div className="flex items-end justify-between gap-2">
                 <span className="font-serif-law text-[30px] leading-[34px] text-[var(--text-1)] tabular-nums">
-                  {m.value}
+                  {localize(m.value)}
                 </span>
 
                 <svg width="80" height="24" viewBox="0 0 80 24" className="overflow-visible">

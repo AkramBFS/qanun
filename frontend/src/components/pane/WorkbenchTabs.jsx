@@ -16,7 +16,7 @@ export function CitationTab({
   onSelectVersion,
   onSwitchTab,
 }) {
-  const { t } = useLocale()
+  const { t, localize } = useLocale()
   const [copiedId, setCopiedId] = useState(null)
 
   if (!article) {
@@ -29,12 +29,12 @@ export function CitationTab({
 
   const versions = article.versions || []
   const currentVersion =
-    versions.find((v) => v.id === selectedVersionId) ||
+    versions.find((v) => (v.version_id || v.id) === selectedVersionId) ||
     versions[versions.length - 1] ||
     versions[0]
 
   const copyRef = () => {
-    const refText = `${article.text_short}, Art. ${article.number} (${currentVersion?.version_label})`
+    const refText = `${localize(article.text_short)}, Art. ${article.number} (${currentVersion?.version_label})`
     if (navigator?.clipboard?.writeText) {
       navigator.clipboard.writeText(refText)
     }
@@ -66,7 +66,7 @@ export function CitationTab({
           <div className="inline-flex items-center gap-2">
             <RankDot rank={article.rank || 2} />
             <span className="text-[12.5px] font-medium text-[var(--text-2)]">
-              {article.text_short} · JO n° {currentVersion?.jo_number}, p.{' '}
+              {localize(article.text_short)} · JO n° {currentVersion?.jo_number}, p.{' '}
               {currentVersion?.jo_page}
             </span>
           </div>
@@ -76,23 +76,25 @@ export function CitationTab({
         </div>
 
         <h3 className="font-serif-law text-[22px] leading-[28px] text-[var(--text-1)]">
-          Article {article.number} — {article.title}
+          Article {article.number} — {localize(article.title)}
         </h3>
 
         <div className="text-[12px] text-[var(--text-3)]">
-          {article.hierarchy_breadcrumb}
+          {localize(article.hierarchy_breadcrumb || article.breadcrumb)}
         </div>
 
         {/* Version Selector Pill + Validity Ribbon */}
         <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
           <div className="inline-flex items-center gap-1 rounded-[8px] p-0.5 bg-[var(--sunken)] border border-[var(--hairline)]">
             {versions.map((v) => {
-              const active = v.id === currentVersion?.id
+              const vId = v.version_id || v.id
+              const curId = currentVersion?.version_id || currentVersion?.id
+              const active = vId === curId
               return (
                 <button
-                  key={v.id}
+                  key={vId}
                   type="button"
-                  onClick={() => onSelectVersion && onSelectVersion(v.id)}
+                  onClick={() => onSelectVersion && onSelectVersion(vId)}
                   className={`px-2.5 py-1 rounded-[6px] text-[12px] font-mono-code transition-colors cursor-pointer ${
                     active
                       ? 'bg-[var(--raised)] text-[var(--text-1)] font-semibold border border-[var(--hairline)]'
@@ -159,7 +161,7 @@ export function CitationTab({
       <div className="rounded-[10px] bg-[var(--sunken)] border border-[var(--hairline)] p-3.5 space-y-2">
         <div className="small-caps-label">{t('workbench.citation.textRelations')}</div>
         <div className="text-[12.5px] text-[var(--text-2)]">
-          {t('workbench.citation.introducedBy')} : <strong>{currentVersion?.introduced_by}</strong>
+          {t('workbench.citation.introducedBy')} : <strong>{localize(currentVersion?.introduced_by)}</strong>
         </div>
         <div className="flex flex-wrap gap-2 pt-1">
           {(article.relations || []).map((rel) => (
@@ -170,7 +172,7 @@ export function CitationTab({
               <span className="font-mono-code font-medium text-[var(--ardoise)]">
                 {rel.type}
               </span>
-              <span className="text-[var(--text-1)]">{rel.source_text}</span>
+              <span className="text-[var(--text-1)]">{localize(rel.source_text)}</span>
               <span className="text-[var(--text-3)]">({rel.effective_date})</span>
               <Icon
                 name="seal-verified"
@@ -240,7 +242,7 @@ export function CitationTab({
 // @tests   frontend/tests/WorkbenchTabs.test.jsx
 // @demo    npm run dev
 export function TimeMachineTab({ article, onSwitchTab }) {
-  const { t } = useLocale()
+  const { t, localize } = useLocale()
   const versions = article?.versions || []
   const [selectedIdx, setSelectedIdx] = useState(
     versions.length > 0 ? versions.length - 1 : 0
@@ -276,7 +278,7 @@ export function TimeMachineTab({ article, onSwitchTab }) {
         <div>
           <div className="small-caps-label mb-1">{t('workbench.timeMachine.header')}</div>
           <h3 className="font-serif-law text-[20px] leading-[26px] text-[var(--text-1)]">
-            {article.text_short} · Article {article.number} — {article.title}
+            {localize(article.text_short)} · Article {article.number} — {localize(article.title)}
           </h3>
         </div>
         <span className="px-2 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-medium text-[var(--text-3)] shrink-0">
@@ -311,7 +313,7 @@ export function TimeMachineTab({ article, onSwitchTab }) {
             const isCurrent = ver.status === 'en_vigueur'
             return (
               <button
-                key={ver.id}
+                key={ver.version_id || ver.id || idx}
                 type="button"
                 onClick={() => {
                   setSpecialState('normal')
@@ -340,7 +342,7 @@ export function TimeMachineTab({ article, onSwitchTab }) {
                   {ver.valid_to ? ver.valid_to.slice(0, 4) : t('common.today')}
                 </div>
                 <div className="text-[11px] text-[var(--text-3)] truncate mt-0.5">
-                  {ver.introduced_by}
+                  {localize(ver.introduced_by)}
                 </div>
               </button>
             )
@@ -396,7 +398,7 @@ export function TimeMachineTab({ article, onSwitchTab }) {
           </div>
           <p className="text-[13px] text-[var(--text-2)]">
             {t('workbench.timeMachine.notYetInForceDesc')}{' '}
-            <strong>{versions[0]?.valid_from}</strong> ({versions[0]?.introduced_by}).
+            <strong>{versions[0]?.valid_from}</strong> ({localize(versions[0]?.introduced_by)}).
           </p>
         </div>
       )}
@@ -437,7 +439,7 @@ export function TimeMachineTab({ article, onSwitchTab }) {
 
           <div className="text-[12.5px] text-[var(--text-2)] flex items-center justify-between flex-wrap gap-2">
             <span>
-              {t('workbench.citation.introducedBy')} : <strong>{activeVer.introduced_by}</strong> (JO n°{' '}
+              {t('workbench.citation.introducedBy')} : <strong>{localize(activeVer.introduced_by)}</strong> (JO n°{' '}
               {activeVer.jo_number}, p. {activeVer.jo_page})
             </span>
             {prevVer && (
@@ -533,7 +535,7 @@ export function ComparatifTab({ article }) {
               className="h-8 px-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] font-mono-code text-[12px] text-[var(--text-1)]"
             >
               {versions.map((v, i) => (
-                <option key={v.id} value={i}>
+                <option key={v.version_id || v.id || i} value={i}>
                   {v.version_label} ({v.valid_from.slice(0, 4)})
                 </option>
               ))}
@@ -546,7 +548,7 @@ export function ComparatifTab({ article }) {
               className="h-8 px-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] font-mono-code text-[12px] text-[var(--text-1)]"
             >
               {versions.map((v, i) => (
-                <option key={v.id} value={i}>
+                <option key={v.version_id || v.id || i} value={i}>
                   {v.version_label} ({v.valid_from.slice(0, 4)})
                 </option>
               ))}
@@ -682,7 +684,30 @@ export function PreuveTab({
   onOpenCitation,
 }) {
   const { t, localize } = useLocale()
-  const claims = turn?.answer?.claims || []
+  const rawClaims = turn?.answer?.claims || []
+  const citations = turn?.answer?.citations || []
+  const verifierChecks = turn?.answer?.verifier_checks || []
+  const shortSentences = turn?.answer?.short_answer || []
+
+  const claims =
+    rawClaims.length > 0
+      ? rawClaims
+      : citations.map((cit, idx) => {
+          const matchingSentence =
+            shortSentences.find((s) =>
+              (s.claims || []).some((cl) => cl.marker === cit.marker)
+            ) || shortSentences[idx]
+          return {
+            id: `claim-${cit.marker}`,
+            marker: cit.marker,
+            text: matchingSentence?.text || cit.supporting_sentence,
+            citation_label: `${localize(cit.text_name)} · ${cit.article_num}`,
+            article_id: cit.art_id,
+            version_label: localize(cit.version_badge),
+            source_span: cit.supporting_sentence,
+            checks: verifierChecks.slice(0, 3).map((chk) => chk.name),
+          }
+        })
   const proofSummary = turn?.proof_summary
 
   return (
@@ -696,7 +721,7 @@ export function PreuveTab({
         <div className="text-[13px] font-medium text-[var(--text-1)] tabular-nums">
           {proofSummary
             ? `${proofSummary.claims_verified}/${proofSummary.claims_total} ${t('workbench.proof.verifiedClaims')} · ${proofSummary.numbers_checked} ${t('workbench.proof.checkedNumbers')} · ${proofSummary.dates_checked} ${t('workbench.proof.checkedDates')} · ${proofSummary.repairs_needed} ${t('workbench.proof.repair')}`
-            : `3/3 ${t('workbench.proof.verifiedClaims')} · 0 ${t('workbench.proof.repair')}`}
+            : `${claims.length}/${claims.length || 3} ${t('workbench.proof.verifiedClaims')} · 0 ${t('workbench.proof.repair')}`}
         </div>
       </div>
 
@@ -765,7 +790,7 @@ export function PreuveTab({
 // @tests   frontend/tests/WorkbenchTabs.test.jsx
 // @demo    npm run dev
 export function PageSourceTab({ article }) {
-  const { t } = useLocale()
+  const { t, localize } = useLocale()
   const [zoom, setZoom] = useState(100)
   const ver = article?.versions?.[article.versions.length - 1]
 
@@ -820,7 +845,7 @@ export function PageSourceTab({ article }) {
         <div className="grid grid-cols-2 gap-4 font-serif-law text-[12.5px] leading-[19px] text-[var(--text-2)]">
           <div className="space-y-2 border-e border-[var(--hairline)] pe-3">
             <div className="font-bold text-[var(--text-1)]">
-              {article?.text_title || 'Loi n° ‹90-11›'}
+              {localize(article?.text_title || article?.text_short) || 'Loi n° ‹90-11›'}
             </div>
             <p>
               Article ‹précédent›. — Dispositions générales relatives au cadre

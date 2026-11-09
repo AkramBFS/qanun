@@ -121,7 +121,7 @@ def cmd_dev_frontend(args: list[str]) -> int:
 
 
 def cmd_test(args: list[str]) -> int:
-    """Run pytest suite across backend and tools offline."""
+    """Run pytest suite across backend and tools offline, then run smoke checks."""
     py = str(get_venv_python())
     test_paths = [
         str(REPO_ROOT / "backend" / "tests"),
@@ -132,7 +132,18 @@ def cmd_test(args: list[str]) -> int:
     cmd = [py, "-m", "pytest", "-c", str(REPO_ROOT / "backend" / "pyproject.toml")]
     cmd.extend(existing_paths)
     cmd.extend(args)
-    return run_command(cmd, extra_env={"LLM_MODE": "fake"})
+    rc = run_command(cmd, extra_env={"LLM_MODE": "fake"})
+    if rc != 0:
+        return rc
+    if not args:
+        return cmd_smoke([])
+    return 0
+
+
+def cmd_smoke(args: list[str]) -> int:
+    """Run Playwright end-to-end smoke checks across all routes."""
+    py = str(get_venv_python())
+    return run_command([py, str(REPO_ROOT / "tools" / "smoke.py"), *args])
 
 
 def cmd_lint(args: list[str]) -> int:
@@ -260,6 +271,7 @@ COMMANDS = {
     "eval": cmd_eval,
     "db-init": cmd_db_init,
     "audit-gray": cmd_audit_gray,
+    "smoke": cmd_smoke,
 }
 
 
