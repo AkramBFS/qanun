@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,6 +40,48 @@ def test_i18n_en_and_fr_have_identical_keys() -> None:
 
     assert not missing_in_fr, f"Keys missing in fr.json: {sorted(missing_in_fr)}"
     assert not missing_in_en, f"Keys missing in en.json: {sorted(missing_in_en)}"
+
+
+def test_all_used_t_keys_exist_in_en_and_fr() -> None:
+    """Verify every t('...') key referenced in frontend/src exists in en.json and fr.json."""
+    src_root = ROOT / "frontend" / "src"
+    en_data = json.loads((src_root / "i18n" / "en.json").read_text(encoding="utf-8"))
+    fr_data = json.loads((src_root / "i18n" / "fr.json").read_text(encoding="utf-8"))
+
+    used_keys: set[str] = {
+        "rank.1.title",
+        "rank.2.title",
+        "rank.3.title",
+        "rank.4.title",
+        "rank.5.title",
+    }
+
+    for path in src_root.rglob("*"):
+        if path.suffix not in (".js", ".jsx"):
+            continue
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(
+            r"""(?<![A-Za-z0-9_])t\(\s*['"]([A-Za-z0-9_.]+)['"]""", text
+        ):
+            used_keys.add(match.group(1))
+        for match in re.finditer(r"""(?<![A-Za-z0-9_])t\(\s*`([^`]+)`""", text):
+            raw = match.group(1)
+            if "${" not in raw:
+                used_keys.add(raw)
+
+    missing_en = sorted(
+        k
+        for k in used_keys
+        if k not in en_data or not isinstance(en_data[k], str) or not en_data[k].strip()
+    )
+    missing_fr = sorted(
+        k
+        for k in used_keys
+        if k not in fr_data or not isinstance(fr_data[k], str) or not fr_data[k].strip()
+    )
+
+    assert not missing_en, f"Used t() keys missing or empty in en.json: {missing_en}"
+    assert not missing_fr, f"Used t() keys missing or empty in fr.json: {missing_fr}"
 
 
 def test_ui_revision_search_guard() -> None:

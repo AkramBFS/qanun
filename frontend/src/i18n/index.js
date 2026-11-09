@@ -98,8 +98,15 @@ export function translate(locale, key, params = {}) {
   if (!key || typeof key !== 'string') return ''
   const dict = CATALOGUES[locale] || CATALOGUES.en
   let str = dict[key] ?? CATALOGUES.en[key]
-  if (str === undefined) {
-    str = key
+  if (str === undefined || typeof str !== 'string') {
+    if (import.meta.env?.DEV) {
+      console.error(`[i18n] Missing translation key: ${key}`)
+    }
+    const lastSegment = key.split('.').pop() || key
+    str = lastSegment
+      .replace(/([A-Z])/g, ' $1')
+      .replace(/_/g, ' ')
+      .trim()
   }
   if (params && typeof str === 'string') {
     Object.entries(params).forEach(([k, v]) => {

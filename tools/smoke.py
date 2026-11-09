@@ -20,6 +20,17 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RAW_KEY_REGEX = re.compile(r"^[A-Za-z]+(\.[A-Za-z0-9_]+)+$")
+ALLOWED_DOTTED_LITERALS = {
+    "robots.txt",
+    "politedownloader.fetch",
+    "pdfextractor.extract",
+    "issuesplitter.split",
+    "relevancescorer.score",
+    "relevancefilter.score",
+    "articlesegmenter.segment",
+    "versiontimeline.apply",
+    "decisions.md",
+}
 
 
 def _is_port_open(host: str, port: int) -> bool:
@@ -91,13 +102,14 @@ def find_raw_keys_on_page(page) -> list[str]:
     bad: list[str] = []
     for txt in texts:
         # Check whole text node or tokens inside it
-        if RAW_KEY_REGEX.match(txt):
+        if RAW_KEY_REGEX.match(txt) and txt.lower() not in ALLOWED_DOTTED_LITERALS:
             bad.append(txt)
             continue
         for token in txt.split():
             cleaned = token.strip("():,·«»\"'")
             if (
                 RAW_KEY_REGEX.match(cleaned)
+                and cleaned.lower() not in ALLOWED_DOTTED_LITERALS
                 and not cleaned.lower().startswith("art.")
                 and not cleaned.lower().startswith("m.")
                 and not any(ch.isdigit() for ch in cleaned.split(".")[0])
