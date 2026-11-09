@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Icon } from '../primitives/Icons'
 import { RankDot, EntityChip, JuriCard } from '../primitives/Primitives'
-import { formatFr, UI_STRINGS } from '../../i18n/fr'
+import { useLocale } from '../../i18n'
 
 // @feature F5.4  ClarificationCard - structured input card for missing facts (E17, never guesses)
 // @tests   frontend/tests/TurnOutcomes.test.jsx
 // @demo    npm run dev
 export function ClarificationCard({ clarification, onSubmitClarification }) {
+  const { t, pick, formatText } = useLocale()
   const [freeTextMode, setFreeTextMode] = useState(false)
   const [freeTextValue, setFreeTextValue] = useState('')
   const [fieldValues, setFieldValues] = useState(() => {
@@ -29,17 +30,13 @@ export function ClarificationCard({ clarification, onSubmitClarification }) {
   return (
     <JuriCard
       icon="clarifying"
-      label="PRÉCISION REQUISE POUR LE CALCUL (E17)"
+      label={t('clarify.cardLabel')}
       className="border-[var(--ardoise-border)]"
-      footer={
-        <span>
-          Le moteur ne devine aucun fait non déclaré. Vos réponses complètent la fiche de règle.
-        </span>
-      }
+      footer={<span>{t('clarify.footer')}</span>}
     >
       <form onSubmit={handleContinue} className="space-y-4">
-        <p className="text-[15.5px] leading-[24px] text-[var(--text-1)] font-medium">
-          {formatFr(clarification.missing_sentence)}
+        <p className="text-[15px] leading-[23px] text-[var(--text-1)] font-medium">
+          {formatText(pick(clarification.missing_sentence))}
         </p>
 
         {!freeTextMode ? (
@@ -47,7 +44,7 @@ export function ClarificationCard({ clarification, onSubmitClarification }) {
             {(clarification.fields || []).map((field) => (
               <div key={field.id} className="space-y-1">
                 <label className="block text-[13px] font-medium text-[var(--text-2)]">
-                  {formatFr(field.label)}
+                  {formatText(pick(field.label))}
                 </label>
 
                 {field.type === 'segmented' && (
@@ -61,7 +58,7 @@ export function ClarificationCard({ clarification, onSubmitClarification }) {
                           onClick={() =>
                             setFieldValues((prev) => ({ ...prev, [field.id]: opt }))
                           }
-                          className={`px-3 py-1 rounded-[6px] text-[13px] transition-colors cursor-pointer ${
+                          className={`px-3 py-1 rounded-[6px] text-[12.5px] transition-colors cursor-pointer ${
                             active
                               ? 'bg-[var(--raised)] text-[var(--text-1)] font-medium border border-[var(--hairline)]'
                               : 'text-[var(--text-2)] hover:text-[var(--text-1)]'
@@ -75,26 +72,30 @@ export function ClarificationCard({ clarification, onSubmitClarification }) {
                 )}
 
                 {field.type === 'number' && (
-                  <input
-                    type="text"
-                    value={fieldValues[field.id] || ''}
-                    onChange={(e) =>
-                      setFieldValues((prev) => ({ ...prev, [field.id]: e.target.value }))
-                    }
-                    placeholder={field.placeholder || '‹n›'}
-                    className="w-48 h-9 px-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] text-[14px] text-[var(--text-1)] tabular-nums"
-                  />
+                  <div className="input-shell w-48 rounded-[8px] bg-[var(--sunken)] px-3 py-1.5">
+                    <input
+                      type="text"
+                      value={fieldValues[field.id] || ''}
+                      onChange={(e) =>
+                        setFieldValues((prev) => ({ ...prev, [field.id]: e.target.value }))
+                      }
+                      placeholder={field.placeholder || '‹n›'}
+                      className="w-full bg-transparent text-[13.5px] text-[var(--text-1)] tabular-nums"
+                    />
+                  </div>
                 )}
 
                 {field.type === 'date' && (
-                  <input
-                    type="date"
-                    value={fieldValues[field.id] || '2022-01-15'}
-                    onChange={(e) =>
-                      setFieldValues((prev) => ({ ...prev, [field.id]: e.target.value }))
-                    }
-                    className="w-48 h-9 px-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] text-[14px] text-[var(--text-1)] tabular-nums"
-                  />
+                  <div className="input-shell w-48 rounded-[8px] bg-[var(--sunken)] px-3 py-1.5">
+                    <input
+                      type="date"
+                      value={fieldValues[field.id] || '2022-01-15'}
+                      onChange={(e) =>
+                        setFieldValues((prev) => ({ ...prev, [field.id]: e.target.value }))
+                      }
+                      className="w-full bg-transparent text-[13.5px] text-[var(--text-1)] tabular-nums"
+                    />
+                  </div>
                 )}
               </div>
             ))}
@@ -102,15 +103,17 @@ export function ClarificationCard({ clarification, onSubmitClarification }) {
         ) : (
           <div>
             <label className="block text-[13px] font-medium text-[var(--text-2)] mb-1">
-              Précisez les faits en texte libre&nbsp;:
+              {t('clarify.freeTextLabel')}
             </label>
-            <textarea
-              rows={2}
-              value={freeTextValue}
-              onChange={(e) => setFreeTextValue(e.target.value)}
-              placeholder="Ex. : contrat ‹type›, ancienneté de ‹n› périodes…"
-              className="w-full p-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] text-[14px] text-[var(--text-1)]"
-            />
+            <div className="input-shell rounded-[8px] bg-[var(--sunken)] p-2.5">
+              <textarea
+                rows={2}
+                value={freeTextValue}
+                onChange={(e) => setFreeTextValue(e.target.value)}
+                placeholder={t('clarify.freeTextPlaceholder')}
+                className="w-full bg-transparent text-[13.5px] text-[var(--text-1)] resize-none"
+              />
+            </div>
           </div>
         )}
 
@@ -118,16 +121,16 @@ export function ClarificationCard({ clarification, onSubmitClarification }) {
           <button
             type="button"
             onClick={() => setFreeTextMode((v) => !v)}
-            className="text-[13px] text-[var(--text-2)] hover:text-[var(--text-1)] underline cursor-pointer"
+            className="text-[12.5px] text-[var(--text-2)] hover:text-[var(--text-1)] underline cursor-pointer"
           >
-            {freeTextMode ? 'Revenir aux champs guidés' : 'Répondre en texte libre'}
+            {freeTextMode ? t('clarify.switchToGuided') : t('clarify.switchToFree')}
           </button>
 
           <button
             type="submit"
-            className="h-9 px-4 rounded-[8px] bg-[var(--text-1)] text-[var(--canvas)] text-[13.5px] font-medium hover:opacity-90 transition-opacity cursor-pointer"
+            className="btn-primary h-9 px-4 rounded-[8px] text-[13px] font-medium cursor-pointer"
           >
-            Continuer
+            {t('clarify.continueBtn')}
           </button>
         </div>
       </form>
@@ -144,37 +147,30 @@ export function RefusalCard({
   onReformulate,
   onSpecifyDate,
 }) {
-  const [selectedReason, setSelectedReason] = useState(
-    refusal?.reason_chip || 'Hors périmètre'
-  )
+  const { t, pick, formatText } = useLocale()
+  const reasonOptions = (refusal?.reason_options || []).map((r) => formatText(pick(r)))
+  const [selectedIdx, setSelectedIdx] = useState(0)
+
   if (!refusal) return null
 
   return (
-    <div className="rounded-[16px] bg-[var(--raised)] border border-[var(--hairline)] p-6 space-y-5">
-      {/* Header with [ ] glyph and serif headline (§10.2) */}
+    <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-5 space-y-4">
       <div className="space-y-2">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="inline-flex items-center gap-2 text-[var(--text-2)]">
-            <Icon name="refusal" size={20} />
-            <span className="small-caps-label">ABSTENTION VÉRIFIÉE (UC10)</span>
+            <Icon name="refusal" size={18} />
+            <span className="small-caps-label">{t('refusal.label')}</span>
           </div>
 
-          {/* Reason chip selector so reviewer can inspect all 3 refusal reasons */}
           <div className="flex items-center gap-1.5 flex-wrap">
-            {(
-              refusal.reason_options || [
-                'Hors périmètre',
-                'Aucun passage assez proche',
-                'Vérification non concluante',
-              ]
-            ).map((r) => (
+            {reasonOptions.map((r, idx) => (
               <button
                 key={r}
                 type="button"
-                onClick={() => setSelectedReason(r)}
-                className={`px-2.5 py-0.5 rounded-full text-[12px] border cursor-pointer transition-colors ${
-                  selectedReason === r
-                    ? 'bg-[var(--sunken)] text-[var(--text-1)] border-[var(--text-3)] font-medium'
+                onClick={() => setSelectedIdx(idx)}
+                className={`px-2.5 py-0.5 rounded-full text-[11.5px] border cursor-pointer transition-colors ${
+                  selectedIdx === idx
+                    ? 'bg-[var(--selected)] text-[var(--text-1)] border-[var(--text-3)] font-medium'
                     : 'bg-transparent text-[var(--text-3)] border-[var(--hairline)] hover:text-[var(--text-2)]'
                 }`}
               >
@@ -184,51 +180,55 @@ export function RefusalCard({
           </div>
         </div>
 
-        <h3 className="font-serif-law text-[24px] leading-[32px] text-[var(--text-1)]">
-          {formatFr(UI_STRINGS.refusalHeadline)}
+        <h3 className="font-serif-law text-[22px] leading-[30px] text-[var(--text-1)]">
+          {t('refusal.headline')}
         </h3>
       </div>
 
       {/* Closest articles with score bars vs refusal threshold */}
       <div className="space-y-2.5 pt-2 border-t border-[var(--hairline)]">
-        <div className="flex items-center justify-between">
-          <span className="small-caps-label">TEXTES LES PLUS PROCHES EXAMINÉS</span>
-          <span className="text-[12px] text-[var(--text-3)] tabular-nums font-mono-code">
-            Seuil minimal requis : 0,58
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <span className="small-caps-label">{t('refusal.closestTitle')}</span>
+          <span className="text-[11.5px] text-[var(--text-3)] tabular-nums font-mono-code">
+            {t('refusal.thresholdLabel')}
           </span>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {(refusal.closest_articles || []).map((art, i) => {
             const pct = Math.round((art.score || 0.25) * 100)
             const thresholdPct = Math.round((art.threshold || 0.58) * 100)
             return (
               <div
                 key={i}
-                className="p-3.5 rounded-[12px] bg-[var(--sunken)] border border-[var(--hairline)] space-y-2"
+                className="p-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <RankDot rank={art.rank} />
-                    <span className="font-medium text-[13.5px] text-[var(--text-1)]">
-                      {art.text_name}
+                    <span className="font-medium text-[13px] text-[var(--text-1)]">
+                      {formatText(pick(art.text_name))}
                     </span>
                     <EntityChip
                       variant="article"
                       label={art.article_num}
                       onClick={() => onOpenCitation && onOpenCitation(art.art_id)}
                     />
-                    <span className="text-[12px] text-[var(--text-3)]">
-                      {formatFr(art.version_badge)}
+                    <span className="text-[11.5px] text-[var(--text-3)]">
+                      {formatText(pick(art.version_badge))}
                     </span>
                   </div>
-                  <span className="text-[12px] font-mono-code tabular-nums text-[var(--text-2)]">
-                    Score {String(art.score).replace('.', ',')} &lt; 0,58
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)] text-[10.5px] text-[var(--text-3)]">
+                      {t('common.sourceTextFr')}
+                    </span>
+                    <span className="text-[11.5px] font-mono-code tabular-nums text-[var(--text-2)]">
+                      {art.score} &lt; 0.58
+                    </span>
+                  </div>
                 </div>
 
-                {/* Score bar with threshold marker */}
-                <div className="relative h-2 w-full rounded-full bg-[var(--raised)] border border-[var(--hairline)] overflow-hidden">
+                <div className="relative h-1.5 w-full rounded-full bg-[var(--raised)] border border-[var(--hairline)] overflow-hidden">
                   <div
                     className="h-full bg-[var(--text-3)] rounded-full"
                     style={{ width: `${pct}%` }}
@@ -236,11 +236,10 @@ export function RefusalCard({
                   <div
                     className="absolute inset-y-0 w-[1.5px] bg-[var(--ambre)]"
                     style={{ insetInlineStart: `${thresholdPct}%` }}
-                    title="Seuil de refus : 0,58"
                   />
                 </div>
 
-                <p className="font-serif-law text-[14.5px] text-[var(--text-2)]">
+                <p className="font-serif-law text-[14px] text-[var(--text-2)]">
                   «&nbsp;{art.supporting_sentence}&nbsp;»
                 </p>
               </div>
@@ -255,65 +254,65 @@ export function RefusalCard({
           <button
             type="button"
             onClick={onReformulate}
-            className="px-3 py-1.5 rounded-full bg-[var(--sunken)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] text-[13px] text-[var(--text-1)] cursor-pointer"
+            className="btn-secondary px-3 py-1.5 rounded-full text-[12.5px] cursor-pointer"
           >
-            Reformuler la question
+            {t('refusal.reformulateBtn')}
           </button>
           <button
             type="button"
             onClick={onSpecifyDate}
-            className="px-3 py-1.5 rounded-full bg-[var(--sunken)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] text-[13px] text-[var(--text-1)] inline-flex items-center gap-1.5 cursor-pointer"
+            className="btn-secondary px-3 py-1.5 rounded-full text-[12.5px] inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Icon name="time-machine" size={14} />
-            <span>Préciser une date</span>
+            <Icon name="time-machine" size={13} />
+            <span>{t('refusal.specifyDateBtn')}</span>
           </button>
         </div>
 
-        <span className="text-[13px] text-[var(--text-3)] italic">
-          {formatFr(UI_STRINGS.refusalFooter)}
+        <span className="text-[12.5px] text-[var(--text-3)] italic">
+          {t('refusal.footer')}
         </span>
       </div>
     </div>
   )
 }
 
-// @feature F4.3  RetrievalOnlyTurn - ambre fallback listing retrieved articles when LLM quota is exhausted (E12)
+// @feature F4.3  RetrievalOnlyTurn - amber fallback listing retrieved articles when LLM quota is exhausted (E12)
 // @tests   frontend/tests/TurnOutcomes.test.jsx
 // @demo    npm run dev
 export function RetrievalOnlyTurn({ articles = [], onOpenCitation, onRetry }) {
+  const { t, pick, formatText } = useLocale()
+
   return (
     <div className="space-y-3">
-      <div className="rounded-[12px] bg-[var(--ambre-wash)] border border-[var(--ambre-border)] p-4 flex items-center justify-between flex-wrap gap-3">
+      <div className="rounded-[10px] bg-[var(--ambre-wash)] border border-[var(--ambre-border)] p-3.5 flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2.5 text-[var(--ambre)]">
-          <Icon name="warning" size={18} />
-          <span className="font-medium text-[14.5px]">
-            {formatFr(UI_STRINGS.retrievalOnlyBanner)}
-          </span>
+          <Icon name="warning" size={17} />
+          <span className="font-medium text-[14px]">{t('state.retrievalOnlyBanner')}</span>
         </div>
         {onRetry && (
           <button
             type="button"
             onClick={onRetry}
-            className="px-3 py-1 rounded-[8px] bg-[var(--raised)] border border-[var(--ambre-border)] text-[13px] font-medium text-[var(--text-1)] hover:bg-[var(--hover-wash)] cursor-pointer"
+            className="btn-secondary px-3 py-1 rounded-[7px] text-[12.5px] font-medium cursor-pointer"
           >
-            Réessayer
+            {t('retrievalOnly.retryBtn')}
           </button>
         )}
       </div>
 
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         {articles.map((art) => {
           const ver = art.versions?.[art.versions.length - 1]
           return (
             <div
               key={art.id}
-              className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-4 space-y-2"
+              className="rounded-[10px] bg-[var(--raised)] border border-[var(--hairline)] p-3.5 space-y-1.5"
             >
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <RankDot rank={art.rank} />
-                  <span className="font-medium text-[14px] text-[var(--text-1)]">
-                    {art.text_short}
+                  <span className="font-medium text-[13.5px] text-[var(--text-1)]">
+                    {formatText(pick(art.text_short))}
                   </span>
                   <EntityChip
                     variant="article"
@@ -321,21 +320,22 @@ export function RetrievalOnlyTurn({ articles = [], onOpenCitation, onRetry }) {
                     onClick={() => onOpenCitation && onOpenCitation(art.id)}
                   />
                   {ver && (
-                    <span className="text-[12px] text-[var(--text-3)]">
-                      version du {ver.valid_from_display} · {ver.valid_to_display}
+                    <span className="text-[11.5px] text-[var(--text-3)]">
+                      {formatText(pick(ver.valid_from_display))} ·{' '}
+                      {formatText(pick(ver.valid_to_display))}
                     </span>
                   )}
                 </div>
                 <button
                   type="button"
                   onClick={() => onOpenCitation && onOpenCitation(art.id)}
-                  className="text-[13px] text-[var(--accent)] hover:underline cursor-pointer"
+                  className="text-[12.5px] text-[var(--accent)] hover:underline cursor-pointer"
                 >
-                  Ouvrir l&apos;article →
+                  {t('retrievalOnly.openArticle')}
                 </button>
               </div>
               {ver && (
-                <p className="font-serif-law text-[15.5px] leading-[25px] text-[var(--text-1)]">
+                <p className="font-serif-law text-[15px] leading-[24px] text-[var(--text-1)]">
                   «&nbsp;{ver.supporting_sentence}&nbsp;»
                 </p>
               )}

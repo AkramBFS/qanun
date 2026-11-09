@@ -4,12 +4,14 @@ import fakeCorpus from '../../../data/fixtures/fake_ui_corpus.json'
 import fakeTurnsData from '../../../data/fixtures/fake_ui_turns.json'
 import fakeAtelierData from '../../../data/fixtures/fake_ui_atelier.json'
 
+import { LocaleProvider } from '../i18n/LocaleProvider'
+import { useLocale } from '../i18n'
+import { Icon } from '../components/primitives/Icons'
 import {
   Sidebar,
   TopBar,
   PromptRail,
   CommandPalette,
-  SettingsModal,
 } from '../components/shell/AppShell'
 import { AskSurface } from '../components/ask/AskSurface'
 import { WorkLog } from '../components/turn/WorkLog'
@@ -27,63 +29,156 @@ import {
   RevuePage,
   EvaluationPage,
 } from '../components/pages/AtelierPages'
-import { GalleryPage } from '../components/pages/GalleryPage'
 import { SignatureScrollPane } from '../components/primitives/Primitives'
 
-// @feature F6.1  Home - main Jurideazor application workspace integrating Ask, Workbench Pane, Bibliothèque, Graphe, and Atelier
-// @tests   frontend/tests/Home.test.jsx
-// @demo    npm run dev
-export function Home() {
-  /* Theme, Soutenance mode, Greyscale audit, and Under the hood state */
+function HomeWorkspace() {
+  const { t, localize, setLocale } = useLocale()
+
   const urlParams = new URLSearchParams(
     typeof window !== 'undefined' ? window.location.search : ''
   )
-  const initialTheme =
+
+  const initialPalette =
+    urlParams.get('palette') ||
+    (() => {
+      try {
+        return localStorage.getItem('juri_palette') || 'neutral'
+      } catch {
+        return 'neutral'
+      }
+    })()
+
+  const initialThemeMode =
     urlParams.get('theme') ||
     (() => {
       try {
-        return localStorage.getItem('juri_theme') || 'light'
+        return localStorage.getItem('juri_theme_mode') || 'system'
       } catch {
-        return 'light'
+        return 'system'
       }
     })()
+
   const initialPage = urlParams.get('page') || 'ask'
   const initialTurn = urlParams.get('turn')
   const initialPane = urlParams.get('pane')
 
-  const [theme, setTheme] = useState(initialTheme)
-  const [density, setDensity] = useState('confortable')
+  const [palette, setPalette] = useState(
+    initialPalette === 'caramel' ? 'caramel' : 'neutral'
+  )
+  const [themeMode, setThemeMode] = useState(
+    ['light', 'dark', 'system'].includes(initialThemeMode)
+      ? initialThemeMode
+      : 'system'
+  )
+  const [systemPrefersDark, setSystemPrefersDark] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false
+  )
   const [soutenanceMode, setSoutenanceMode] = useState(
     urlParams.get('soutenance') === '1'
   )
-  const [greyscaleMode, setGreyscaleMode] = useState(
-    urlParams.get('greyscale') === '1'
-  )
-  const [underTheHood, setUnderTheHood] = useState(
-    urlParams.get('capot') === '1'
-  )
+  const [storageErrorToast, setStorageErrorToast] = useState(false)
 
-  /* Navigation & Shell state */
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [activePage, setActivePage] = useState(initialPage) // 'ask' | 'bibliotheque' | 'graphe' | 'collecte' | 'revue' | 'evaluation' | 'galerie'
+  const handleSetPalette = (nextPalette) => {
+    setPalette(nextPalette)
+    try {
+      localStorage.setItem('juri_palette', nextPalette)
+    } catch {
+      setStorageErrorToast(true)
+    }
+  }
+
+  const handleSetThemeMode = (nextMode) => {
+    setThemeMode(nextMode)
+    try {
+      localStorage.setItem('juri_theme_mode', nextMode)
+    } catch {
+      setStorageErrorToast(true)
+    }
+  }
+
+  /* Sync ?lang= query param if present */
+  useEffect(() => {
+    const langParam = urlParams.get('lang')
+    if (langParam === 'en' || langParam === 'fr') {
+      setLocale(langParam)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /* Listen to OS color-scheme changes when themeMode === 'system' */
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined
+    const mql = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = (e) => setSystemPrefersDark(e.matches)
+    if (mql.addEventListener) {
+      mql.addEventListener('change', onChange)
+      return () => mql.removeEventListener('change', onChange)
+    }
+    return undefined
+  }, [])
+
+  const resolvedTheme =
+    themeMode === 'system' ? (systemPrefersDark ? 'dark' : 'light') : themeMode
+
+  /* Apply data-palette and data-theme on <html> (Sec. 2) */
+  useEffect(() => {
+    const root = document.documentElement
+    root.setAttribute('data-palette', palette)
+    root.setAttribute('data-theme', resolvedTheme)
+    root.setAttribute('data-soutenance', soutenanceMode ? 'true' : 'false')
+  }, [palette, resolvedTheme, soutenanceMode])
+
+  /* Navigation & Shell state — auto-collapse sidebar below 1280px (Sec. 4.2) */
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1280 : false
+  )
+  const validPages = [
+    'ask',
+    'bibliotheque',
+    'graphe',
+    'collecte',
+    'revue',
+    'evaluation',
+  ]
+  const [activePage, setActivePage] = useState(
+    validPages.includes(initialPage) ? initialPage : 'ask'
+  )
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
 
-  /* Honest System State Simulators (§10.3, §10.4) */
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const onResize = () => {
+      if (window.innerWidth < 1280) {
+        setSidebarCollapsed(true)
+      }
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  /* Honest System State Simulators & Health Banner */
   const [simState, setSimState] = useState({
     retrievalOnly: false,
     networkLost: false,
     maintenance: false,
     corpusEmpty: false,
   })
+  const [healthBannerDismissed, setHealthBannerDismissed] = useState(false)
+
+  useEffect(() => {
+    getHealth().catch(() => {
+      /* Offline fixture fallback stays quiet unless simulated or explicitly failing */
+    })
+  }, [])
 
   /* Conversation & Composer state */
-  const [dossiers, setDossiers] = useState(fakeTurnsData.dossiers || [])
   const [recents, setRecents] = useState(fakeTurnsData.recents || [])
   const [turnsMap, setTurnsMap] = useState(fakeTurnsData.turns || {})
   const [activeTurnIds, setActiveTurnIds] = useState(
     initialTurn ? [initialTurn] : []
-  ) // empty array = Empty State « Que disent les textes ? »
+  )
   const [composerValue, setComposerValue] = useState('')
   const [retainedDate, setRetainedDate] = useState("aujourd'hui")
   const [scopeText, setScopeText] = useState(null)
@@ -92,49 +187,17 @@ export function Home() {
   const [selectedStages, setSelectedStages] = useState({})
   const [activeClaimMarker, setActiveClaimMarker] = useState(null)
 
-  /* Workbench Pane state (§6.4) */
+  /* Right Panel (WorkbenchPane) state (Sec. 4.2) */
   const [paneOpen, setPaneOpen] = useState(Boolean(initialPane))
   const [openTabs, setOpenTabs] = useState([
     'citation',
     'timemachine',
     'comparatif',
     'preuve',
-    'capot',
-    'source',
   ])
   const [activeTabId, setActiveTabId] = useState(initialPane || 'citation')
   const [selectedArtId, setSelectedArtId] = useState('fake-art-1')
   const [selectedVersionId, setSelectedVersionId] = useState('fake-ver-1-v3')
-
-  /* Backend health check */
-  const [backendOnline, setBackendOnline] = useState(true)
-
-  useEffect(() => {
-    let mounted = true
-    getHealth()
-      .then(() => {
-        if (mounted) setBackendOnline(true)
-      })
-      .catch(() => {
-        if (mounted) setBackendOnline(true) // fallback to fixture display when offline
-      })
-    return () => {
-      mounted = false
-    }
-  }, [])
-
-  /* Sync theme, soutenance, and greyscale attributes to document root */
-  useEffect(() => {
-    const root = document.documentElement
-    root.setAttribute('data-theme', theme)
-    root.setAttribute('data-soutenance', soutenanceMode ? 'true' : 'false')
-    root.setAttribute('data-greyscale', greyscaleMode ? 'true' : 'false')
-    try {
-      localStorage.setItem('juri_theme', theme)
-    } catch {
-      /* ignore storage errors */
-    }
-  }, [theme, soutenanceMode, greyscaleMode])
 
   const handleNewQuestion = useCallback(() => {
     setActivePage('ask')
@@ -174,7 +237,6 @@ export function Home() {
       const next = !prev
       if (next) {
         setSidebarCollapsed(true)
-        setUnderTheHood(true)
       }
       return next
     })
@@ -183,13 +245,9 @@ export function Home() {
   const handleSelectTurn = (turnId) => {
     setActivePage('ask')
     if (turnId === 'turn-direct') {
-      /* Load a 2-turn thread so the Prompt Rail (§6.5) and Scrollbar Ticks (§5.6) can be inspected */
       setActiveTurnIds(['turn-direct', 'turn-dated'])
     } else {
       setActiveTurnIds([turnId])
-    }
-    if (underTheHood) {
-      setExpandedLogs((prev) => ({ ...prev, [turnId]: true }))
     }
   }
 
@@ -198,13 +256,19 @@ export function Home() {
     const q = composerValue.toLowerCase()
     let targetTurnId = 'turn-direct'
     if (q.includes('1993')) targetTurnId = 'turn-dated'
-    else if (q.includes('calcul') || q.includes('contrat') || q.includes('ancienneté'))
+    else if (
+      q.includes('calcul') ||
+      q.includes('contrat') ||
+      q.includes('ancienneté') ||
+      q.includes('seniority')
+    )
       targetTurnId = 'turn-practical'
-    else if (q.includes('circulaire') || q.includes('instruction'))
+    else if (q.includes('circulaire') || q.includes('instruction') || q.includes('circular'))
       targetTurnId = 'turn-circulaire'
-    else if (q.includes('étrangère') || q.includes('france'))
+    else if (q.includes('étrangère') || q.includes('france') || q.includes('foreign'))
       targetTurnId = 'turn-refusal'
-    else if (q.includes('mon dossier')) targetTurnId = 'turn-clarify'
+    else if (q.includes('situation') || q.includes('precisely'))
+      targetTurnId = 'turn-clarify'
 
     setIsRunning(true)
     setExpandedLogs((prev) => ({ ...prev, [targetTurnId]: true }))
@@ -215,11 +279,9 @@ export function Home() {
 
     setTimeout(() => {
       setIsRunning(false)
-      if (!underTheHood) {
-        setTimeout(() => {
-          setExpandedLogs((prev) => ({ ...prev, [targetTurnId]: false }))
-        }, 600)
-      }
+      setTimeout(() => {
+        setExpandedLogs((prev) => ({ ...prev, [targetTurnId]: false }))
+      }, 600)
     }, 550)
   }
 
@@ -231,13 +293,13 @@ export function Home() {
     }
     setActiveTabId(tabId)
     setPaneOpen(true)
-    if (window.innerWidth >= 1024 && window.innerWidth < 1280) {
+    if (typeof window !== 'undefined' && window.innerWidth < 1280) {
       setSidebarCollapsed(true)
     }
   }
 
   const handleCloseTab = (tabId) => {
-    const remaining = openTabs.filter((t) => t !== tabId)
+    const remaining = openTabs.filter((tab) => tab !== tabId)
     setOpenTabs(remaining)
     if (activeTabId === tabId && remaining.length > 0) {
       setActiveTabId(remaining[0])
@@ -253,36 +315,66 @@ export function Home() {
     (fakeCorpus.articles || []).find((a) => a.id === selectedArtId) ||
     fakeCorpus.articles[0]
 
-  const engineState = simState.maintenance
-    ? 'offline'
-    : simState.retrievalOnly
-      ? 'retrieval_only'
-      : backendOnline
-        ? 'healthy'
-        : 'offline'
-
-  const conversationTicks = activeTurns.map((t, idx) => ({
+  const conversationTicks = activeTurns.map((turn, idx) => ({
     id: `tick-${idx}`,
-    label: t.title,
+    label: localize(turn.title),
     percent: activeTurns.length === 1 ? 25 : 18 + idx * 45,
   }))
 
+  const routeKey = `${activePage}-${activeTurnIds.join(',')}`
+
+  const getBreadcrumbSection = () => {
+    if (activePage === 'ask') {
+      return activeTurns.length > 0
+        ? t('topbar.sectionRecent')
+        : t('topbar.sectionAsk')
+    }
+    if (activePage === 'bibliotheque' || activePage === 'graphe') {
+      return t('sidebar.exploreSection')
+    }
+    return t('sidebar.workshopSection')
+  }
+
+  const getQuestionTitle = () => {
+    if (activePage === 'ask') {
+      return activeTurns.length > 0
+        ? localize(currentPrimaryTurn?.title)
+        : t('topbar.newQuestionTitle')
+    }
+    if (activePage === 'bibliotheque') return t('topbar.pageLibrary')
+    if (activePage === 'graphe') return t('topbar.pageGraph')
+    if (activePage === 'collecte') return t('topbar.pageCollect')
+    if (activePage === 'revue') return t('topbar.pageReview')
+    if (activePage === 'evaluation') return t('topbar.pageEvaluation')
+    return t('topbar.newQuestionTitle')
+  }
+
+  const hasHealthIssue =
+    simState.networkLost || simState.maintenance || simState.retrievalOnly
+
   return (
     <div className="min-h-screen h-screen w-full overflow-hidden flex flex-col bg-[var(--canvas)] text-[var(--text-1)]">
-      {/* 2px top accent line when Under the hood is active (§8.6) */}
-      {underTheHood && (
-        <div className="h-[2px] w-full bg-[var(--accent)] shrink-0 z-50" />
-      )}
-
-      {/* Slim ambre network-lost bar under top bar when triggered (§10.4) */}
-      {simState.networkLost && (
-        <div className="bg-[var(--ambre-wash)] border-b border-[var(--ambre-border)] px-4 py-1 text-center text-[12.5px] text-[var(--ambre)] font-medium shrink-0">
-          Connexion réseau interrompue — consultation locale depuis le cache du navigateur.
+      {/* Storage failure toast — shown ONLY if localStorage fails (Sec. 1.5) */}
+      {storageErrorToast && (
+        <div
+          role="status"
+          className="fixed bottom-4 end-4 z-50 rounded-[10px] bg-[var(--raised)] border border-[var(--ambre-border)] px-3.5 py-2.5 text-[12.5px] text-[var(--ambre)] flex items-center gap-2 shadow-lg"
+        >
+          <Icon name="warning" size={15} />
+          <span>{t('banners.storageError')}</span>
+          <button
+            type="button"
+            onClick={() => setStorageErrorToast(false)}
+            className="btn-icon w-6 h-6 ms-1"
+            aria-label={t('banners.dismiss')}
+          >
+            <Icon name="close" size={12} />
+          </button>
         </div>
       )}
 
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
-        {/* Left Sidebar (§6.1) */}
+        {/* Left Sidebar (Sec. 4.1) */}
         <Sidebar
           collapsed={sidebarCollapsed}
           onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
@@ -290,59 +382,39 @@ export function Home() {
           onSelectPage={(page) => setActivePage(page)}
           onNewQuestion={handleNewQuestion}
           onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-          onOpenSettings={() => setSettingsOpen(true)}
-          dossiers={dossiers}
           recents={recents}
           activeTurnId={activeTurnIds[0]}
           onSelectTurn={handleSelectTurn}
-          onCreateDossier={() => {
-            setDossiers((prev) => [
-              ...prev,
-              {
-                id: `dossier-${Date.now()}`,
-                name: `Nouveau dossier ‹${prev.length + 1}›`,
-                questions: [],
-              },
-            ])
+          onRenameTurn={(id, newTitle) => {
+            setRecents((prev) =>
+              prev.map((r) => (r.id === id ? { ...r, title: newTitle } : r))
+            )
+            if (turnsMap[id]) {
+              setTurnsMap((prev) => ({
+                ...prev,
+                [id]: { ...prev[id], title: newTitle },
+              }))
+            }
           }}
           onDeleteTurn={(id) => {
             setRecents((prev) => prev.filter((r) => r.id !== id))
             setActiveTurnIds((prev) => prev.filter((tid) => tid !== id))
           }}
           reviewPendingCount={(fakeAtelierData.revue?.items || []).length}
-          theme={theme}
-          onSetTheme={setTheme}
-          engineState={engineState}
-          corpusStats={fakeCorpus.corpus_stats}
+          palette={palette}
+          onSetPalette={handleSetPalette}
+          themeMode={themeMode}
+          onSetThemeMode={handleSetThemeMode}
+          routeKey={routeKey}
         />
 
-        {/* Center Main Region (TopBar + Canvas) */}
+        {/* Center Main Region (TopBar + Canvas, min-w-0 flex-1) */}
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
           <TopBar
             sidebarCollapsed={sidebarCollapsed}
             onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
-            dossierTitle={
-              activePage === 'ask'
-                ? currentPrimaryTurn?.dossier || 'Récents'
-                : 'Navigation'
-            }
-            questionTitle={
-              activePage === 'ask'
-                ? activeTurns.length > 0
-                  ? currentPrimaryTurn?.title
-                  : 'Nouvelle question'
-                : activePage === 'bibliotheque'
-                  ? 'Bibliothèque'
-                  : activePage === 'graphe'
-                    ? 'Graphe des textes'
-                    : activePage === 'collecte'
-                      ? 'Atelier › Collecte'
-                      : activePage === 'revue'
-                        ? 'Atelier › Revue'
-                        : activePage === 'evaluation'
-                          ? 'Atelier › Évaluation'
-                          : 'Galerie du système de design'
-            }
+            breadcrumbSection={getBreadcrumbSection()}
+            questionTitle={getQuestionTitle()}
             onTitleChange={(newTitle) => {
               if (currentPrimaryTurn) {
                 setTurnsMap((prev) => ({
@@ -352,22 +424,54 @@ export function Home() {
                     title: newTitle,
                   },
                 }))
+                setRecents((prev) =>
+                  prev.map((r) =>
+                    r.id === currentPrimaryTurn.id
+                      ? { ...r, title: newTitle }
+                      : r
+                  )
+                )
               }
             }}
-            underTheHood={underTheHood}
-            onToggleUnderTheHood={() => setUnderTheHood((v) => !v)}
             soutenanceMode={soutenanceMode}
+            onToggleSoutenance={handleToggleSoutenance}
             paneOpen={paneOpen}
             onTogglePane={() => setPaneOpen((v) => !v)}
-            onOpenSettings={() => setSettingsOpen(true)}
             simState={simState}
-            onSimStateChange={(key, val) =>
+            onSimStateChange={(key, val) => {
+              setHealthBannerDismissed(false)
               setSimState((prev) => ({ ...prev, [key]: val }))
-            }
+            }}
+            onClearHistory={() => setActiveTurnIds([])}
+            routeKey={routeKey}
           />
 
-          {/* Main Canvas Area */}
-          <main className="flex-1 min-h-0 flex flex-col relative">
+          {/* Dismissible Health Banner at top of main area ONLY when unhealthy (Sec. 1.2) */}
+          {hasHealthIssue && !healthBannerDismissed && (
+            <div className="bg-[var(--ambre-wash)] border-b border-[var(--ambre-border)] px-4 py-2 flex items-center justify-between gap-3 text-[12.5px] text-[var(--ambre)] font-medium shrink-0">
+              <div className="flex items-center gap-2">
+                <Icon name="warning" size={15} />
+                <span>
+                  {simState.networkLost
+                    ? t('banners.networkLost')
+                    : t('banners.healthProblem')}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHealthBannerDismissed(true)}
+                className="text-[12px] underline cursor-pointer shrink-0"
+              >
+                {t('banners.dismiss')}
+              </button>
+            </div>
+          )}
+
+          {/* Main Canvas Area with 180ms route/turn transition (Sec. 7.3) */}
+          <main
+            key={routeKey}
+            className="page-fade-in flex-1 min-h-0 flex flex-col relative"
+          >
             {activePage === 'ask' && (
               <>
                 <PromptRail
@@ -382,8 +486,8 @@ export function Home() {
                 <SignatureScrollPane
                   ticks={conversationTicks}
                   activeTickId="tick-0"
-                  onTickClick={(t) => {
-                    const idx = t.id.split('-')[1]
+                  onTickClick={(tick) => {
+                    const idx = tick.id.split('-')[1]
                     const el = document.getElementById(`prompt-turn-${idx}`)
                     el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                   }}
@@ -400,27 +504,21 @@ export function Home() {
                     onDateChange={setRetainedDate}
                     scopeText={scopeText}
                     onScopeChange={setScopeText}
-                    underTheHood={underTheHood}
-                    onToggleUnderTheHood={() => setUnderTheHood((v) => !v)}
-                    soutenanceMode={soutenanceMode}
                     retrievalOnly={simState.retrievalOnly}
                     maintenanceMode={simState.maintenance}
                     corpusEmptyMode={simState.corpusEmpty}
-                    corpusStats={fakeCorpus.corpus_stats}
                     corpusTexts={fakeCorpus.texts}
                     demoQuestions={fakeTurnsData.demo_questions}
                     onSelectDemoTurn={handleSelectTurn}
                     onOpenPage={(p) => setActivePage(p)}
-                    onEditUserPrompt={(txt) => setComposerValue(txt)}
+                    routeKey={routeKey}
                     renderTurn={(turn) => {
-                      const isExpanded =
-                        underTheHood || (expandedLogs[turn.id] ?? false)
+                      const isExpanded = expandedLogs[turn.id] ?? false
                       return (
-                        <div className="space-y-3">
+                        <div className="space-y-4">
                           <WorkLog
                             workLog={turn.work_log}
                             isRunning={isRunning}
-                            underTheHood={underTheHood}
                             soutenanceMode={soutenanceMode}
                             expanded={isExpanded}
                             onToggleExpand={() =>
@@ -436,10 +534,9 @@ export function Home() {
                                 [turn.id]: stId,
                               }))
                             }
-                            onOpenUnderHoodTab={() => handleOpenPaneTab('capot')}
                           />
 
-                          {/* Outcome 1: Retrieval-only mode (E12, §10.3) */}
+                          {/* Outcome 1: Retrieval-only mode */}
                           {simState.retrievalOnly ? (
                             <RetrievalOnlyTurn
                               articles={fakeCorpus.articles}
@@ -454,7 +551,7 @@ export function Home() {
                               }
                             />
                           ) : turn.outcome === 'clarifying' ? (
-                            /* Outcome 2: Clarifying question (E17, §10.1) */
+                            /* Outcome 2: Clarifying question */
                             <ClarificationCard
                               clarification={turn.clarification}
                               onSubmitClarification={() =>
@@ -462,7 +559,7 @@ export function Home() {
                               }
                             />
                           ) : turn.outcome === 'refusal' ? (
-                            /* Outcome 3: Dignified Refusal (UC10, §10.2) */
+                            /* Outcome 3: Dignified Refusal */
                             <RefusalCard
                               refusal={turn.refusal}
                               onOpenCitation={(artId) =>
@@ -470,13 +567,13 @@ export function Home() {
                               }
                               onReformulate={() =>
                                 setComposerValue(
-                                  'Que prévoit ‹le texte› au sujet de ‹notion› ?'
+                                  'What does ‹the statute› provide regarding ‹concept›?'
                                 )
                               }
                               onSpecifyDate={() => setRetainedDate('12 mars 1993')}
                             />
                           ) : (
-                            /* Outcome 4: Verified Answer Sheet (§8.2) */
+                            /* Outcome 4: Unboxed Verified Answer Document (Sec. 6.2) */
                             <AnswerSheet
                               turn={turn}
                               activeClaimMarker={activeClaimMarker}
@@ -515,7 +612,10 @@ export function Home() {
             )}
 
             {activePage === 'revue' && (
-              <RevuePage revueData={fakeAtelierData.revue} />
+              <RevuePage
+                revueData={fakeAtelierData.revue}
+                paneOpen={paneOpen}
+              />
             )}
 
             {activePage === 'evaluation' && (
@@ -527,21 +627,10 @@ export function Home() {
                 }}
               />
             )}
-
-            {activePage === 'galerie' && (
-              <GalleryPage
-                theme={theme}
-                onToggleTheme={() =>
-                  setTheme((t) => (t === 'dark' ? 'light' : 'dark'))
-                }
-                greyscaleMode={greyscaleMode}
-                onToggleGreyscale={() => setGreyscaleMode((v) => !v)}
-              />
-            )}
           </main>
         </div>
 
-        {/* Right Workbench Split Pane (§6.4, §11) */}
+        {/* Right Workbench Panel (Sec. 4.2) */}
         <WorkbenchPane
           open={paneOpen}
           onClose={() => setPaneOpen(false)}
@@ -555,10 +644,11 @@ export function Home() {
           turn={currentPrimaryTurn}
           activeClaimMarker={activeClaimMarker}
           onSelectClaimMarker={setActiveClaimMarker}
+          routeKey={routeKey}
         />
       </div>
 
-      {/* Command Palette (Cmd/Ctrl+K, §6.6) */}
+      {/* Command Palette (Cmd/Ctrl+K) */}
       <CommandPalette
         open={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
@@ -568,29 +658,23 @@ export function Home() {
         onSelectTurn={handleSelectTurn}
         onOpenCitation={(artId) => handleOpenPaneTab('citation', { artId })}
         onSelectPage={(p) => setActivePage(p)}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-        onToggleUnderTheHood={() => setUnderTheHood((v) => !v)}
-      />
-
-      {/* Settings Modal (§6.7, §17) */}
-      <SettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        theme={theme}
-        onSetTheme={setTheme}
-        density={density}
-        onSetDensity={setDensity}
-        underTheHood={underTheHood}
-        onToggleUnderTheHood={() => setUnderTheHood((v) => !v)}
-        soutenanceMode={soutenanceMode}
-        onToggleSoutenanceMode={handleToggleSoutenance}
-        onClearLocalHistory={() => {
-          setActiveTurnIds([])
-          setSettingsOpen(false)
-        }}
-        corpusStats={fakeCorpus.corpus_stats}
+        onToggleTheme={() =>
+          handleSetThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark')
+        }
+        routeKey={routeKey}
       />
     </div>
+  )
+}
+
+// @feature F6.1  Home - main Jurideazor application workspace wrapped in LocaleProvider
+// @tests   frontend/tests/Home.test.jsx
+// @demo    npm run dev
+export function Home() {
+  return (
+    <LocaleProvider defaultLocale="en">
+      <HomeWorkspace />
+    </LocaleProvider>
   )
 }
 

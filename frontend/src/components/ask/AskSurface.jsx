@@ -1,17 +1,12 @@
 import { useState, useRef } from 'react'
 import { Icon } from '../primitives/Icons'
 import { RankDot, EntityChip } from '../primitives/Primitives'
-import {
-  formatFr,
-  UI_STRINGS,
-  detectPersonalData,
-  detectUnsupportedLanguage,
-  detectYearInQuestion,
-} from '../../i18n/fr'
+import { useLocale, detectPersonalData, detectYearInQuestion } from '../../i18n'
+import { useDismissableLayer } from '../../common/useDismissableLayer'
 
 const MAX_QUESTION_LENGTH = 500
 
-// @feature F6.1  Composer - 24px hero composer with @ mention, / actions, date scrubber popover, and E18/E19/E22/E23 states
+// @feature F6.1  Composer - rounded composer with :focus-within halo, + attach/cite menu, Date chip, and Send/Stop button (Sec. 1.1, Sec. 1.6, Sec. 4.5)
 // @tests   frontend/tests/Composer.test.jsx
 // @demo    npm run dev
 export function Composer({
@@ -24,14 +19,14 @@ export function Composer({
   onDateChange,
   scopeText,
   onScopeChange,
-  underTheHood,
-  onToggleUnderTheHood,
   retrievalOnly = false,
   disabled = false,
   disabledReason = '',
   corpusTexts = [],
   onOpenPage,
+  routeKey,
 }) {
+  const { t, pick, formatText } = useLocale()
   const [showPlusMenu, setShowPlusMenu] = useState(false)
   const [showDatePopover, setShowDatePopover] = useState(false)
   const [showAtMenu, setShowAtMenu] = useState(false)
@@ -39,13 +34,58 @@ export function Composer({
   const [dismissedPii, setDismissedPii] = useState(false)
   const [customYearInput, setCustomYearInput] = useState('1993')
   const [dateError, setDateError] = useState('')
+
   const textareaRef = useRef(null)
+  const plusBtnRef = useRef(null)
+  const plusMenuRef = useRef(null)
+  const dateBtnRef = useRef(null)
+  const datePopRef = useRef(null)
+  const atMenuRef = useRef(null)
+  const slashMenuRef = useRef(null)
+
+  useDismissableLayer({
+    open: showPlusMenu,
+    onDismiss: () => setShowPlusMenu(false),
+    refs: [plusBtnRef, plusMenuRef],
+    triggerRef: plusBtnRef,
+    routeKey,
+  })
+
+  useDismissableLayer({
+    open: showDatePopover,
+    onDismiss: () => setShowDatePopover(false),
+    refs: [dateBtnRef, datePopRef],
+    triggerRef: dateBtnRef,
+    routeKey,
+  })
+
+  useDismissableLayer({
+    open: showAtMenu,
+    onDismiss: () => setShowAtMenu(false),
+    refs: [atMenuRef, textareaRef],
+    routeKey,
+  })
+
+  useDismissableLayer({
+    open: showSlashMenu,
+    onDismiss: () => setShowSlashMenu(false),
+    refs: [slashMenuRef, textareaRef],
+    routeKey,
+  })
 
   const hasPii = detectPersonalData(value) && !dismissedPii
-  const isUnsupportedLang = detectUnsupportedLanguage(value)
   const charCount = (value || '').length
   const charRatio = charCount / MAX_QUESTION_LENGTH
   const isOverLimit = charCount > MAX_QUESTION_LENGTH
+
+  const isDefaultToday =
+    !retainedDate ||
+    retainedDate === 'today' ||
+    retainedDate === "aujourd'hui"
+
+  const displayDateValue = isDefaultToday
+    ? t('composer.dateToday')
+    : formatText(pick(retainedDate))
 
   const handleTextChange = (e) => {
     const val = e.target.value
@@ -53,7 +93,7 @@ export function Composer({
 
     const yrInfo = detectYearInQuestion(val)
     if (yrInfo && !yrInfo.invalidFuture && !yrInfo.before1962) {
-      onDateChange(`${yrInfo.year} · détectée`)
+      onDateChange(`${yrInfo.year}`)
     }
 
     const lastChar = val.slice(-1)
@@ -79,9 +119,10 @@ export function Composer({
   }
 
   const insertAtMention = (textObj) => {
+    const shortTitle = formatText(pick(textObj.short_title))
     const cleaned = value.replace(/@$/, '')
-    onChange(`${cleaned}« ${textObj.short_title} » `)
-    onScopeChange(textObj.short_title)
+    onChange(`${cleaned}${shortTitle} `)
+    onScopeChange(shortTitle)
     setShowAtMenu(false)
     textareaRef.current?.focus()
   }
@@ -91,77 +132,66 @@ export function Composer({
     onChange(cleaned)
     setShowSlashMenu(false)
     if (action === '/date') setShowDatePopover(true)
-    if (action === '/cas') {
-      onChange(
-        "Pour un contrat ‹type› avec une ancienneté de ‹n› périodes et une rupture à l'initiative de ‹partie›, quel est le résultat calculé ?"
-      )
-    }
-    if (action === '/graphe' && onOpenPage) onOpenPage('graphe')
-    if (action === '/comparer' && onOpenPage) onOpenPage('bibliotheque')
-    if (action === '/capot' && onToggleUnderTheHood) onToggleUnderTheHood()
+    if (action === '/graph' && onOpenPage) onOpenPage('graphe')
+    if (action === '/compare' && onOpenPage) onOpenPage('bibliotheque')
   }
 
   const applyCustomYear = () => {
     const yr = parseInt(customYearInput, 10)
     if (Number.isNaN(yr) || yr < 1962) {
-      setDateError('Date invalide : antérieure aux textes du corpus (E18).')
+      setDateError(t('composer.dateErrBefore'))
       return
     }
     if (yr > 2026) {
-      setDateError("Date future non prise en charge : choisissez une date jusqu'à aujourd'hui (E18).")
+      setDateError(t('composer.dateErrFuture'))
       return
     }
     setDateError('')
-    onDateChange(`12 mars ${yr}`)
+    onDateChange(`1993-03-12`.replace('1993', String(yr)))
     setShowDatePopover(false)
   }
 
   return (
     <div className="w-full space-y-2 relative">
-      {/* Gentle personal-data warning callout (E22, §7.2) */}
+      {/* Gentle personal-data warning callout (E22) */}
       {hasPii && (
-        <div className="rounded-[12px] bg-[var(--ambre-wash)] border border-[var(--ambre-border)] px-3.5 py-2.5 flex items-center justify-between gap-3 text-[13px] text-[var(--ambre)]">
-          <div className="flex items-center gap-2">
+        <div className="rounded-[10px] bg-[var(--ambre-wash)] border border-[var(--ambre-border)] px-3.5 py-2 flex items-center justify-between gap-3 text-[13px] text-[var(--ambre)]">
+          <div className="flex items-center gap-2 min-w-0">
             <Icon name="warning" size={16} />
-            <span>{formatFr(UI_STRINGS.personalDataWarning)}</span>
+            <span>{t('warning.personalData')}</span>
           </div>
           <button
             type="button"
             onClick={() => setDismissedPii(true)}
             className="text-[12px] underline cursor-pointer shrink-0"
           >
-            Fermer
+            {t('composer.closeWarning')}
           </button>
-        </div>
-      )}
-
-      {/* Calm non-French notice (E19, §7.2) */}
-      {isUnsupportedLang && (
-        <div className="rounded-[12px] bg-[var(--sunken)] border border-[var(--hairline)] px-3.5 py-2 text-[13px] text-[var(--text-2)] flex items-center gap-2">
-          <Icon name="section" size={15} />
-          <span>{formatFr(UI_STRINGS.languageNotice)}</span>
         </div>
       )}
 
       {/* Floating @ mention menu */}
       {showAtMenu && (
         <div
-          className="absolute bottom-full start-4 mb-2 z-40 w-72 rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-1.5 space-y-0.5"
+          ref={atMenuRef}
+          className="absolute bottom-full start-4 mb-2 z-40 w-72 rounded-[10px] bg-[var(--raised)] border border-[var(--hairline)] p-1.5 space-y-0.5"
           style={{ boxShadow: 'var(--float-shadow)' }}
         >
-          <div className="px-2 py-1 small-caps-label">CITER UN TEXTE OU ARTICLE (@)</div>
-          {corpusTexts.map((t) => (
+          <div className="px-2 py-1 small-caps-label">{t('composer.citeMenuTitle')}</div>
+          {corpusTexts.map((txt) => (
             <button
-              key={t.id}
+              key={txt.id}
               type="button"
-              onClick={() => insertAtMention(t)}
-              className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[8px] text-[13px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
+              onClick={() => insertAtMention(txt)}
+              className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[7px] text-[13px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
             >
-              <span className="flex items-center gap-2 truncate">
-                <RankDot rank={t.rank} />
-                <span className="truncate">{t.short_title}</span>
+              <span className="flex items-center gap-2 truncate min-w-0">
+                <RankDot rank={txt.rank} />
+                <span className="truncate">{formatText(pick(txt.short_title))}</span>
               </span>
-              <span className="text-[11px] text-[var(--text-3)]">{t.rank_label}</span>
+              <span className="text-[11px] text-[var(--text-3)] shrink-0">
+                {formatText(pick(txt.kind))}
+              </span>
             </button>
           ))}
         </div>
@@ -170,22 +200,21 @@ export function Composer({
       {/* Floating / slash actions menu */}
       {showSlashMenu && (
         <div
-          className="absolute bottom-full start-4 mb-2 z-40 w-72 rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-1.5 space-y-0.5"
+          ref={slashMenuRef}
+          className="absolute bottom-full start-4 mb-2 z-40 w-72 rounded-[10px] bg-[var(--raised)] border border-[var(--hairline)] p-1.5 space-y-0.5"
           style={{ boxShadow: 'var(--float-shadow)' }}
         >
-          <div className="px-2 py-1 small-caps-label">ACTIONS RAPIDES (/)</div>
+          <div className="px-2 py-1 small-caps-label">{t('composer.slashMenuTitle')}</div>
           {[
-            { cmd: '/date', label: 'Fixer une date de référence (Time Machine)' },
-            { cmd: '/cas', label: 'Décrire un cas pratique guidé' },
-            { cmd: '/graphe', label: 'Ouvrir le Graphe des textes' },
-            { cmd: '/comparer', label: 'Comparer des versions dans la Bibliothèque' },
-            { cmd: '/capot', label: 'Basculer le mode Sous le capot' },
+            { cmd: '/date', label: t('composer.slashDate') },
+            { cmd: '/graph', label: t('composer.slashGraph') },
+            { cmd: '/compare', label: t('composer.slashCompare') },
           ].map((act) => (
             <button
               key={act.cmd}
               type="button"
               onClick={() => triggerSlashAction(act.cmd)}
-              className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[8px] text-[13px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
+              className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[7px] text-[13px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
             >
               <span className="font-mono-code text-[12px] text-[var(--accent)]">{act.cmd}</span>
               <span className="truncate text-[var(--text-2)]">{act.label}</span>
@@ -194,9 +223,9 @@ export function Composer({
         </div>
       )}
 
-      {/* Main Composer Container (24px radius, raised, 20px padding, §7.2) */}
+      {/* Main Composer Container (Sec. 1.1, Sec. 2, Sec. 4.5): white rounded container with hairline border, soft shadow, and :focus-within halo */}
       <div
-        className={`rounded-[24px] bg-[var(--raised)] border border-[var(--hairline)] p-5 transition-all composer-focus ${
+        className={`rounded-[20px] bg-[var(--raised)] px-4 pt-3.5 pb-3 composer-focus ${
           disabled ? 'opacity-60 pointer-events-none' : ''
         }`}
       >
@@ -207,31 +236,34 @@ export function Composer({
           value={value}
           onChange={handleTextChange}
           onKeyDown={handleKeyDown}
-          placeholder={disabled ? disabledReason : UI_STRINGS.composerPlaceholder}
-          aria-label="Votre question sur le droit du travail"
-          className="w-full resize-none bg-transparent border-0 outline-none focus:outline-none text-[15px] leading-[23px] text-[var(--text-1)] placeholder:text-[var(--text-3)] juri-scroll max-h-44"
+          placeholder={disabled ? disabledReason : t('composer.placeholder')}
+          aria-label={t('composer.aria')}
+          className="w-full resize-none bg-transparent border-0 text-[15px] leading-[23px] text-[var(--text-1)] placeholder:text-[var(--text-3)] juri-scroll max-h-44"
         />
 
-        {/* Bottom controls row (§7.2) */}
-        <div className="mt-3 pt-2 flex items-center justify-between gap-2 flex-wrap">
+        {/* Bottom controls row: ONLY "+" menu, Date chip, optional scope chip, and Send/Stop (Sec. 1.6, Sec. 4.5) */}
+        <div className="mt-2.5 pt-1.5 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap relative">
             {/* "+" button -> menu */}
             <div className="relative">
               <button
+                ref={plusBtnRef}
                 type="button"
                 onClick={() => {
                   setShowPlusMenu((v) => !v)
                   setShowDatePopover(false)
                 }}
-                aria-label="Ajouter un paramètre ou citer un texte"
-                className="w-8 h-8 rounded-full bg-[var(--sunken)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] flex items-center justify-center text-[var(--text-2)] hover:text-[var(--text-1)] cursor-pointer"
+                aria-label={t('composer.addParamAria')}
+                aria-expanded={showPlusMenu}
+                className="btn-secondary w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
               >
-                <Icon name="plus" size={16} />
+                <Icon name="plus" size={15} />
               </button>
 
               {showPlusMenu && (
                 <div
-                  className="absolute bottom-full start-0 mb-2 z-40 w-64 rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-1.5 space-y-0.5"
+                  ref={plusMenuRef}
+                  className="absolute bottom-full start-0 mb-2 z-40 w-60 rounded-[10px] bg-[var(--raised)] border border-[var(--hairline)] p-1.5 space-y-0.5"
                   style={{ boxShadow: 'var(--float-shadow)' }}
                 >
                   <button
@@ -240,21 +272,10 @@ export function Composer({
                       setShowPlusMenu(false)
                       setShowDatePopover(true)
                     }}
-                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[13px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[7px] text-[13px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
                   >
                     <Icon name="time-machine" size={15} />
-                    <span>Fixer une date de référence</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowPlusMenu(false)
-                      triggerSlashAction('/cas')
-                    }}
-                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[13px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
-                  >
-                    <Icon name="calculator" size={15} />
-                    <span>Décrire un cas pratique (guidé)</span>
+                    <span>{t('composer.setDate')}</span>
                   </button>
                   <button
                     type="button"
@@ -262,10 +283,10 @@ export function Composer({
                       setShowPlusMenu(false)
                       onScopeChange('Loi 90-11 (FAKE)')
                     }}
-                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[13px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[7px] text-[13px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
                   >
                     <Icon name="library" size={15} />
-                    <span>Limiter à un texte (Loi 90-11)</span>
+                    <span>{t('composer.limitText')}</span>
                   </button>
                   <button
                     type="button"
@@ -273,40 +294,42 @@ export function Composer({
                       setShowPlusMenu(false)
                       setShowAtMenu(true)
                     }}
-                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[13px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[7px] text-[13px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
                   >
-                    <Icon name="section" size={15} />
-                    <span>Citer un article (@)</span>
+                    <Icon name="citation" size={15} />
+                    <span>{t('composer.citeArticle')}</span>
                   </button>
                 </div>
               )}
             </div>
 
-            {/* Date chip (Time Machine front door, §7.2) */}
+            {/* Date chip */}
             <div className="relative">
               <div
                 className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[12.5px] border transition-colors ${
-                  retainedDate && retainedDate !== "aujourd'hui"
+                  !isDefaultToday
                     ? 'bg-[var(--accent-wash)] text-[var(--accent)] border-[var(--accent-border)] font-medium'
                     : 'bg-[var(--sunken)] text-[var(--text-2)] border-[var(--hairline)] hover:text-[var(--text-1)]'
                 }`}
               >
                 <button
+                  ref={dateBtnRef}
                   type="button"
                   onClick={() => {
                     setShowDatePopover((v) => !v)
                     setShowPlusMenu(false)
                   }}
+                  aria-expanded={showDatePopover}
                   className="inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Icon name="time-machine" size={14} />
-                  <span>{formatFr(`Date : ${retainedDate || "aujourd'hui"}`)}</span>
+                  <span>{t('composer.dateChip', { date: displayDateValue })}</span>
                 </button>
-                {retainedDate && retainedDate !== "aujourd'hui" && (
+                {!isDefaultToday && (
                   <button
                     type="button"
-                    onClick={() => onDateChange("aujourd'hui")}
-                    aria-label="Réinitialiser la date à aujourd'hui"
+                    onClick={() => onDateChange('today')}
+                    aria-label={t('composer.resetDateAria')}
                     className="ms-1 hover:opacity-75 cursor-pointer"
                   >
                     ×
@@ -317,31 +340,32 @@ export function Composer({
               {/* Date scrubber popover with E18 inline validation */}
               {showDatePopover && (
                 <div
-                  className="absolute bottom-full start-0 mb-2 z-40 w-80 rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-3.5 space-y-3"
+                  ref={datePopRef}
+                  className="absolute bottom-full start-0 mb-2 z-40 w-76 rounded-[10px] bg-[var(--raised)] border border-[var(--hairline)] p-3.5 space-y-3"
                   style={{ boxShadow: 'var(--float-shadow)' }}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="small-caps-label">DATE DE RÉFÉRENCE (AS_OF)</span>
+                    <span className="small-caps-label">{t('composer.datePopoverTitle')}</span>
                     <button
                       type="button"
                       onClick={() => {
-                        onDateChange("aujourd'hui")
+                        onDateChange('today')
                         setDateError('')
                         setShowDatePopover(false)
                       }}
                       className="text-[12px] text-[var(--accent)] hover:underline cursor-pointer"
                     >
-                      Aujourd&apos;hui
+                      {t('composer.todayBtn')}
                     </button>
                   </div>
 
                   {/* Quick historical version boundaries */}
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {[
-                      { label: '1990 (v1)', val: '25 avril 1990' },
-                      { label: '1993 (v2)', val: '12 mars 1993' },
-                      { label: '2004 (v3)', val: '1er juillet 2004' },
-                      { label: "Aujourd'hui", val: "aujourd'hui" },
+                      { label: '1990 (v1)', val: '1990-04-25' },
+                      { label: '1993 (v2)', val: '1993-03-12' },
+                      { label: '2004 (v3)', val: '2004-07-01' },
+                      { label: t('composer.todayBtn'), val: 'today' },
                     ].map((preset) => (
                       <button
                         key={preset.label}
@@ -351,7 +375,7 @@ export function Composer({
                           setDateError('')
                           setShowDatePopover(false)
                         }}
-                        className="px-2.5 py-1 rounded-[6px] bg-[var(--sunken)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] text-[12px] text-[var(--text-1)] tabular-nums cursor-pointer"
+                        className="btn-secondary px-2.5 py-1 rounded-[6px] text-[12px] tabular-nums cursor-pointer"
                       >
                         {preset.label}
                       </button>
@@ -361,28 +385,30 @@ export function Composer({
                   {/* Year scrubber input + E18 test triggers */}
                   <div className="space-y-1.5 pt-2 border-t border-[var(--hairline)]">
                     <label className="block text-[12px] text-[var(--text-2)]">
-                      Saisir une année (ex. 1993, ou 2035 pour tester E18)&nbsp;:
+                      {t('composer.enterYearLabel')}
                     </label>
                     <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={customYearInput}
-                        onChange={(e) => setCustomYearInput(e.target.value)}
-                        className="w-28 h-8 px-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] text-[13px] text-[var(--text-1)] tabular-nums"
-                      />
+                      <div className="input-shell rounded-[7px] bg-[var(--sunken)] px-2.5 py-1 w-28">
+                        <input
+                          type="text"
+                          value={customYearInput}
+                          onChange={(e) => setCustomYearInput(e.target.value)}
+                          className="w-full bg-transparent text-[13px] text-[var(--text-1)] tabular-nums"
+                        />
+                      </div>
                       <button
                         type="button"
                         onClick={applyCustomYear}
-                        className="h-8 px-3 rounded-[8px] bg-[var(--text-1)] text-[var(--canvas)] text-[12.5px] font-medium cursor-pointer"
+                        className="btn-primary h-8 px-3 rounded-[7px] text-[12.5px] font-medium cursor-pointer"
                       >
-                        Appliquer
+                        {t('composer.applyBtn')}
                       </button>
                     </div>
 
                     {dateError && (
                       <div className="text-[12px] text-[var(--rouille)] flex items-center gap-1.5 pt-1">
                         <Icon name="warning" size={13} />
-                        <span>{formatFr(dateError)}</span>
+                        <span>{dateError}</span>
                       </div>
                     )}
                   </div>
@@ -390,7 +416,7 @@ export function Composer({
               )}
             </div>
 
-            {/* Scope chip (only when set, §7.2) */}
+            {/* Scope chip (only when set) */}
             {scopeText && (
               <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[var(--sunken)] border border-[var(--hairline)] text-[12.5px] text-[var(--text-1)]">
                 <RankDot rank={2} />
@@ -399,7 +425,7 @@ export function Composer({
                   type="button"
                   onClick={() => onScopeChange(null)}
                   className="ms-1 text-[var(--text-3)] hover:text-[var(--text-1)] cursor-pointer"
-                  aria-label="Retirer la limitation de texte"
+                  aria-label={t('composer.removeScopeAria')}
                 >
                   ×
                 </button>
@@ -407,9 +433,14 @@ export function Composer({
             )}
           </div>
 
-          {/* Right side: Engine label, Sous le capot toggle, Character ring, Send/Stop button */}
+          {/* Right side: optional E12 notice, character limit warning, Send/Stop button */}
           <div className="flex items-center gap-2.5 ms-auto">
-            {/* Validation E23 character limit ring */}
+            {retrievalOnly && (
+              <span className="text-[12px] px-2.5 py-0.5 rounded-full bg-[var(--ambre-wash)] text-[var(--ambre)] border border-[var(--ambre-border)] font-medium">
+                {t('composer.retrievalOnly')}
+              </span>
+            )}
+
             {charRatio >= 0.85 && (
               <span
                 className={`text-[12px] tabular-nums ${
@@ -417,56 +448,29 @@ export function Composer({
                 }`}
               >
                 {isOverLimit
-                  ? `Question trop longue (${charCount}/${MAX_QUESTION_LENGTH})`
+                  ? t('composer.tooLong', { count: charCount, max: MAX_QUESTION_LENGTH })
                   : `${charCount}/${MAX_QUESTION_LENGTH}`}
               </span>
             )}
 
-            {/* Engine label (§7.2) */}
-            <span
-              className={`text-[12.5px] px-2 py-0.5 rounded-full ${
-                retrievalOnly
-                  ? 'bg-[var(--ambre-wash)] text-[var(--ambre)] border border-[var(--ambre-border)] font-medium'
-                  : 'text-[var(--text-3)]'
-              }`}
-            >
-              {retrievalOnly ? 'Recherche seule' : 'Gemini · cache actif'}
-            </span>
-
-            {/* Sous le capot icon toggle */}
-            <button
-              type="button"
-              onClick={onToggleUnderTheHood}
-              aria-label="Basculer le mode Sous le capot"
-              title="Sous le capot (afficher le détail des étapes Modèle / Code)"
-              className={`w-8 h-8 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
-                underTheHood
-                  ? 'bg-[var(--accent-wash)] text-[var(--accent)] border-[var(--accent-border)]'
-                  : 'bg-transparent text-[var(--text-3)] border-transparent hover:bg-[var(--hover-wash)] hover:text-[var(--text-1)]'
-              }`}
-            >
-              <Icon name="under-hood" size={17} filled={underTheHood} />
-            </button>
-
-            {/* Send or Stop button (round 36px, monochrome fill, §7.2) */}
             {isRunning ? (
               <button
                 type="button"
                 onClick={onStop}
-                aria-label="Arrêter l'exécution"
-                className="w-9 h-9 rounded-full bg-[var(--text-1)] text-[var(--canvas)] flex items-center justify-center hover:opacity-90 cursor-pointer"
+                aria-label={t('composer.stopAria')}
+                className="btn-primary w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
               >
-                <Icon name="stop" size={18} />
+                <Icon name="stop" size={17} />
               </button>
             ) : (
               <button
                 type="button"
                 onClick={onSubmit}
                 disabled={disabled || !value.trim() || isOverLimit}
-                aria-label="Envoyer la question"
-                className="w-9 h-9 rounded-full bg-[var(--text-1)] text-[var(--canvas)] flex items-center justify-center transition-opacity disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                aria-label={t('composer.sendAria')}
+                className="btn-primary send-btn w-9 h-9 rounded-full flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
               >
-                <Icon name="send" size={18} />
+                <Icon name="send" size={17} />
               </button>
             )}
           </div>
@@ -476,7 +480,7 @@ export function Composer({
   )
 }
 
-// @feature F6.1  AskSurface - empty state with « Que disent les textes ? » and scaffold pills, plus active conversation thread
+// @feature F6.1  AskSurface - clean empty state (heading, subtitle, composer, single 2x2 Try an example block) and unboxed agentic thread (Sec. 1.4, Sec. 4.5, Sec. 6.1)
 // @tests   frontend/tests/AskSurface.test.jsx
 // @demo    npm run dev
 export function AskSurface({
@@ -490,9 +494,6 @@ export function AskSurface({
   onDateChange,
   scopeText,
   onScopeChange,
-  underTheHood,
-  onToggleUnderTheHood,
-  soutenanceMode,
   retrievalOnly,
   maintenanceMode,
   corpusEmptyMode,
@@ -503,103 +504,75 @@ export function AskSurface({
   onOpenPage,
   renderTurn,
   onEditUserPrompt,
+  routeKey,
 }) {
-  /* System state: Maintenance (E24, §10.4) */
+  const { t, pick, formatText } = useLocale()
+  const [showMoreExamples, setShowMoreExamples] = useState(false)
+
+  /* System state: Maintenance (E24) */
   if (maintenanceMode) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center px-6 py-16 text-center max-w-[680px] mx-auto">
-        <Icon name="section" size={36} className="text-[var(--rouille)] mb-4" />
+        <Icon name="warning" size={32} className="text-[var(--rouille)] mb-4" />
         <h1 className="font-serif-law text-[28px] leading-[34px] text-[var(--text-1)] mb-2">
-          {formatFr(UI_STRINGS.maintenanceMessage)}
+          {t('state.maintenanceTitle')}
         </h1>
         <p className="text-[14.5px] text-[var(--text-2)] mb-8">
-          Le fichier SQLite ou l&apos;index FTS5 est temporairement verrouillé ou absent (E24).
+          {t('state.maintenanceBody')}
         </p>
         <Composer
           value=""
           onChange={() => {}}
           onSubmit={() => {}}
           disabled
-          disabledReason="Maintenance en cours — la base ou l'index n'est pas disponible."
+          disabledReason={t('state.maintenanceDisabled')}
+          routeKey={routeKey}
         />
       </div>
     )
   }
 
-  /* System state: Corpus empty / first run (§10.4) */
+  /* System state: Corpus empty / first run */
   if (corpusEmptyMode) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center px-6 py-16 text-center max-w-[640px] mx-auto">
-        <Icon name="library" size={36} className="text-[var(--text-3)] mb-4" />
-        <h1 className="font-serif-law text-[32px] leading-[38px] text-[var(--text-1)] mb-2">
-          {formatFr(UI_STRINGS.emptyCorpusMessage)}
+        <Icon name="library" size={32} className="text-[var(--text-3)] mb-4" />
+        <h1 className="font-serif-law text-[30px] leading-[36px] text-[var(--text-1)] mb-2">
+          {t('state.emptyCorpusTitle')}
         </h1>
         <p className="text-[14.5px] text-[var(--text-2)] mb-6">
-          Aucun texte officiel n&apos;est encore indexé dans la base locale. Lancez une collecte JORADP pour initialiser le corpus.
+          {t('state.emptyCorpusBody')}
         </p>
         <button
           type="button"
           onClick={() => onOpenPage && onOpenPage('collecte')}
-          className="h-10 px-5 rounded-[10px] bg-[var(--text-1)] text-[var(--canvas)] text-[14px] font-medium inline-flex items-center gap-2 cursor-pointer"
+          className="btn-primary h-10 px-5 rounded-[8px] text-[14px] font-medium inline-flex items-center gap-2 cursor-pointer"
         >
           <Icon name="collect" size={16} />
-          <span>Ouvrir l&apos;atelier Collecte →</span>
+          <span>{t('state.openCollectCta')}</span>
         </button>
       </div>
     )
   }
 
-  /* Empty state (§7.1) when no turn is active */
+  /* Empty state (Sec. 1.4, Sec. 4.5): Heading -> Subtitle -> Composer -> ONE quiet "Try an example" block (2x2 grid + More examples) */
   if (activeTurns.length === 0) {
-    const scaffolds = [
-      {
-        label: 'Question directe',
-        icon: 'section',
-        action: () =>
-          onComposerChange('Que prévoit ‹le texte› au sujet de ‹notion› ?'),
-      },
-      {
-        label: 'Cas pratique',
-        icon: 'calculator',
-        action: () =>
-          onComposerChange(
-            "Pour un contrat ‹type› avec une ancienneté de ‹n› périodes et une rupture à l'initiative de ‹partie›, quel est le résultat calculé ?"
-          ),
-      },
-      {
-        label: 'À une date donnée',
-        icon: 'time-machine',
-        action: () => {
-          onDateChange('12 mars 1993')
-          onComposerChange(
-            'Quelle était la règle applicable à ‹notion› en 1993 selon ‹le texte› ?'
-          )
-        },
-      },
-      {
-        label: 'Comparer des versions',
-        icon: 'redline',
-        action: () => onOpenPage && onOpenPage('bibliotheque'),
-      },
-    ]
+    const primaryExamples = demoQuestions.filter((dq) => dq.primary !== false).slice(0, 4)
+    const extraExamples = demoQuestions.filter((dq) => dq.primary === false)
 
     return (
-      <div className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-10 max-w-[760px] w-full mx-auto">
-        {/* Static § mark 36px */}
-        <div className="mb-3">
-          <Icon name="section" size={36} />
-        </div>
-
-        {/* Serif headline 40px: « Que disent les textes ? » */}
+      <div className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-10 max-w-[720px] w-full mx-auto">
+        {/* 1. Heading (no section glyph above it per Sec. 1.4) */}
         <h1 className="font-serif-law text-[34px] sm:text-[40px] leading-[46px] text-[var(--text-1)] text-center mb-2">
-          {UI_STRINGS.emptyHeadline}
+          {t('empty.headline')}
         </h1>
 
-        <p className="text-[15px] text-[var(--text-2)] text-center mb-7 max-w-[540px]">
-          {formatFr(UI_STRINGS.emptySubtitle)}
+        {/* 2. One-line subtitle */}
+        <p className="text-[15px] text-[var(--text-2)] text-center mb-7 max-w-[560px]">
+          {t('empty.subtitle')}
         </p>
 
-        {/* Hero Composer */}
+        {/* 3. Composer */}
         <Composer
           value={composerValue}
           onChange={onComposerChange}
@@ -610,128 +583,158 @@ export function AskSurface({
           onDateChange={onDateChange}
           scopeText={scopeText}
           onScopeChange={onScopeChange}
-          underTheHood={underTheHood}
-          onToggleUnderTheHood={onToggleUnderTheHood}
           retrievalOnly={retrievalOnly}
           corpusTexts={corpusTexts}
           onOpenPage={onOpenPage}
+          routeKey={routeKey}
         />
 
-        {/* Row of 4 soft scaffold pills (§7.1) */}
-        <div className="mt-4 flex items-center justify-center gap-2 flex-wrap">
-          {scaffolds.map((s) => (
-            <button
-              key={s.label}
-              type="button"
-              onClick={s.action}
-              className="inline-flex items-center gap-2 h-9 px-3.5 rounded-full bg-[var(--raised)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] text-[13px] text-[var(--text-1)] transition-colors cursor-pointer"
-            >
-              <Icon name={s.icon} size={15} className="text-[var(--text-2)]" />
-              <span>{s.label}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Demo questions row (always accessible in Soutenance mode or as quick showcase) */}
-        <div className="mt-5 w-full pt-4 border-t border-[var(--hairline)]">
-          <div className="text-center small-caps-label mb-2.5">
-            {soutenanceMode
-              ? 'MODE SOUTENANCE · QUESTIONS DE DÉMONSTRATION EN UN CLIC'
-              : 'SCÉNARIOS DE DÉMONSTRATION (FIXTURES FAKE)'}
+        {/* 4. ONE quiet "Try an example" block (2x2 grid of 4 main shapes + More examples disclosure, Sec. 4.5) */}
+        <div className="mt-6 w-full">
+          <div className="flex items-center justify-between mb-2.5 px-1">
+            <span className="small-caps-label">{t('empty.tryExample')}</span>
+            {extraExamples.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowMoreExamples((v) => !v)}
+                className="text-[12px] text-[var(--text-3)] hover:text-[var(--text-1)] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>
+                  {showMoreExamples ? t('empty.lessExamples') : t('empty.moreExamples')}
+                </span>
+                <Icon
+                  name="chevron-down"
+                  size={12}
+                  className={`transition-transform ${showMoreExamples ? 'rotate-180' : ''}`}
+                />
+              </button>
+            )}
           </div>
-          <div className="flex items-center justify-center gap-1.5 flex-wrap">
-            {demoQuestions.map((dq) => (
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {primaryExamples.map((dq) => (
               <button
                 key={dq.id}
                 type="button"
                 onClick={() => onSelectDemoTurn(dq.turn_id)}
-                className="px-3 py-1 rounded-full bg-[var(--sunken)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] text-[12.5px] text-[var(--text-2)] hover:text-[var(--text-1)] transition-colors cursor-pointer"
+                className="group text-start p-3 rounded-[10px] bg-[var(--sunken)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] transition-colors cursor-pointer flex flex-col justify-between gap-1"
               >
-                {formatFr(dq.label)}
+                <span className="text-[12px] font-medium text-[var(--text-2)] group-hover:text-[var(--text-1)] flex items-center justify-between gap-2">
+                  <span>{formatText(pick(dq.label))}</span>
+                  <span className="text-[var(--text-3)] group-hover:text-[var(--accent)]">→</span>
+                </span>
+                <span className="text-[13px] text-[var(--text-1)] line-clamp-1">
+                  {formatText(pick(dq.prompt))}
+                </span>
               </button>
             ))}
           </div>
+
+          {showMoreExamples && extraExamples.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+              {extraExamples.map((dq) => (
+                <button
+                  key={dq.id}
+                  type="button"
+                  onClick={() => onSelectDemoTurn(dq.turn_id)}
+                  className="group text-start p-3 rounded-[10px] bg-[var(--sunken)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] transition-colors cursor-pointer flex flex-col justify-between gap-1"
+                >
+                  <span className="text-[12px] font-medium text-[var(--text-2)] group-hover:text-[var(--text-1)] flex items-center justify-between gap-2">
+                    <span>{formatText(pick(dq.label))}</span>
+                    <span className="text-[var(--text-3)] group-hover:text-[var(--accent)]">
+                      →
+                    </span>
+                  </span>
+                  <span className="text-[13px] text-[var(--text-1)] line-clamp-1">
+                    {formatText(pick(dq.prompt))}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Single quiet corpus line in text-3 with hollow seal glyph (§7.1) */}
-        <div className="mt-7 inline-flex items-center gap-1.5 text-[12.5px] text-[var(--text-3)] text-center">
-          <Icon name="seal-verified" size={14} filled={false} />
+        {/* Single quiet corpus footer line */}
+        <div className="mt-7 inline-flex items-center gap-1.5 text-[12px] text-[var(--text-3)] text-center">
+          <Icon name="seal-verified" size={13} filled={false} />
           <span>
-            {formatFr(
-              `Corpus · ${corpusStats?.texts_count || '‹n›'} textes · ${
-                corpusStats?.articles_count || '‹n›'
-              } articles · ${
-                corpusStats?.versions_count || '‹n›'
-              } versions suivies · mis à jour le ${corpusStats?.last_updated || '‹date›'}`
-            )}
+            {t('empty.corpusSummary', {
+              texts: corpusStats?.texts_count || '‹n›',
+              articles: corpusStats?.articles_count || '‹n›',
+              versions: corpusStats?.versions_count || '‹n›',
+              date: corpusStats?.last_updated || '‹date›',
+            })}
           </span>
         </div>
       </div>
     )
   }
 
-  /* Active conversation thread (§7.3 & §8) */
+  /* Active thread (Sec. 6.1): User's question as a plain heading-weight block at top of run (NOT a right-aligned bubble), followed by work log and unboxed answer document */
   return (
-    <div className="flex-1 flex flex-col max-w-[760px] w-full mx-auto px-4 sm:px-6 pt-6 pb-8">
-      <div className="space-y-8 flex-1">
-        {activeTurns.map((turn, idx) => (
-          <div
-            key={`${turn.id}-${idx}`}
-            id={`prompt-turn-${idx}`}
-            className="space-y-5 scroll-mt-6"
-          >
-            {/* User message block (§7.3) */}
-            <div className="flex flex-col items-end group/user">
-              <div className="max-w-[80%] rounded-[16px] rounded-ee-[6px] bg-[var(--sunken)] border border-[var(--hairline)] px-4 py-3 text-[15px] leading-[23px] text-[var(--text-1)]">
-                {formatFr(turn.user_prompt)}
-              </div>
+    <div className="flex-1 flex flex-col max-w-[720px] w-full mx-auto px-4 sm:px-6 pt-6 pb-8">
+      <div className="space-y-10 flex-1">
+        {activeTurns.map((turn, idx) => {
+          const promptText = formatText(pick(turn.user_prompt))
+          const retainedStr = formatText(pick(turn.retained_date))
+          const timeAgoStr = formatText(pick(turn.time_ago))
 
-              {/* Retained date chip + detected question type pill beneath user message */}
-              <div className="mt-1.5 flex items-center gap-2 text-[12.5px] text-[var(--text-3)] flex-wrap justify-end">
-                {turn.retained_date && (
-                  <EntityChip
-                    variant="date"
-                    label={`Date retenue : ${turn.retained_date}`}
-                    onClick={() => onDateChange(turn.retained_date)}
-                  />
-                )}
-                {turn.question_type && (
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--sunken)] border border-[var(--hairline)] text-[11.5px] text-[var(--text-2)]">
-                    {turn.question_type}
-                  </span>
-                )}
-                <span className="opacity-0 group-hover/user:opacity-100 transition-opacity inline-flex items-center gap-2 ms-1">
-                  <span>{turn.time_ago}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (navigator?.clipboard?.writeText) {
-                        navigator.clipboard.writeText(turn.user_prompt)
-                      }
-                    }}
-                    className="hover:text-[var(--text-1)] cursor-pointer"
-                  >
-                    copier
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onEditUserPrompt && onEditUserPrompt(turn.user_prompt)}
-                    className="hover:text-[var(--accent)] cursor-pointer"
-                  >
-                    modifier
-                  </button>
-                </span>
-              </div>
-            </div>
+          return (
+            <article
+              key={`${turn.id}-${idx}`}
+              id={`prompt-turn-${idx}`}
+              className="space-y-4 scroll-mt-6"
+            >
+              {/* Plain heading-weight question block at top of run (Sec. 6.1) */}
+              <header className="group/user pb-3 border-b border-[var(--hairline)] space-y-2">
+                <h2 className="font-serif-law text-[22px] sm:text-[24px] leading-[31px] font-medium text-[var(--text-1)]">
+                  {promptText}
+                </h2>
 
-            {/* Agent Turn (§8) */}
-            <div>{renderTurn(turn, idx)}</div>
-          </div>
-        ))}
+                <div className="flex items-center justify-between gap-2 text-[12.5px] text-[var(--text-3)] flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {retainedStr && (
+                      <EntityChip
+                        variant="date"
+                        label={t('thread.asOfChip', { date: retainedStr })}
+                        onClick={() => onDateChange(retainedStr)}
+                      />
+                    )}
+                    {timeAgoStr && <span>· {timeAgoStr}</span>}
+                  </div>
+
+                  <div className="opacity-0 group-hover/user:opacity-100 transition-opacity inline-flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (navigator?.clipboard?.writeText) {
+                          navigator.clipboard.writeText(promptText)
+                        }
+                      }}
+                      className="hover:text-[var(--text-1)] cursor-pointer"
+                    >
+                      {t('thread.copyPrompt')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onEditUserPrompt && onEditUserPrompt(promptText)}
+                      className="hover:text-[var(--accent)] cursor-pointer"
+                    >
+                      {t('thread.editPrompt')}
+                    </button>
+                  </div>
+                </div>
+              </header>
+
+              {/* Agent Turn: inline work log + unboxed answer document */}
+              <div>{renderTurn(turn, idx)}</div>
+            </article>
+          )
+        })}
       </div>
 
-      {/* Bottom docked composer in active thread */}
-      <div className="mt-8 pt-4 sticky bottom-0 bg-[var(--canvas)]">
+      {/* Sticky composer at bottom of thread with a soft gradient fade above it (Sec. 6.1) */}
+      <div className="mt-10 sticky bottom-0 pt-5 bg-gradient-to-b from-transparent via-[var(--canvas)] to-[var(--canvas)]">
         <Composer
           value={composerValue}
           onChange={onComposerChange}
@@ -742,11 +745,10 @@ export function AskSurface({
           onDateChange={onDateChange}
           scopeText={scopeText}
           onScopeChange={onScopeChange}
-          underTheHood={underTheHood}
-          onToggleUnderTheHood={onToggleUnderTheHood}
           retrievalOnly={retrievalOnly}
           corpusTexts={corpusTexts}
           onOpenPage={onOpenPage}
+          routeKey={routeKey}
         />
       </div>
     </div>

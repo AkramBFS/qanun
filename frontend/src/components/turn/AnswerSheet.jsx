@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react'
-import { motion } from 'framer-motion'
 import { Icon } from '../primitives/Icons'
 import {
   RankDot,
@@ -9,9 +8,9 @@ import {
   ConfidenceMeter,
 } from '../primitives/Primitives'
 import { ResultTile, DerivationLadder } from './DerivationLadder'
-import { formatFr } from '../../i18n/fr'
+import { useLocale } from '../../i18n'
 
-// @feature F6.1  ClaimMarker - superscript rounded numeral chip with hover-card and Citation tab trigger
+// @feature F6.1  ClaimMarker - superscript rounded numeral chip with hover-card and Article tab trigger
 // @tests   frontend/tests/AnswerSheet.test.jsx
 // @demo    npm run dev
 export function ClaimMarker({
@@ -21,6 +20,7 @@ export function ClaimMarker({
   highlighted = false,
   onClick,
 }) {
+  const { t, pick, formatText } = useLocale()
   const [hovered, setHovered] = useState(false)
   const timerRef = useRef(null)
 
@@ -52,8 +52,8 @@ export function ClaimMarker({
       <button
         type="button"
         onClick={() => onClick && onClick(claim.art_id, claim.version_id)}
-        aria-label={`Source ${claim.marker} : ${claim.label}`}
-        className={`inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-[5px] text-[10.5px] font-semibold tabular-nums leading-none transition-all duration-150 cursor-pointer ${
+        aria-label={t('claim.aria', { marker: claim.marker, label: claim.label })}
+        className={`inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-[4px] text-[10.5px] font-semibold tabular-nums leading-none transition-all duration-150 cursor-pointer ${
           isCirculaire ? 'border border-dashed' : 'border'
         } ${highlighted ? 'scale-110 ring-2 ring-[var(--accent-wash)]' : ''}`}
         style={{
@@ -65,34 +65,38 @@ export function ClaimMarker({
         {claim.marker}
       </button>
 
-      {/* Hover-card (raised, 360px, §8.2) */}
       {hovered && citation && (
         <div
           role="tooltip"
-          className="absolute bottom-full start-0 mb-2 z-50 w-[340px] sm:w-[360px] p-3.5 rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] text-start pointer-events-none"
+          className="absolute bottom-full start-0 mb-2 z-50 w-[330px] sm:w-[350px] p-3 rounded-[10px] bg-[var(--raised)] border border-[var(--hairline)] text-start pointer-events-none"
           style={{ boxShadow: 'var(--float-shadow)' }}
         >
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <div className="flex items-center gap-1.5">
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
               <RankDot rank={citation.rank} />
-              <span className="text-[12.5px] font-semibold text-[var(--text-1)]">
-                {citation.text_name} · {citation.article_num}
+              <span className="text-[12px] font-semibold text-[var(--text-1)] truncate">
+                {formatText(pick(citation.text_name))} · {citation.article_num}
               </span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[11px] text-[var(--accent)]">
-              <Icon name="seal-verified" size={12} filled={citation.validated} />
-              <span>{citation.validated ? 'Validé' : 'Non validé'}</span>
+            <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--accent)] shrink-0">
+              <Icon name="seal-verified" size={11} filled={citation.validated} />
+              <span>
+                {citation.validated ? t('claim.validated') : t('claim.unvalidated')}
+              </span>
             </span>
           </div>
-          <div className="text-[11.5px] text-[var(--text-3)] mb-2">
-            {formatFr(citation.version_badge)}
+          <div className="text-[11px] text-[var(--text-3)] mb-1.5 flex items-center justify-between gap-2">
+            <span>{formatText(pick(citation.version_badge))}</span>
+            <span className="px-1.5 py-0.2 rounded bg-[var(--sunken)] text-[10px]">
+              {t('common.sourceTextFr')}
+            </span>
           </div>
-          <div className="font-serif-law text-[14.5px] leading-[22px] text-[var(--text-1)] bg-[var(--accent-wash)] px-2 py-1 rounded-[6px]">
+          <div className="font-serif-law text-[14px] leading-[21px] text-[var(--text-1)] bg-[var(--accent-wash)] px-2 py-1 rounded-[5px]">
             «&nbsp;{citation.supporting_sentence}&nbsp;»
           </div>
-          <div className="mt-2 text-[11px] text-[var(--text-3)] flex justify-between">
+          <div className="mt-1.5 text-[11px] text-[var(--text-3)] flex justify-between">
             <span>{citation.jo_ref}</span>
-            <span className="text-[var(--accent)]">Cliquer pour ouvrir l&apos;article →</span>
+            <span className="text-[var(--accent)]">{t('claim.clickToOpen')}</span>
           </div>
         </div>
       )}
@@ -100,15 +104,15 @@ export function ClaimMarker({
   )
 }
 
-// @feature F5.5  AnswerSheet - verified legal document sheet with sections (a) Réponse, (b) Explication, (c) Textes cités, (d) Confiance et limites
+// @feature F5.5  AnswerSheet - unboxed verified legal answer document on the page with sections (A) Short answer, (B) Explanation, (C) Cited articles rows, (D) Confidence & limits (Sec. 6.3)
 // @tests   frontend/tests/AnswerSheet.test.jsx
 // @demo    npm run dev
 export function AnswerSheet({
   turn,
   activeClaimMarker,
   onOpenPaneTab,
-  onReplayTurn,
 }) {
+  const { t, pick, formatText } = useLocale()
   const answer = turn?.answer
   const [hoveredSentenceIdx, setHoveredSentenceIdx] = useState(null)
   const [showLadderInline, setShowLadderInline] = useState(false)
@@ -116,7 +120,6 @@ export function AnswerSheet({
   const [sealStamped, setSealStamped] = useState(false)
   const [copiedNotice, setCopiedNotice] = useState(null)
 
-  /* Verification ritual (§5.7): markers fill one by one ~60ms apart, then seal stamps in */
   useEffect(() => {
     const totalMarkers = (answer?.citations || []).length || 3
     const timers = [
@@ -129,13 +132,13 @@ export function AnswerSheet({
       timers.push(
         setTimeout(() => {
           setVerifiedCount(i)
-        }, 160 + i * 70)
+        }, 120 + i * 60)
       )
     }
     timers.push(
       setTimeout(() => {
         setSealStamped(true)
-      }, 220 + totalMarkers * 75)
+      }, 180 + totalMarkers * 65)
     )
     return () => timers.forEach(clearTimeout)
   }, [turn?.id, answer?.citations])
@@ -147,56 +150,53 @@ export function AnswerSheet({
     citationsMap[c.marker] = c
   })
 
-  const handleCopyPlain = () => {
-    const text = (answer.short_answer || []).map((s) => s.text).join('. ')
-    if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(text)
-    }
-    setCopiedNotice('Copié')
-    setTimeout(() => setCopiedNotice(null), 1500)
-  }
-
-  const handleCopyWithCitations = () => {
+  const handleCopy = () => {
     const shortText = (answer.short_answer || [])
-      .map((s) => `${s.text} [${(s.claims || []).map((c) => c.marker).join(', ')}]`)
+      .map(
+        (s) =>
+          `${formatText(pick(s.text))} [${(s.claims || []).map((c) => c.marker).join(', ')}]`
+      )
       .join('. ')
     const refs = (answer.citations || [])
-      .map((c) => `[${c.marker}] ${c.text_name} ${c.article_num} (${c.version_badge}) — ${c.jo_ref}`)
+      .map(
+        (c) =>
+          `[${c.marker}] ${formatText(pick(c.text_name))} ${c.article_num} (${formatText(
+            pick(c.version_badge)
+          )}) — ${c.jo_ref}`
+      )
       .join('\n')
     if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(`${shortText}\n\nSources :\n${refs}`)
+      navigator.clipboard.writeText(`${shortText}\n\n${refs}`)
     }
-    setCopiedNotice('Copié avec notes')
+    setCopiedNotice(t('answer.copied'))
     setTimeout(() => setCopiedNotice(null), 1500)
   }
 
+  const firstArtId = answer.citations?.[0]?.art_id || 'fake-art-1'
+
   return (
-    <div className="space-y-2">
-      {/* The Verified Sheet (§8.2) */}
-      <motion.article
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.22 }}
-        className="relative rounded-[16px] bg-[var(--raised)] border border-[var(--hairline)] p-5 sm:p-7"
-      >
-        {/* Top-end verification seal + Section (a) header */}
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <span className="small-caps-label">(A) RÉPONSE COURTE</span>
-          <motion.button
+    <div className="space-y-6 pt-1">
+      {/* Unboxed Answer Document (Sec. 6.3: no surrounding card, separated by headings and 24px spacing) */}
+      <div className="space-y-6">
+        {/* Heading row: "Answer" on the left, "Verified · 6/6" badge on the right (Sec. 6.3) */}
+        <div className="flex items-center justify-between gap-3">
+          <span className="small-caps-label">{t('answer.sectionA')}</span>
+          <button
             type="button"
             onClick={() => onOpenPaneTab('preuve', { turnId: turn.id })}
-            animate={sealStamped ? { scale: [1.08, 1] } : { scale: 1 }}
-            transition={{ duration: 0.16 }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--accent-wash)] border border-[var(--accent-border)] text-[12px] font-medium text-[var(--accent)] hover:opacity-90 cursor-pointer"
-            title="Ouvrir l'onglet Preuve (6 contrôles déterministes)"
+            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--accent-wash)] border border-[var(--accent-border)] text-[12px] font-medium text-[var(--accent)] hover:opacity-90 cursor-pointer transition-transform"
+            title={t('answer.openProofTitle')}
           >
-            <Icon name="seal-verified" size={15} filled={sealStamped} />
-            <span>{formatFr(answer.seal_label || 'Vérifiée · 6/6')}</span>
-          </motion.button>
+            <Icon name="seal-verified" size={14} filled={sealStamped} />
+            <span>
+              {formatText(pick(answer.seal_label)) ||
+                t('answer.verifiedSeal', { passed: 6, total: 6 })}
+            </span>
+          </button>
         </div>
 
-        {/* Section (a) RÉPONSE */}
-        <section className="pb-6 border-b border-[var(--hairline)]">
+        {/* Section (A) Short answer */}
+        <section className="space-y-3 pb-6 border-b border-[var(--hairline)]">
           {answer.result_tile && (
             <ResultTile
               resultTile={answer.result_tile}
@@ -204,7 +204,7 @@ export function AnswerSheet({
             />
           )}
 
-          <div className="font-serif-law text-[19px] leading-[30px] text-[var(--text-1)] space-y-2">
+          <div className="font-serif-law text-[19px] leading-[30px] text-[var(--text-1)]">
             {(answer.short_answer || []).map((sentence, idx) => {
               const isHighlighted =
                 hoveredSentenceIdx === idx ||
@@ -218,7 +218,7 @@ export function AnswerSheet({
                     isHighlighted ? 'bg-[var(--accent-wash)]' : ''
                   }`}
                 >
-                  {formatFr(sentence.text)}.
+                  {formatText(pick(sentence.text))}.
                   {(sentence.claims || []).map((cl, cIdx) => (
                     <ClaimMarker
                       key={cIdx}
@@ -236,23 +236,21 @@ export function AnswerSheet({
             })}
           </div>
 
-          {/* Inline Derivation Ladder toggle for practical cases (§9) */}
+          {/* Inline Derivation Ladder toggle for practical cases (Sec. 6.4) */}
           {answer.derivation && (
-            <div className="mt-4">
+            <div className="pt-2">
               <button
                 type="button"
                 onClick={() => setShowLadderInline((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                className="btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1 -ms-2.5 rounded-[6px] text-[13px] font-medium text-[var(--accent)] cursor-pointer"
               >
                 <Icon name="rule" size={15} />
                 <span>
-                  {showLadderInline
-                    ? 'Masquer le raisonnement et le ruban de calcul'
-                    : 'Voir le raisonnement (Faits → Règle → Calcul → Résultat)'}
+                  {showLadderInline ? t('answer.hideLadder') : t('answer.showLadder')}
                 </span>
                 <Icon
                   name="chevron-down"
-                  size={14}
+                  size={13}
                   className={`transition-transform ${showLadderInline ? 'rotate-180' : ''}`}
                 />
               </button>
@@ -269,11 +267,11 @@ export function AnswerSheet({
           )}
         </section>
 
-        {/* Section (b) EXPLICATION */}
-        <section className="py-6 border-b border-[var(--hairline)] space-y-4">
-          <div className="small-caps-label">(B) EXPLICATION</div>
+        {/* Section (B) Explanation */}
+        <section className="space-y-4 pb-6 border-b border-[var(--hairline)]">
+          <div className="small-caps-label">{t('answer.sectionB')}</div>
 
-          {/* Callouts inside explanation */}
+          {/* Inline callouts with 3px left border (Sec. 6.3) */}
           {(answer.explanation?.callouts || []).map((cal, idx) => (
             <Callout
               key={idx}
@@ -283,230 +281,209 @@ export function AnswerSheet({
               actionLabel={cal.action_label}
               onAction={
                 cal.action_tab
-                  ? () => onOpenPaneTab(cal.action_tab, { artId: cal.art_id || 'fake-art-1' })
+                  ? () => onOpenPaneTab(cal.action_tab, { artId: cal.art_id || firstArtId })
                   : undefined
               }
             />
           ))}
 
-          {/* Subsections with h3, paragraphs, verbatim quotes, and tables (§8.4) */}
-          {(answer.explanation?.sections || []).map((sec, idx) => (
-            <div key={idx} className="space-y-2.5">
-              {sec.heading && (
-                <h3 className="font-sans-ui text-[15.5px] font-semibold text-[var(--text-1)] pt-2">
-                  {formatFr(sec.heading)}
-                </h3>
-              )}
-              {(sec.paragraphs || []).map((p, pIdx) => (
-                <p
-                  key={pIdx}
-                  className="text-[15.5px] leading-[26px] text-[var(--text-1)]"
-                >
-                  {formatFr(p)}
-                </p>
-              ))}
+          {/* Subsections with h3, paragraphs, verbatim quotes, and at most one table */}
+          {(answer.explanation?.sections || []).map((sec, idx) => {
+            const headersList = Array.isArray(sec.table?.headers)
+              ? sec.table.headers
+              : pick(sec.table?.headers) || []
 
-              {/* Verbatim quoted law (§8.4) */}
-              {sec.quote && (
-                <blockquote
-                  className="my-3 ps-[18px] py-1"
-                  style={{
-                    borderInlineStartWidth: '2px',
-                    borderInlineStartStyle: sec.quote.rank === 5 ? 'dashed' : 'solid',
-                    borderInlineStartColor: `var(--rank-${sec.quote.rank || 2})`,
-                  }}
-                >
-                  <div className="font-serif-law text-[17px] leading-[28px] text-[var(--text-1)]">
-                    <span>{sec.quote.before}</span>
-                    <span className="bg-[var(--accent-wash)] px-1 py-0.5 rounded-[4px]">
-                      {sec.quote.highlight}
-                    </span>
-                    <span>{sec.quote.after}</span>
-                  </div>
-                  {sec.quote.attribution && (
-                    <footer className="mt-2 flex items-center gap-1.5 flex-wrap text-[13px] text-[var(--text-3)]">
-                      <EntityChip
-                        variant="texte"
-                        rank={sec.quote.rank}
-                        label={sec.quote.attribution.text}
-                        onClick={() =>
-                          onOpenPaneTab('citation', { artId: sec.quote.attribution.art_id })
-                        }
-                      />
-                      <EntityChip
-                        variant="article"
-                        label={sec.quote.attribution.article}
-                        onClick={() =>
-                          onOpenPaneTab('citation', { artId: sec.quote.attribution.art_id })
-                        }
-                      />
-                      <EntityChip
-                        variant="date"
-                        label={sec.quote.attribution.validity}
-                        onClick={() =>
-                          onOpenPaneTab('timemachine', { artId: sec.quote.attribution.art_id })
-                        }
-                      />
-                      <EntityChip
-                        variant="page"
-                        label={sec.quote.attribution.page}
-                        onClick={() =>
-                          onOpenPaneTab('source', { artId: sec.quote.attribution.art_id })
-                        }
-                      />
-                    </footer>
-                  )}
-                </blockquote>
-              )}
+            return (
+              <div key={idx} className="space-y-2.5">
+                {sec.heading && (
+                  <h3 className="font-sans-ui text-[15.5px] font-semibold text-[var(--text-1)] pt-1">
+                    {formatText(pick(sec.heading))}
+                  </h3>
+                )}
+                {(sec.paragraphs || []).map((p, pIdx) => (
+                  <p
+                    key={pIdx}
+                    className="text-[15px] leading-[25px] text-[var(--text-1)]"
+                  >
+                    {formatText(pick(p))}
+                  </p>
+                ))}
 
-              {/* Table inside explanation (§8.4) */}
-              {sec.table && (
-                <div className="juri-scroll overflow-x-auto pt-2">
-                  <table className="w-full text-start border-collapse">
-                    <thead>
-                      <tr className="border-b border-[var(--hairline)]">
-                        {sec.table.headers.map((h, hIdx) => (
-                          <th
-                            key={hIdx}
-                            className="py-2 px-3 text-start small-caps-label whitespace-nowrap"
-                          >
-                            {h}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {sec.table.rows.map((row, rIdx) => (
-                        <tr
-                          key={rIdx}
-                          className="h-[44px] border-b border-[var(--hairline)] text-[14px]"
-                        >
-                          {row.map((cell, cIdx) => (
-                            <td key={cIdx} className="py-2 px-3 text-[var(--text-1)]">
-                              {typeof cell === 'object' && cell.status ? (
-                                <StatusPill status={cell.status} label={cell.label} />
-                              ) : (
-                                formatFr(String(cell))
-                              )}
-                            </td>
+                {/* Verbatim quoted French corpus excerpt with "Source text · French" badge (Sec. 3, Sec. 6.3) */}
+                {sec.quote && (
+                  <blockquote
+                    className="my-3 ps-4 py-1.5 space-y-2"
+                    style={{
+                      borderInlineStartWidth: '2px',
+                      borderInlineStartStyle: sec.quote.rank === 5 ? 'dashed' : 'solid',
+                      borderInlineStartColor: `var(--rank-${sec.quote.rank || 2})`,
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] text-[var(--text-3)]">
+                        {t('common.sourceTextFr')}
+                      </span>
+                    </div>
+                    <div className="font-serif-law text-[16.5px] leading-[27px] text-[var(--text-1)]">
+                      <span>{sec.quote.before}</span>
+                      <span className="bg-[var(--accent-wash)] px-1 py-0.5 rounded-[4px]">
+                        {sec.quote.highlight}
+                      </span>
+                      <span>{sec.quote.after}</span>
+                    </div>
+                    {sec.quote.attribution && (
+                      <footer className="flex items-center gap-1.5 flex-wrap text-[12.5px] text-[var(--text-3)]">
+                        <EntityChip
+                          variant="texte"
+                          rank={sec.quote.rank}
+                          label={sec.quote.attribution.text}
+                          onClick={() =>
+                            onOpenPaneTab('citation', { artId: sec.quote.attribution.art_id })
+                          }
+                        />
+                        <EntityChip
+                          variant="article"
+                          label={sec.quote.attribution.article}
+                          onClick={() =>
+                            onOpenPaneTab('citation', { artId: sec.quote.attribution.art_id })
+                          }
+                        />
+                        <EntityChip
+                          variant="date"
+                          label={sec.quote.attribution.validity}
+                          onClick={() =>
+                            onOpenPaneTab('timemachine', { artId: sec.quote.attribution.art_id })
+                          }
+                        />
+                        <EntityChip
+                          variant="page"
+                          label={sec.quote.attribution.page}
+                          onClick={() =>
+                            onOpenPaneTab('citation', { artId: sec.quote.attribution.art_id })
+                          }
+                        />
+                      </footer>
+                    )}
+                  </blockquote>
+                )}
+
+                {sec.table && (
+                  <div className="juri-scroll overflow-x-auto pt-1">
+                    <table className="w-full text-start border-collapse">
+                      <thead>
+                        <tr className="border-b border-[var(--hairline)]">
+                          {headersList.map((h, hIdx) => (
+                            <th
+                              key={hIdx}
+                              className="py-2 px-3 text-start small-caps-label whitespace-nowrap"
+                            >
+                              {h}
+                            </th>
                           ))}
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          ))}
+                      </thead>
+                      <tbody>
+                        {(sec.table.rows || []).map((row, rIdx) => (
+                          <tr
+                            key={rIdx}
+                            className="h-[42px] border-b border-[var(--hairline)] text-[13.5px]"
+                          >
+                            {row.map((cell, cIdx) => (
+                              <td key={cIdx} className="py-2 px-3 text-[var(--text-1)]">
+                                {typeof cell === 'object' && cell !== null && cell.status ? (
+                                  <StatusPill status={cell.status} label={cell.label} />
+                                ) : (
+                                  formatText(pick(cell))
+                                )}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </section>
 
-        {/* Section (c) TEXTES CITÉS */}
-        <section id={`citations-${turn.id}`} className="py-6 border-b border-[var(--hairline)] space-y-3">
-          <div className="flex items-center justify-between">
+        {/* Section (C) Cited articles — compact list of rows, NOT big cards (Sec. 6.3) */}
+        <section
+          id={`citations-${turn.id}`}
+          className="space-y-2.5 pb-6 border-b border-[var(--hairline)]"
+        >
+          <div className="flex items-center justify-between flex-wrap gap-2">
             <span className="small-caps-label">
-              (C) TEXTES CITÉS ({(answer.citations || []).length} AVEC VERSION)
+              {t('answer.sectionC', { count: (answer.citations || []).length })}
             </span>
-            <span className="text-[12px] text-[var(--text-3)]">
-              Triés par rang de norme puis pertinence
-            </span>
+            <span className="text-[12px] text-[var(--text-3)]">{t('answer.sortedByNorm')}</span>
           </div>
 
-          <div className="space-y-3">
+          <div className="divide-y divide-[var(--hairline)] border-y border-[var(--hairline)]">
             {(answer.citations || []).map((cit) => (
               <div
                 key={cit.marker}
-                className={`rounded-[12px] p-4 bg-[var(--raised)] ${
-                  cit.is_circulaire
-                    ? 'border border-dashed border-[var(--rank-5)]'
-                    : 'border border-[var(--hairline)]'
-                }`}
+                role="button"
+                tabIndex={0}
+                onClick={() =>
+                  onOpenPaneTab('citation', {
+                    artId: cit.art_id,
+                    versionId: cit.version_id,
+                  })
+                }
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    onOpenPaneTab('citation', {
+                      artId: cit.art_id,
+                      versionId: cit.version_id,
+                    })
+                  }
+                }}
+                className="py-2.5 px-2 hover:bg-[var(--hover-wash)] transition-colors cursor-pointer space-y-1"
               >
-                <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-[5px] bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-semibold tabular-nums">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-[4px] bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-semibold tabular-nums">
                       {cit.marker}
                     </span>
                     <RankDot rank={cit.rank} />
-                    <span className="font-medium text-[14px] text-[var(--text-1)]">
-                      {cit.text_name}
+                    <span className="font-medium text-[13.5px] text-[var(--text-1)]">
+                      {formatText(pick(cit.text_name))} · {cit.article_num}
                     </span>
-                    <EntityChip
-                      variant="article"
-                      label={cit.article_num}
-                      onClick={() => onOpenPaneTab('citation', { artId: cit.art_id })}
-                    />
-                    <span className="px-2 py-0.5 rounded-full bg-[var(--sunken)] text-[12px] text-[var(--text-2)]">
-                      {formatFr(cit.version_badge)}
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--sunken)] text-[11.5px] text-[var(--text-2)]">
+                      {formatText(pick(cit.version_badge))}
                     </span>
                     {cit.is_circulaire && (
-                      <span className="px-2 py-0.5 rounded-full border border-dashed border-[var(--rank-5)] text-[11.5px] text-[var(--text-2)]">
-                        Interprétation de l&apos;administration
+                      <span className="px-2 py-0.5 rounded-full border border-dashed border-[var(--rank-5)] text-[11px] text-[var(--text-2)]">
+                        {t('answer.adminInterpretation')}
                       </span>
                     )}
                   </div>
 
-                  {/* Card quiet actions: Ouvrir, Comparer les versions, Source */}
-                  <div className="flex items-center gap-2 text-[12.5px]">
-                    <button
-                      type="button"
-                      onClick={() => onOpenPaneTab('citation', { artId: cit.art_id })}
-                      className="text-[var(--accent)] hover:underline cursor-pointer"
-                    >
-                      Ouvrir
-                    </button>
-                    <span className="text-[var(--hairline)]">·</span>
-                    <button
-                      type="button"
-                      onClick={() => onOpenPaneTab('comparatif', { artId: cit.art_id })}
-                      className="text-[var(--text-2)] hover:text-[var(--text-1)] cursor-pointer"
-                    >
-                      Comparer les versions
-                    </button>
-                    <span className="text-[var(--hairline)]">·</span>
-                    <button
-                      type="button"
-                      onClick={() => onOpenPaneTab('source', { artId: cit.art_id })}
-                      className="text-[var(--text-2)] hover:text-[var(--text-1)] cursor-pointer"
-                    >
-                      Source
-                    </button>
+                  <div className="flex items-center gap-2 text-[11.5px] text-[var(--text-3)] shrink-0">
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--sunken)] text-[10.5px]">
+                      {t('common.sourceTextFr')}
+                    </span>
+                    <span>{cit.jo_ref}</span>
+                    <span className="text-[var(--accent)] font-medium">
+                      {t('answer.openBtn')} →
+                    </span>
                   </div>
                 </div>
 
-                {/* Supporting sentence in serif with highlight wash */}
-                <p className="font-serif-law text-[16px] leading-[26px] text-[var(--text-1)] my-2">
-                  «&nbsp;
-                  <span className="bg-[var(--accent-wash)] px-1.5 py-0.5 rounded-[4px]">
-                    {cit.supporting_sentence}
-                  </span>
-                  &nbsp;»
+                <p className="font-serif-law text-[14.5px] leading-[22px] text-[var(--text-2)] ps-7 line-clamp-1">
+                  «&nbsp;{cit.supporting_sentence}&nbsp;»
                 </p>
-
-                {/* Footer metadata */}
-                <div className="mt-2.5 pt-2 border-t border-[var(--hairline)] flex items-center justify-between text-[12.5px] text-[var(--text-3)]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Icon
-                      name="seal-verified"
-                      size={14}
-                      filled={cit.validated}
-                      className="text-[var(--accent)]"
-                    />
-                    <span>
-                      {cit.validated
-                        ? `validé par ${cit.validated_by}`
-                        : 'non validé (en file de revue)'}
-                    </span>
-                  </span>
-                  <span>{formatFr(cit.jo_ref)}</span>
-                </div>
               </div>
             ))}
           </div>
         </section>
 
-        {/* Section (d) CONFIANCE ET LIMITES */}
-        <section className="pt-6 space-y-3">
-          <div className="small-caps-label">(D) CONFIANCE ET LIMITES</div>
+        {/* Section (D) Confidence and limits (Sec. 6.3) */}
+        <section className="space-y-3">
+          <div className="small-caps-label">{t('answer.sectionD')}</div>
           {answer.confidence && (
             <ConfidenceMeter
               level={answer.confidence.level}
@@ -518,79 +495,59 @@ export function AnswerSheet({
             />
           )}
         </section>
-      </motion.article>
+      </div>
 
-      {/* Receipt strip (§8.5) */}
-      <div className="flex items-center justify-between flex-wrap gap-2 px-1 text-[13px] text-[var(--text-3)] tabular-nums">
-        <div className="flex items-center gap-1.5 flex-wrap">
+      {/* Quiet action row under the answer: small ghost buttons for Time Machine, Compare versions, Copy, and Proof (Sec. 6.3) */}
+      <div className="pt-2 border-t border-[var(--hairline)] flex items-center justify-between flex-wrap gap-2">
+        <div className="flex items-center gap-1 flex-wrap">
+          <button
+            type="button"
+            onClick={() => onOpenPaneTab('timemachine', { artId: firstArtId })}
+            className="btn-ghost h-8 px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-[12.5px] cursor-pointer"
+          >
+            <Icon name="time-machine" size={14} />
+            <span>{t('answer.timeMachineBtn')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenPaneTab('comparatif', { artId: firstArtId })}
+            className="btn-ghost h-8 px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-[12.5px] cursor-pointer"
+          >
+            <Icon name="redline" size={14} />
+            <span>{t('answer.compareBtn')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="btn-ghost h-8 px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-[12.5px] cursor-pointer"
+          >
+            <Icon name="copy" size={14} />
+            <span>{t('answer.copy')}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => onOpenPaneTab('preuve', { turnId: turn.id })}
-            className="hover:text-[var(--accent)] hover:underline cursor-pointer"
+            className="btn-ghost h-8 px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-[12.5px] text-[var(--accent)] font-medium cursor-pointer"
           >
-            6/6 contrôles
+            <Icon name="seal-verified" size={14} />
+            <span>{t('answer.openProof')}</span>
           </button>
-          <span>·</span>
-          <a
-            href={`#citations-${turn.id}`}
-            className="hover:text-[var(--accent)] hover:underline"
-          >
-            {(answer.citations || []).length} source(s)
-          </a>
-          <span>·</span>
-          <span>en vigueur au {turn.retained_date || "aujourd'hui"}</span>
-          <span>·</span>
-          <span>{turn.work_log?.total_duration || '4,2 s'}</span>
-          <span>·</span>
-          <span>{turn.work_log?.model_calls || 2} appels au modèle</span>
-          <span>·</span>
-          <span>{turn.work_log?.code_steps || 7} étapes de code</span>
-          {turn.work_log?.regenerations > 0 && (
-            <>
-              <span>·</span>
-              <span className="text-[var(--ambre)]">
-                {turn.work_log.regenerations} régénération
-              </span>
-            </>
-          )}
-        </div>
 
-        {/* Answer actions (§8.3) */}
-        <div className="flex items-center gap-3 text-[12.5px]">
-          <span>{turn.time_ago}</span>
-          <button
-            type="button"
-            onClick={handleCopyPlain}
-            className="hover:text-[var(--text-1)] inline-flex items-center gap-1 cursor-pointer"
-          >
-            <Icon name="copy" size={13} />
-            <span>Copier</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleCopyWithCitations}
-            className="hover:text-[var(--text-1)] cursor-pointer"
-          >
-            Copier avec citations
-          </button>
-          <button
-            type="button"
-            onClick={() => onReplayTurn && onReplayTurn(turn.id)}
-            className="hover:text-[var(--text-1)] cursor-pointer"
-          >
-            Rejouer
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenPaneTab('preuve', { turnId: turn.id })}
-            className="text-[var(--accent)] hover:underline cursor-pointer font-medium"
-          >
-            Ouvrir la preuve
-          </button>
           {copiedNotice && (
-            <span className="text-[var(--accent)] font-medium">{copiedNotice}</span>
+            <span className="text-[12px] text-[var(--accent)] font-medium ms-1">
+              {copiedNotice}
+            </span>
           )}
         </div>
+
+        <span className="text-[12px] text-[var(--text-3)] tabular-nums">
+          {t('answer.receiptChecks')} ·{' '}
+          {t('answer.receiptSources', { count: (answer.citations || []).length })} ·{' '}
+          {formatText(pick(turn.work_log?.total_duration))}
+        </span>
       </div>
     </div>
   )
