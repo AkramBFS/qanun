@@ -10,9 +10,11 @@ class ArticleDraft(BaseModel):
     """Draft representation of an article extracted from legal text.
 
     Inputs:
-        number: Normalized label, e.g. '33' or '33 bis'.
+        number: Normalized label, e.g. '33', '33 bis', or '73-1'.
         base_number: Integer base number of the article.
+        sub_number: Integer sub-article number (e.g. 1 in 73-1), or None.
         suffix: Suffix string like 'bis', 'ter' in lowercase, or None.
+        unit: Document partition unit ('main' or 'front').
         content: Paragraphs joined by a newline.
         paragraphs: List of best-effort alineas.
         heading_path: Structural headings hierarchy leading to this article.
@@ -41,7 +43,9 @@ class ArticleDraft(BaseModel):
 
     number: str
     base_number: int
+    sub_number: int | None = None
     suffix: str | None = None
+    unit: str = "main"
     content: str
     paragraphs: list[str]
     heading_path: list[str]

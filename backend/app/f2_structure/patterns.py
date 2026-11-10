@@ -7,7 +7,7 @@ ARTICLE_HEADER_RE = re.compile(
     r"""^\s*
     (?P<label>Art(?:icle)?|ART(?:ICLE)?)\.?
     \s*
-    (?:(?P<num>\d{1,3})|(?P<premier>[Pp]remier))
+    (?:(?P<num>\d{1,3})(?:-(?P<sub>\d{1,2}))?(?!-\d)|(?P<premier>[Pp]remier)|(?P<ocr_one>[lI](?=er\b)))
     (?:\s*(?P<ord>er|ère))?
     (?:[\s.]*(?P<suffix>(?i:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies))\b)?
     \s*
@@ -21,7 +21,7 @@ ARTICLE_BARE_RE = re.compile(
     r"""^\s*
     (?P<label>Art(?:icle)?|ART(?:ICLE)?)\.?
     \s*
-    (?:(?P<num>\d{1,3})|(?P<premier>[Pp]remier))
+    (?:(?P<num>\d{1,3})(?:-(?P<sub>\d{1,2}))?(?!-\d)|(?P<premier>[Pp]remier)|(?P<ocr_one>[lI](?=er\b)))
     (?:\s*(?P<ord>er|ère))?
     (?:[\s.]*(?P<suffix>(?i:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies))\b)?
     \s*
@@ -54,6 +54,11 @@ ENUM_MARKER_RE = re.compile(r"^(?:\d{1,2}\s*(?:°|\)|\.|-)|[a-z]\)|[-–•·])\
 ROMAN_RE = re.compile(r"^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$")
 
 WORD_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]+")
+
+BARE_MARKER_RE = re.compile(
+    r"^\s*(?:Art|ART)(?:icle|ICLE)?\.?\s*\d{1,3}"
+    r"(?:\s*(?i:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies))?\s*$"
+)
 
 _LEVEL_MAP = {
     "TITRE": 1,
@@ -150,6 +155,7 @@ class HeaderMatch:
         rest: Trailing line text following the separator.
         weak: True if line is bare or rest starts with lowercase character.
         bare: True if matched by bare header pattern without rest.
+        sub: Integer sub-article number (e.g. 1 in 73-1), or None.
 
     Outputs:
         HeaderMatch instance.
@@ -165,6 +171,7 @@ class HeaderMatch:
     rest: str
     weak: bool
     bare: bool
+    sub: int | None = None
 
 
 # @feature F2.1 match_article_header - parse and validate article header syntax
@@ -186,18 +193,44 @@ def match_article_header(text: str) -> HeaderMatch | None:
     """
     m = ARTICLE_HEADER_RE.match(text)
     if m:
-        base = 1 if m.group("premier") else int(m.group("num"))
+        if m.group("premier") or m.group("ocr_one"):
+            base = 1
+        else:
+            base = int(m.group("num"))
+        raw_sub = m.group("sub")
+        sub = int(raw_sub) if raw_sub else None
         raw_sfx = m.group("suffix")
         suffix = raw_sfx.lower() if raw_sfx else None
+        if sub is not None and suffix is not None:
+            return None
         rest = m.group("rest").strip()
         weak = bool(rest and rest[0].islower())
-        return HeaderMatch(base=base, suffix=suffix, rest=rest, weak=weak, bare=False)
+        return HeaderMatch(
+            base=base,
+            suffix=suffix,
+            rest=rest,
+            weak=weak,
+            bare=False,
+            sub=sub,
+        )
 
     mb = ARTICLE_BARE_RE.match(text)
     if mb:
-        base = 1 if mb.group("premier") else int(mb.group("num"))
+        if mb.group("sub") is not None:
+            return None
+        if mb.group("premier") or mb.group("ocr_one"):
+            base = 1
+        else:
+            base = int(mb.group("num"))
         raw_sfx = mb.group("suffix")
         suffix = raw_sfx.lower() if raw_sfx else None
-        return HeaderMatch(base=base, suffix=suffix, rest="", weak=True, bare=True)
+        return HeaderMatch(
+            base=base,
+            suffix=suffix,
+            rest="",
+            weak=True,
+            bare=True,
+            sub=None,
+        )
 
     return None

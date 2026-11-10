@@ -99,6 +99,7 @@ class SegmentationResult(BaseModel):
         removed_lines: Discarded header/footer lines.
         n_pages: Total number of pages processed.
         dehyphenated_count: Number of hyphenated line wraps rejoined.
+        unit: Document unit identifier ('main' or 'front').
 
     Outputs:
         SegmentationResult instance.
@@ -120,3 +121,27 @@ class SegmentationResult(BaseModel):
     removed_lines: list[RemovedLine] = Field(default_factory=list)
     n_pages: int = 0
     dehyphenated_count: int = 0
+    unit: str = "main"
+
+
+# @feature F2.1 DocumentSegmentation - segmentation container for front and main units
+# @tests   backend/tests/f2_structure/test_normalize.py
+# @demo    make demo F=F2.1
+class DocumentSegmentation(BaseModel):
+    """Container for complete document segmentation split into front matter and main law.
+
+    Inputs:
+        front: SegmentationResult for front matter, or None if absent.
+        main: SegmentationResult for the main law body.
+
+    Outputs:
+        DocumentSegmentation instance.
+
+    Example:
+        >>> doc = DocumentSegmentation(front=None, main=SegmentationResult())
+        >>> doc.main.n_pages
+        0
+    """
+
+    front: SegmentationResult | None = None
+    main: SegmentationResult
