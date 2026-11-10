@@ -86,3 +86,53 @@ def test_article_header_never_removed_even_in_zone() -> None:
     art_kept = [line for line in lines if line.text == art]
     assert len(art_kept) == 4
     assert not any(r.text == art for r in removed)
+
+
+def test_fuzzy_running_header_removed() -> None:
+    """A zone header variant with one extra letter is removed with fuzzy reason."""
+    base_hdr = "JOURNAL OFFICIEL DE LA REPUBLIQUE"
+    typo_hdr = "JOURNAL OFFICIEL DE LA REPUBLIQUEX"
+    pages = [
+        PageText(number=1, text=f"{base_hdr}\nL1\nL2\nMid\nB1\nB2\nB3"),
+        PageText(number=2, text=f"{typo_hdr}\nL1\nL2\nMid\nB1\nB2\nB3"),
+        PageText(number=3, text=f"{base_hdr}\nL1\nL2\nMid\nB1\nB2\nB3"),
+        PageText(number=4, text=f"{base_hdr}\nL1\nL2\nMid\nB1\nB2\nB3"),
+    ]
+    lines, removed = normalize_pages(pages)
+    fuzzy_removed = [r for r in removed if r.reason == "repeated_header_footer_fuzzy"]
+    assert len(fuzzy_removed) == 1
+    assert fuzzy_removed[0].text == typo_hdr
+    assert fuzzy_removed[0].page == 2
+    assert not any(line_item.text == typo_hdr for line_item in lines)
+
+
+def test_bare_markers_removed_when_strict_headers_ge_20() -> None:
+    """Bare markers are removed when strict headers count is >= 20."""
+    # 25 pages, each with a strict header and one page with a bare marker "Art. 9" in middle
+    pages = [
+        PageText(number=i, text=f"Art. {i} - Dispositions pour article {i}\nTexte alinea")
+        for i in range(1, 26)
+    ]
+    # Add bare marker to page 5
+    pages[4] = PageText(
+        number=5,
+        text="Art. 5 - Dispositions pour article 5\nArt. 9\nTexte alinea",
+    )
+    lines, removed = normalize_pages(pages)
+    marker_removed = [r for r in removed if r.reason == "running_article_marker"]
+    assert len(marker_removed) == 1
+    assert marker_removed[0].text == "Art. 9"
+    assert not any(line_item.text == "Art. 9" for line_item in lines)
+
+
+def test_bare_markers_kept_when_strict_headers_lt_20() -> None:
+    """Bare markers are retained when document has fewer than 20 strict headers."""
+    pages = [
+        PageText(number=1, text="Art. 1 - Dispositions un\nTexte un"),
+        PageText(number=2, text="Art. 2 - Dispositions deux\nArt. 9\nTexte deux"),
+        PageText(number=3, text="Art. 3 - Dispositions trois\nTexte trois"),
+    ]
+    lines, removed = normalize_pages(pages)
+    marker_removed = [r for r in removed if r.reason == "running_article_marker"]
+    assert len(marker_removed) == 0
+    assert any(line_item.text == "Art. 9" for line_item in lines)

@@ -1,5 +1,6 @@
 """Text normalization and header/footer removal for legal documents (Feature F2.1)."""
 
+import difflib
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -7,8 +8,8 @@ from dataclasses import dataclass
 from app.f1_collect.pdf_text import PageText
 from app.f2_structure.models import RemovedLine
 from app.f2_structure.patterns import (
-    ARTICLE_BARE_RE,
     ARTICLE_HEADER_RE,
+    BARE_MARKER_RE,
     HEADING_RE,
     PAGE_NUMBER_RES,
 )
@@ -86,11 +87,52 @@ def _zone_key(text: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
-def _is_protected_header(text: str) -> bool:
-    """Check whether a line matches article or heading patterns and must never be deleted."""
-    return bool(
-        ARTICLE_HEADER_RE.match(text) or ARTICLE_BARE_RE.match(text) or HEADING_RE.match(text)
-    )
+def _is_strict_header(text: str) -> bool:
+    """Check whether a line matches article header pattern with non-empty rest."""
+    m = ARTICLE_HEADER_RE.match(text)
+    return bool(m and m.group("rest").strip())
+
+
+def _is_protected(text: str) -> bool:
+    """Check whether a line is a strict article header or heading that must never be removed."""
+    return bool(_is_strict_header(text) or HEADING_RE.match(text))
+
+
+def _count_strict_headers(cleaned_per_page: list[list[str]]) -> int:
+    """Count lines across all pages matching ARTICLE_HEADER_RE with non-empty rest."""
+    return sum(1 for lines in cleaned_per_page for line in lines if _is_strict_header(line))
+
+
+def _filter_line(
+    text: str,
+    idx: int,
+    zone: set[int],
+    page: int,
+    repeated_keys: set[str],
+    remove_bare: bool,
+) -> tuple[Line | None, RemovedLine | None]:
+    """Determine whether to retain a line or record it as a removed line."""
+    if not text:
+        return Line(text=text, page=page), None
+
+    if BARE_MARKER_RE.match(text):
+        if remove_bare:
+            return None, RemovedLine(page=page, text=text, reason="running_article_marker")
+        return Line(text=text, page=page), None
+
+    if _is_protected(text):
+        return Line(text=text, page=page), None
+
+    if idx in zone:
+        k = _zone_key(text)
+        if k in repeated_keys:
+            return None, RemovedLine(page=page, text=text, reason="repeated_header_footer")
+        if any(difflib.SequenceMatcher(None, k, fk).ratio() >= 0.9 for fk in repeated_keys):
+            return None, RemovedLine(page=page, text=text, reason="repeated_header_footer_fuzzy")
+        if any(pat.match(text) for pat in PAGE_NUMBER_RES):
+            return None, RemovedLine(page=page, text=text, reason="page_number")
+
+    return Line(text=text, page=page), None
 
 
 # @feature F2.1 normalize_pages - clean text and filter headers/footers
@@ -117,10 +159,7 @@ def normalize_pages(pages: list[PageText]) -> tuple[list[Line], list[RemovedLine
 
     for page_idx, lines in enumerate(cleaned_per_page):
         non_empty = [i for i, line in enumerate(lines) if line != ""]
-        if len(non_empty) <= 6:
-            zone = set(non_empty)
-        else:
-            zone = set(non_empty[:3] + non_empty[-3:])
+        zone = set(non_empty if len(non_empty) <= 6 else non_empty[:3] + non_empty[-3:])
         zone_indices_per_page.append(zone)
 
         for i in zone:
@@ -131,6 +170,7 @@ def normalize_pages(pages: list[PageText]) -> tuple[list[Line], list[RemovedLine
     # Threshold: at least max(3, 30% of pages)
     min_pages = max(3.0, 0.30 * len(pages))
     repeated_keys = {k for k, p_set in key_page_occurrences.items() if len(p_set) >= min_pages}
+    remove_bare = _count_strict_headers(cleaned_per_page) >= 20
 
     result_lines: list[Line] = []
     removed_lines: list[RemovedLine] = []
@@ -138,18 +178,10 @@ def normalize_pages(pages: list[PageText]) -> tuple[list[Line], list[RemovedLine
     for page_obj, lines, zone in zip(pages, cleaned_per_page, zone_indices_per_page, strict=True):
         pno = page_obj.number
         for idx, line_text in enumerate(lines):
-            if idx in zone and not _is_protected_header(line_text):
-                k = _zone_key(line_text)
-                if k in repeated_keys:
-                    removed_lines.append(
-                        RemovedLine(page=pno, text=line_text, reason="repeated_header_footer")
-                    )
-                    continue
-                if any(pat.match(line_text) for pat in PAGE_NUMBER_RES):
-                    removed_lines.append(
-                        RemovedLine(page=pno, text=line_text, reason="page_number")
-                    )
-                    continue
-            result_lines.append(Line(text=line_text, page=pno))
+            line_out, removed = _filter_line(line_text, idx, zone, pno, repeated_keys, remove_bare)
+            if removed:
+                removed_lines.append(removed)
+            if line_out is not None:
+                result_lines.append(line_out)
 
     return result_lines, removed_lines
