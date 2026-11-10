@@ -499,7 +499,6 @@ export function AskSurface({
   retrievalOnly,
   maintenanceMode,
   corpusEmptyMode,
-  corpusStats,
   corpusTexts = [],
   demoQuestions = [],
   onSelectDemoTurn,
@@ -619,7 +618,7 @@ export function AskSurface({
                 key={dq.id}
                 type="button"
                 onClick={() => onSelectDemoTurn(dq.turn_id)}
-                className="group text-start p-3 rounded-[10px] bg-[var(--sunken)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] transition-colors cursor-pointer flex flex-col justify-between gap-1"
+                className="group text-start p-3 rounded-[10px] bg-transparent hover:bg-[var(--hover-wash)] border border-[var(--hairline)] transition-colors cursor-pointer flex flex-col justify-between gap-1"
               >
                 <span className="text-[12px] font-medium text-[var(--text-2)] group-hover:text-[var(--text-1)] flex items-center justify-between gap-2">
                   <span>{formatText(pick(dq.label))}</span>
@@ -639,7 +638,7 @@ export function AskSurface({
                   key={dq.id}
                   type="button"
                   onClick={() => onSelectDemoTurn(dq.turn_id)}
-                  className="group text-start p-3 rounded-[10px] bg-[var(--sunken)] hover:bg-[var(--hover-wash)] border border-[var(--hairline)] transition-colors cursor-pointer flex flex-col justify-between gap-1"
+                  className="group text-start p-3 rounded-[10px] bg-transparent hover:bg-[var(--hover-wash)] border border-[var(--hairline)] transition-colors cursor-pointer flex flex-col justify-between gap-1"
                 >
                   <span className="text-[12px] font-medium text-[var(--text-2)] group-hover:text-[var(--text-1)] flex items-center justify-between gap-2">
                     <span>{formatText(pick(dq.label))}</span>
@@ -654,19 +653,6 @@ export function AskSurface({
               ))}
             </div>
           )}
-        </div>
-
-        {/* Single quiet corpus footer line */}
-        <div className="mt-7 inline-flex items-center gap-1.5 text-[12px] text-[var(--text-3)] text-center">
-          <Icon name="seal-verified" size={13} filled={false} />
-          <span>
-            {t('empty.corpusSummary', {
-              texts: corpusStats?.texts_count || '‹n›',
-              articles: corpusStats?.articles_count || '‹n›',
-              versions: corpusStats?.versions_count || '‹n›',
-              date: corpusStats?.last_updated || '‹date›',
-            })}
-          </span>
         </div>
       </div>
     )
