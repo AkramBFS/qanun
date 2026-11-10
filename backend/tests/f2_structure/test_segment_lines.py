@@ -133,7 +133,7 @@ def test_abrogated_marker_detected() -> None:
         "Art. 13 - Texte en vigueur."
     )
     lines = make_lines_from_text(text)
-    res = segment_lines(lines)
+    res = segment_lines(lines, start_base=11)
     art_12 = res.articles[1]
     assert art_12.number == "12"
     assert art_12.is_abrogated_marker is True
@@ -150,7 +150,7 @@ def test_suffix_ordering() -> None:
         "Art. 34 - Texte 34."
     )
     lines = make_lines_from_text(text)
-    res = segment_lines(lines)
+    res = segment_lines(lines, start_base=33)
     assert [a.number for a in res.articles] == ["33", "33 bis", "33 ter", "34"]
 
 
@@ -256,3 +256,72 @@ def test_nothing_is_lost_multiset_words() -> None:
     # Check that all non-header content words exist in output
     for word in ("sources", "premier", "statut", "deuxieme", "contrat", "officielle"):
         assert output_counter[word] == input_counter[word]
+
+
+def test_reflow_specific_cases() -> None:
+    """Verify reflow cases: ap-porter -> apporter, au-delà, délai-congé, or-ganisme -> organisme."""
+    lines = [
+        "A charge d'ap-",
+        "porter la preuve.",
+        "Le délai-",
+        "congé accordé.",
+        "Au sein de cet or-",
+        "ganisme employeur.",
+        "Le séjour au-",
+        "delà des limites.",
+    ]
+    vocab = {
+        "charge",
+        "porter",
+        "preuve",
+        "délai",
+        "congé",
+        "accordé",
+        "au",
+        "sein",
+        "organisme",
+        "employeur",
+        "delà",
+        "limites",
+    }
+    paras, dehyphens = reflow(lines, vocab, 80)
+    joined = " \n ".join(paras)
+    assert "apporter" in joined
+    assert "ap-porter" not in joined
+    assert "délai-congé" in joined
+    assert "organisme" in joined
+    assert "or-ganisme" not in joined
+    assert "au-delà" in joined
+    assert dehyphens == 2
+
+
+def test_two_text_document_units() -> None:
+    """Document with front matter Art 54-56 and main law 1-3 segments cleanly into units."""
+    front_text = (
+        "=== page 1 ===\n"
+        "CONSTITUTION PREAMBULE\n"
+        "Art. 54 - Premier article constitutionnel.\n"
+        "Art. 55 - Deuxième article constitutionnel.\n"
+        "Art. 56 - Troisième article constitutionnel."
+    )
+    main_text = (
+        "=== page 2 ===\n"
+        "TITRE I - Objet\n"
+        "Article ler - Premier article de loi.\n"
+        "Art. 2 - Deuxième article de loi.\n"
+        "Art. 3 - Troisième article de loi.\n"
+        "Fait à Alger, le 21 avril 1990."
+    )
+    lines_front = make_lines_from_text(front_text)
+    lines_main = make_lines_from_text(main_text)
+
+    res_front = segment_lines(lines_front, start_base=None, unit="front")
+    res_main = segment_lines(lines_main, start_base=1, unit="main")
+
+    assert res_front.unit == "front"
+    assert [a.number for a in res_front.articles] == ["54", "55", "56"]
+    assert all(a.unit == "front" for a in res_front.articles)
+
+    assert res_main.unit == "main"
+    assert [a.number for a in res_main.articles] == ["1", "2", "3"]
+    assert all(a.unit == "main" for a in res_main.articles)

@@ -11,12 +11,18 @@ def _make_candidate(
     suffix: str | None = None,
     weak: bool = False,
     bare: bool = False,
+    sub: int | None = None,
 ) -> Candidate:
     """Helper to synthesize a Candidate with minimal boilerplate."""
     match = HeaderMatch(
-        base=base, suffix=suffix, rest="" if bare else "Texte", weak=weak, bare=bare
+        base=base, suffix=suffix, rest="" if bare else "Texte", weak=weak, bare=bare, sub=sub
     )
-    label = f"Art. {base}" + (f" {suffix}" if suffix else "")
+    if sub:
+        label = f"Art. {base}-{sub}"
+    elif suffix:
+        label = f"Art. {base} {suffix}"
+    else:
+        label = f"Art. {base}"
     return Candidate(line_index=idx, page=1, match=match, line_text=label)
 
 
@@ -84,7 +90,7 @@ def test_select_headers_suffix_chain() -> None:
         _make_candidate(4, 34, "bis"),
     ]
     lines = [Line(c.line_text, 1) for c in cands]
-    acc, rej = select_headers(cands, lines)
+    acc, rej = select_headers(cands, lines, start_base=33)
     assert len(acc) == 5
     assert len(rej) == 0
 
@@ -139,3 +145,77 @@ def test_select_headers_weak_candidate_handling() -> None:
     assert [a.match.base for a in acc_bad] == [1]
     assert len(rej_bad) >= 1
     assert rej_bad[0].reason == "weak_out_of_sequence"
+
+
+def test_sub_articles_sequence() -> None:
+    """Sub-articles 73, 73-1, 73-2, 74 accepted in that order."""
+    cands = [
+        _make_candidate(0, 73),
+        _make_candidate(1, 73, sub=1),
+        _make_candidate(2, 73, sub=2),
+        _make_candidate(3, 74),
+    ]
+    lines = [Line(c.line_text, 1) for c in cands]
+    acc, rej = select_headers(cands, lines, start_base=73)
+    assert len(acc) == 4
+    assert len(rej) == 0
+    assert [(a.match.base, a.match.sub) for a in acc] == [
+        (73, None),
+        (73, 1),
+        (73, 2),
+        (74, None),
+    ]
+
+
+def test_sub_jump_rejected() -> None:
+    """Candidate 73-2 directly following 73 is rejected with reason sub_jump."""
+    cands = [
+        _make_candidate(0, 73),
+        _make_candidate(1, 73, sub=2),
+        _make_candidate(2, 74),
+    ]
+    lines = [Line(c.line_text, 1) for c in cands]
+    acc, rej = select_headers(cands, lines, start_base=73)
+    assert len(acc) == 2
+    assert [a.match.base for a in acc] == [73, 74]
+    assert len(rej) == 1
+    assert rej[0].reason == "sub_jump"
+
+
+def test_sub_without_base_rejected() -> None:
+    """Candidate 74-1 directly following 73 is rejected with reason sub_without_base."""
+    cands = [
+        _make_candidate(0, 73),
+        _make_candidate(1, 74, sub=1),
+        _make_candidate(2, 74),
+    ]
+    lines = [Line(c.line_text, 1) for c in cands]
+    acc, rej = select_headers(cands, lines, start_base=73)
+    assert len(acc) == 2
+    assert [a.match.base for a in acc] == [73, 74]
+    assert len(rej) == 1
+    assert rej[0].reason == "sub_without_base"
+
+
+def test_start_logic_start_base_1_vs_none() -> None:
+    """Art. 54 before Art. 1 rejected under start_base=1; accepted under start_base=None."""
+    cands = [
+        _make_candidate(0, 54),
+        _make_candidate(1, 55),
+        _make_candidate(2, 1),
+        _make_candidate(3, 2),
+    ]
+    lines = [Line(c.line_text, 1) for c in cands]
+
+    # start_base=1: 54 and 55 rejected before_start; 1 and 2 accepted
+    acc1, rej1 = select_headers(cands, lines, start_base=1)
+    assert [a.match.base for a in acc1] == [1, 2]
+    assert [r.reason for r in rej1] == ["before_start", "before_start"]
+
+    # start_base=None: 54 accepted as confirmed start (followed by 55);
+    # then 1 rejected backwards; 2 accepted
+    cands_front = [_make_candidate(0, 54), _make_candidate(1, 55)]
+    lines_front = [Line(c.line_text, 1) for c in cands_front]
+    acc_none, rej_none = select_headers(cands_front, lines_front, start_base=None)
+    assert [a.match.base for a in acc_none] == [54, 55]
+    assert len(rej_none) == 0

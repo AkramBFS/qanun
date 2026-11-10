@@ -6,12 +6,14 @@ from pathlib import Path
 from app.common.models import ArticleDraft
 from app.f1_collect.pdf_text import extract_pages
 from app.f2_structure.models import (
+    DocumentSegmentation,
     Heading,
     RejectedCandidate,
     SegmentationResult,
 )
 from app.f2_structure.normalize import Line, normalize_pages
 from app.f2_structure.patterns import (
+    ARTICLE_HEADER_RE,
     CLOSING_RE,
     ENUM_MARKER_RE,
     WORD_RE,
@@ -122,40 +124,112 @@ def _build_context(line_index: int, lines: list[Line], fallback_text: str) -> st
 # @tests   backend/tests/f2_structure/test_select_headers.py
 # @demo    make demo F=F2.1
 def select_headers(
-    candidates: list[Candidate], lines: list[Line]
+    candidates: list[Candidate],
+    lines: list[Line],
+    start_base: int | None = 1,
+    accept_bare: bool = False,
 ) -> tuple[list[Accepted], list[RejectedCandidate]]:
     """Filter and order candidate headers enforcing monotonic numbering rules.
 
     Inputs:
         candidates: List of Candidate objects in document order.
         lines: Normalized document Line objects used for context windows.
+        start_base: Required base number for starting header (1 for main, None for front).
+        accept_bare: Whether bare article headers are permitted (default False).
 
     Outputs:
         Tuple of (accepted headers list, rejected candidates list).
 
     Example:
-        >>> m = HeaderMatch(1, None, "", False, False)
-        >>> cand = [Candidate(0, 1, m, "Art. 1")]
-        >>> acc, rej = select_headers(cand, [Line("Art. 1", 1)])
+        >>> m = HeaderMatch(1, None, "Texte", False, False)
+        >>> cand = [Candidate(0, 1, m, "Art. 1 - Texte")]
+        >>> acc, rej = select_headers(cand, [Line("Art. 1 - Texte", 1)])
         >>> len(acc)
         1
     """
     last_base = 0
+    last_sub = 0
     last_rank = 0
+    has_started = False
     accepted: list[Accepted] = []
     rejected: list[RejectedCandidate] = []
 
     for idx, cand in enumerate(candidates):
-        expected = last_base + 1
+        if cand.match.bare and not accept_bare:
+            ctx = _build_context(cand.line_index, lines, cand.line_text)
+            rejected.append(
+                RejectedCandidate(
+                    page=cand.page,
+                    line_text=cand.line_text,
+                    reason="bare_header_disabled",
+                    context=ctx,
+                )
+            )
+            continue
+
         base = cand.match.base
+        sub = cand.match.sub
         suffix = cand.match.suffix
         rank = _SUFFIX_RANKS.get(suffix, 0)
 
-        # 1. Classify candidate
-        if base == expected and suffix is None:
-            classification = "next"
-        elif last_base > 0 and base == last_base and rank > last_rank:
+        if not has_started:
+            can_start = False
+            if isinstance(start_base, int):
+                if base == start_base and suffix is None and sub is None:
+                    can_start = True
+            else:
+                if suffix is None and sub is None and idx + 1 < len(candidates):
+                    nxt = candidates[idx + 1].match
+                    if nxt.base == base + 1 and nxt.suffix is None and nxt.sub is None:
+                        can_start = True
+
+            if not can_start:
+                ctx = _build_context(cand.line_index, lines, cand.line_text)
+                rejected.append(
+                    RejectedCandidate(
+                        page=cand.page,
+                        line_text=cand.line_text,
+                        reason="before_start",
+                        context=ctx,
+                    )
+                )
+                continue
+
+            has_started = True
+            last_base = base
+            last_sub = 0
+            last_rank = 0
+            flags: list[str] = []
+            if cand.match.weak:
+                flags.append("weak_header")
+            if cand.match.bare:
+                flags.append("bare_header")
+            accepted.append(
+                Accepted(
+                    line_index=cand.line_index,
+                    page=cand.page,
+                    match=cand.match,
+                    flags=flags,
+                )
+            )
+            continue
+
+        expected = last_base + 1
+        classification: str
+
+        if base == last_base and suffix is None and sub is not None:
+            if sub == last_sub + 1:
+                classification = "sub_next"
+            elif sub > last_sub + 1:
+                classification = "sub_jump"
+            else:
+                classification = "backwards"
+        elif base == last_base and suffix is not None and sub is None and rank > last_rank:
             classification = "suffix_next"
+        elif base == expected and suffix is None and sub is None:
+            classification = "next"
+        elif base == expected and sub is not None:
+            classification = "sub_without_base"
         elif base == expected and suffix is not None:
             classification = "suffix_without_base"
         elif base > expected:
@@ -163,14 +237,13 @@ def select_headers(
         else:
             classification = "backwards"
 
-        # 2. Check rejection conditions
-        if classification == "suffix_without_base":
+        if classification in ("sub_jump", "sub_without_base", "suffix_without_base"):
             ctx = _build_context(cand.line_index, lines, cand.line_text)
             rejected.append(
                 RejectedCandidate(
                     page=cand.page,
                     line_text=cand.line_text,
-                    reason="suffix_without_base",
+                    reason=classification,
                     context=ctx,
                 )
             )
@@ -190,12 +263,15 @@ def select_headers(
 
         if classification == "jump":
             can_jump = False
-            if idx + 1 < len(candidates):
+            if sub is None and idx + 1 < len(candidates):
                 nxt = candidates[idx + 1].match
-                if (nxt.base == base + 1 and nxt.suffix is None) or (
-                    nxt.base == base and nxt.suffix is not None
+                if (
+                    (nxt.base == base + 1 and nxt.suffix is None and nxt.sub is None)
+                    or (nxt.base == base and nxt.suffix is not None)
+                    or (nxt.base == base and nxt.sub == 1)
                 ):
                     can_jump = True
+
             if not can_jump:
                 ctx = _build_context(cand.line_index, lines, cand.line_text)
                 rejected.append(
@@ -208,8 +284,7 @@ def select_headers(
                 )
                 continue
 
-        # 3. Weak candidate gate
-        if cand.match.weak and classification not in ("next", "suffix_next"):
+        if cand.match.weak and classification not in ("next", "suffix_next", "sub_next"):
             ctx = _build_context(cand.line_index, lines, cand.line_text)
             rejected.append(
                 RejectedCandidate(
@@ -221,8 +296,7 @@ def select_headers(
             )
             continue
 
-        # 4. Accept
-        flags: list[str] = []
+        flags = []
         if classification == "jump":
             if expected == base - 1:
                 flags.append(f"gap_before:{expected}")
@@ -241,22 +315,36 @@ def select_headers(
                 flags=flags,
             )
         )
-        last_base = base
-        last_rank = rank
+        if classification == "sub_next":
+            last_sub = sub
+        elif classification == "suffix_next":
+            last_rank = rank
+            last_sub = 0
+        else:
+            last_base = base
+            last_sub = 0
+            last_rank = 0
 
     return accepted, rejected
 
 
 def _build_vocab(lines: list[Line]) -> set[str]:
-    """Collect lowercase words excluding trailing hyphenated words from vocabulary."""
+    """Collect lowercase words excluding hyphen-split pieces from vocabulary."""
     vocab: set[str] = set()
+    prev_ended_hyphen = False
     for line in lines:
         text = line.text
         if not text:
+            prev_ended_hyphen = False
             continue
         words = WORD_RE.findall(text.lower())
+        if prev_ended_hyphen and words and line.text and line.text[0].islower():
+            words = words[1:]
         if text.endswith("-") and words:
             words = words[:-1]
+            prev_ended_hyphen = True
+        else:
+            prev_ended_hyphen = False
         vocab.update(words)
     return vocab
 
@@ -326,18 +414,22 @@ def reflow(lines: list[str], vocab: set[str], full_width: int) -> tuple[list[str
             curr_para.endswith("-")
             and len(curr_para) >= 2
             and curr_para[-2].isalpha()
+            and line
             and line[0].islower()
         ):
             words_a = WORD_RE.findall(curr_para[:-1])
             words_b = WORD_RE.findall(line)
-            last_a = words_a[-1] if words_a else ""
-            first_b = words_b[0] if words_b else ""
-            candidate = f"{last_a}{first_b}".lower()
-            if candidate in vocab:
+            prefix = words_a[-1] if words_a else ""
+            suffix = words_b[0] if words_b else ""
+            joined = f"{prefix}{suffix}".lower()
+            keep_hyphen = (
+                prefix.lower() in vocab and suffix.lower() in vocab and joined not in vocab
+            )
+            if keep_hyphen:
+                curr_para = curr_para + line
+            else:
                 curr_para = curr_para[:-1] + line
                 dehyphen_count += 1
-            else:
-                curr_para = curr_para + line
         else:
             curr_para = f"{curr_para} {line}"
 
@@ -355,12 +447,20 @@ def _finalize_article(
     full_width: int,
     is_last: bool,
     has_closing: bool,
+    unit: str,
 ) -> tuple[ArticleDraft, int]:
     """Turn open article buffer into finalized ArticleDraft instance."""
     acc = open_art.accepted
     base = acc.match.base
+    sub = acc.match.sub
     suffix = acc.match.suffix
-    number = f"{base} {suffix}" if suffix else str(base)
+
+    if sub:
+        number = f"{base}-{sub}"
+    elif suffix:
+        number = f"{base} {suffix}"
+    else:
+        number = str(base)
 
     raw_text_lines = [item[0] for item in open_art.lines]
     paragraphs, dehyphens = reflow(raw_text_lines, vocab, full_width)
@@ -385,7 +485,9 @@ def _finalize_article(
     draft = ArticleDraft(
         number=number,
         base_number=base,
+        sub_number=sub,
         suffix=suffix,
+        unit=unit,
         content=content,
         paragraphs=paragraphs,
         heading_path=list(open_art.heading_path),
@@ -419,11 +521,17 @@ def _close_heading(
 # @feature F2.1 segment_lines - segment normalized lines into structured articles
 # @tests   backend/tests/f2_structure/test_segment_lines.py
 # @demo    make demo F=F2.1
-def segment_lines(lines: list[Line]) -> SegmentationResult:
+def segment_lines(
+    lines: list[Line],
+    start_base: int | None = 1,
+    unit: str = "main",
+) -> SegmentationResult:
     """Segment normalized document lines into preamble, articles, headings, and closing.
 
     Inputs:
         lines: Normalized Line instances representing full document content.
+        start_base: Base article number required to start sequence (default 1).
+        unit: Document partition unit ('main' or 'front').
 
     Outputs:
         SegmentationResult containing articles, structural elements, and flags.
@@ -441,7 +549,7 @@ def segment_lines(lines: list[Line]) -> SegmentationResult:
                 Candidate(line_index=idx, page=line.page, match=m, line_text=line.text)
             )
 
-    accepted_headers, rejected_candidates = select_headers(candidates, lines)
+    accepted_headers, rejected_candidates = select_headers(candidates, lines, start_base=start_base)
     accepted_by_idx = {a.line_index: a for a in accepted_headers}
 
     closing_start_idx = len(lines)
@@ -540,7 +648,9 @@ def segment_lines(lines: list[Line]) -> SegmentationResult:
     final_articles: list[ArticleDraft] = []
     for i, raw_art in enumerate(articles_raw):
         is_last = i == len(articles_raw) - 1
-        draft, dehyphens = _finalize_article(raw_art, vocab, full_width, is_last, has_closing)
+        draft, dehyphens = _finalize_article(
+            raw_art, vocab, full_width, is_last, has_closing, unit=unit
+        )
         final_articles.append(draft)
         total_dehyphens += dehyphens
 
@@ -555,29 +665,60 @@ def segment_lines(lines: list[Line]) -> SegmentationResult:
         removed_lines=[],
         n_pages=0,
         dehyphenated_count=total_dehyphens,
+        unit=unit,
     )
 
 
 # @feature F2.1 segment_pdf - end-to-end PDF document segmentation
 # @tests   backend/tests/f2_structure/test_segment_lines.py
 # @demo    make demo F=F2.1
-def segment_pdf(pdf_path: Path) -> SegmentationResult:
+def segment_pdf(pdf_path: Path) -> DocumentSegmentation:
     """Extract, normalize, and segment a legal PDF file into articles.
 
     Inputs:
         pdf_path: Filesystem path to the input PDF document.
 
     Outputs:
-        SegmentationResult containing articles, preamble, closing, and statistics.
+        DocumentSegmentation containing front and main SegmentationResult instances.
 
     Example:
         >>> res = segment_pdf(Path("sample.pdf"))
-        >>> res.n_pages >= 0
+        >>> res.main.n_pages >= 0
         True
     """
     pages = extract_pages(pdf_path)
     lines, removed = normalize_pages(pages)
-    result = segment_lines(lines)
-    result.removed_lines = removed
-    result.n_pages = len(pages)
-    return result
+
+    law_start_page: int | None = None
+    for line in lines:
+        m = ARTICLE_HEADER_RE.match(line.text)
+        if m:
+            base = 1 if (m.group("premier") or m.group("ocr_one")) else int(m.group("num"))
+            raw_sub = m.group("sub")
+            sub = int(raw_sub) if raw_sub else None
+            raw_sfx = m.group("suffix")
+            suffix = raw_sfx.lower() if raw_sfx else None
+            rest = m.group("rest").strip()
+            if base == 1 and suffix is None and sub is None and rest:
+                law_start_page = line.page
+                break
+
+    first_page_no = pages[0].number if pages else 1
+    if law_start_page is not None and law_start_page > first_page_no:
+        front_lines = [ln for ln in lines if ln.page < law_start_page]
+        main_lines = [ln for ln in lines if ln.page >= law_start_page]
+        front = segment_lines(front_lines, start_base=None, unit="front")
+        front.closing = ""
+        front.removed_lines = [r for r in removed if r.page < law_start_page]
+        front.n_pages = law_start_page - first_page_no
+
+        main = segment_lines(main_lines, start_base=1, unit="main")
+        main.removed_lines = [r for r in removed if r.page >= law_start_page]
+        main.n_pages = len(pages) - front.n_pages
+    else:
+        front = None
+        main = segment_lines(lines, start_base=1, unit="main")
+        main.removed_lines = removed
+        main.n_pages = len(pages)
+
+    return DocumentSegmentation(front=front, main=main)
