@@ -627,7 +627,7 @@ export function TopBar({
           type="button"
           onClick={onOpenMobileDrawer}
           aria-label={t('topbar.showSidebar')}
-          className="btn-icon md:hidden cursor-pointer shrink-0"
+          className="btn-icon md:!hidden cursor-pointer shrink-0"
         >
           <Icon name="sidebar-toggle" size={17} />
         </button>
@@ -637,7 +637,7 @@ export function TopBar({
             type="button"
             onClick={onToggleSidebar}
             aria-label={t('topbar.showSidebar')}
-            className="btn-icon hidden md:inline-flex cursor-pointer shrink-0"
+            className="btn-icon !hidden md:!inline-flex cursor-pointer shrink-0"
           >
             <Icon name="sidebar-toggle" size={17} />
           </button>
@@ -717,7 +717,7 @@ export function TopBar({
         </button>
 
         {/* "⋯" menu containing Export (when applicable), Rename/Delete, and honest state simulators */}
-        <div className="relative">
+        <div className="relative flex items-center">
           <button
             ref={moreBtnRef}
             type="button"
@@ -726,7 +726,7 @@ export function TopBar({
             aria-expanded={showMoreMenu}
             className="btn-icon cursor-pointer"
           >
-            <Icon name="dots" size={16} />
+            <Icon name="dots" size={16} className="translate-y-[2px]" />
           </button>
 
           {showMoreMenu && (
