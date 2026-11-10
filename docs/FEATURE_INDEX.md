@@ -11,7 +11,7 @@ Regenerate using `python tools/run.py index` (do not edit manually).
 | F1.4 | issue splitting | - | - | - |
 | F1.5 | relevance filter | - | - | - |
 | F2.1 | article segmentation | backend/app/common/models.py:6<br>backend/app/f2_structure/models.py:8<br>backend/app/f2_structure/models.py:33<br>backend/app/f2_structure/models.py:60<br>backend/app/f2_structure/models.py:87<br>backend/app/f2_structure/normalize.py:25<br>backend/app/f2_structure/normalize.py:96 | backend/tests/f2_structure/test_normalize.py | make demo F=F2.1 |
-| F2.2 | hierarchy | - | - | - |
+| F2.2 | hierarchy | backend/app/f2_structure/patterns.py:68<br>backend/app/f2_structure/patterns.py:94 | backend/tests/f2_structure/test_headings.py | make demo F=F2.1 |
 | F2.3 | metadata | - | - | - |
 | F2.4 | relation extraction | - | - | - |
 | F2.5 | ontology tagging | - | - | - |
