@@ -135,3 +135,69 @@ def match_heading(text: str) -> HeadingMatch | None:
 
     label_head = f"{kw_norm} {num}"
     return HeadingMatch(level=level, label_head=label_head, title=title)
+
+
+# @feature F2.1 HeaderMatch - parsed article header line match
+# @tests   backend/tests/f2_structure/test_article_header.py
+# @demo    make demo F=F2.1
+@dataclass(frozen=True)
+class HeaderMatch:
+    """Parsed metadata for an article header line.
+
+    Inputs:
+        base: Integer base number of the article (1 for premier/1er).
+        suffix: Lowercase suffix string like 'bis', 'ter', or None.
+        rest: Trailing line text following the separator.
+        weak: True if line is bare or rest starts with lowercase character.
+        bare: True if matched by bare header pattern without rest.
+
+    Outputs:
+        HeaderMatch instance.
+
+    Example:
+        >>> hm = HeaderMatch(base=1, suffix=None, rest="Contenu", weak=False, bare=False)
+        >>> hm.base
+        1
+    """
+
+    base: int
+    suffix: str | None
+    rest: str
+    weak: bool
+    bare: bool
+
+
+# @feature F2.1 match_article_header - parse and validate article header syntax
+# @tests   backend/tests/f2_structure/test_article_header.py
+# @demo    make demo F=F2.1
+def match_article_header(text: str) -> HeaderMatch | None:
+    """Parse an article header line trying strict pattern first, then bare pattern.
+
+    Inputs:
+        text: Raw line text to evaluate.
+
+    Outputs:
+        HeaderMatch instance if valid article header, else None.
+
+    Example:
+        >>> hm = match_article_header("Art. 1er. — Contenu")
+        >>> hm.base if hm else None
+        1
+    """
+    m = ARTICLE_HEADER_RE.match(text)
+    if m:
+        base = 1 if m.group("premier") else int(m.group("num"))
+        raw_sfx = m.group("suffix")
+        suffix = raw_sfx.lower() if raw_sfx else None
+        rest = m.group("rest").strip()
+        weak = bool(rest and rest[0].islower())
+        return HeaderMatch(base=base, suffix=suffix, rest=rest, weak=weak, bare=False)
+
+    mb = ARTICLE_BARE_RE.match(text)
+    if mb:
+        base = 1 if mb.group("premier") else int(mb.group("num"))
+        raw_sfx = mb.group("suffix")
+        suffix = raw_sfx.lower() if raw_sfx else None
+        return HeaderMatch(base=base, suffix=suffix, rest="", weak=True, bare=True)
+
+    return None
