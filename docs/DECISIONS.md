@@ -32,6 +32,17 @@ This document records the architectural and engineering decisions for Jurideazor
 - **Decision**: Set `LLM_MODE=fake` as default in tests and CI. `LLMGateway` returns canned or deterministic test responses when `LLM_MODE=fake`.
 - **Consequences**: CI never hits external APIs, costs zero tokens, and cannot fail due to network instability.
 
+### D-004: Deterministic article segmentation and numbering-sequence validation
+- **Status**: Accepted
+- **Context**: Legal documents contain cross-references, running headers, amendments, and typographical noise that mimic article titles. The extraction must be strictly deterministic without hallucinations or silent dropping of text.
+- **Decision**: Combine strict article header regex matching (capital A, mandatory separator) with a greedy numbering-sequence validation automaton featuring one-candidate lookahead; detect headings positionally; keep preamble and closing formula strictly separated; remove running headers and footers by page repetition frequency; repair hyphenated line breaks using the document's own extracted vocabulary; and perform zero database writes until migrations/schema exist.
+- **Consequences**: Complete deterministic auditability; transparent rejection logging; human verification checklist generation.
+- **Rejected Alternatives**:
+  - *Accept every 'Art' line*: Rejected because running headers, wrapped lines, and cross-references produce dozens of false article candidates.
+  - *Global longest-increasing-subsequence selection*: Rejected because global dynamic programming can skip valid gaps or misalign legal suffix sequences.
+  - *LLM-based segmentation*: Rejected because generative parsing lacks determinism, risks token hallucinations, and violates the rule that code verifies and decides.
+
+
 ---
 
 ## Pending Decisions
