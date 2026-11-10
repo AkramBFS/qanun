@@ -10,7 +10,7 @@ Regenerate using `python tools/run.py index` (do not edit manually).
 | F1.3 | PDF extraction (text or OCR) | backend/app/f1_collect/pdf_text.py:10<br>backend/app/f1_collect/pdf_text.py:33<br>backend/app/f1_collect/pdf_text.py:61 | backend/tests/f1_collect/test_pdf_text.py | make demo F=F2.1 |
 | F1.4 | issue splitting | - | - | - |
 | F1.5 | relevance filter | - | - | - |
-| F2.1 | article segmentation | - | - | - |
+| F2.1 | article segmentation | backend/app/common/models.py:6<br>backend/app/f2_structure/models.py:8<br>backend/app/f2_structure/models.py:33<br>backend/app/f2_structure/models.py:60<br>backend/app/f2_structure/models.py:87<br>backend/app/f2_structure/normalize.py:25<br>backend/app/f2_structure/normalize.py:96 | backend/tests/f2_structure/test_normalize.py | make demo F=F2.1 |
 | F2.2 | hierarchy | - | - | - |
 | F2.3 | metadata | - | - | - |
 | F2.4 | relation extraction | - | - | - |
