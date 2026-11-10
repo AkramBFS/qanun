@@ -48,7 +48,7 @@ html[data-palette="neutral"][data-theme="light"] {
   --rank-5: #6E6A63; /* Circular dashed ring */
 
   --float-shadow: 0 10px 28px -4px rgba(0, 0, 0, 0.08), 0 2px 6px -1px rgba(0, 0, 0, 0.04);
-  --composer-shadow: 0 4px 18px -2px rgba(0, 0, 0, 0.05), 0 1px 3px 0 rgba(0, 0, 0, 0.03);
+  --composer-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 4px 12px rgba(0, 0, 0, 0.04);
 
   --scroll-thumb: rgba(120, 120, 120, 0.32);
   --scroll-thumb-hover: rgba(120, 120, 120, 0.55);
@@ -99,7 +99,7 @@ html[data-theme="dark"] {
   --rank-5: #948F86;
 
   --float-shadow: 0 14px 36px -4px rgba(0, 0, 0, 0.45), 0 2px 8px -1px rgba(0, 0, 0, 0.30);
-  --composer-shadow: 0 6px 20px -2px rgba(0, 0, 0, 0.35);
+  --composer-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.3);
 
   --scroll-thumb: rgba(150, 150, 150, 0.32);
   --scroll-thumb-hover: rgba(150, 150, 150, 0.55);
@@ -125,6 +125,8 @@ html[data-palette="caramel"][data-theme="light"] {
   --accent-wash: rgba(24, 99, 80, 0.12);
   --accent-wash-subtle: rgba(24, 99, 80, 0.06);
   --accent-border: rgba(24, 99, 80, 0.26);
+
+  --composer-shadow: 0 1px 3px rgba(44, 36, 25, 0.07), 0 4px 12px rgba(44, 36, 25, 0.04);
 }
 
 /* Caramel Dark (warm-tinted surface tokens, identical semantic colours per Sec. 2) */
@@ -142,6 +144,8 @@ html[data-palette="caramel"][data-theme="dark"] {
   --text-1: #ECE9E2;
   --text-2: #A9A399;
   --text-3: #8F897F;
+
+  --composer-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.3);
 }
 
 *,
@@ -190,15 +194,25 @@ select:focus-visible {
 }
 
 /* Container focus-within pattern (Sec. 1.1) */
-.input-shell,
-.composer-focus {
+.input-shell {
   transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
 
-.input-shell:focus-within,
-.composer-focus:focus-within {
+.input-shell:focus-within {
   border-color: var(--border-focus) !important;
   box-shadow: 0 0 0 3px var(--accent-wash) !important;
+}
+
+.composer-focus {
+  border: 1px solid var(--hairline);
+  box-shadow: var(--composer-shadow);
+  background-color: var(--raised);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.composer-focus:focus-within {
+  border-color: var(--border-focus) !important;
+  box-shadow: 0 0 0 3px var(--accent-wash), var(--composer-shadow) !important;
 }
 
 /* Visible focus ring on buttons and links for keyboard users (Sec. 1.1, Sec. 7.4) */
