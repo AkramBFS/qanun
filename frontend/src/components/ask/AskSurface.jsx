@@ -46,7 +46,7 @@ export function Composer({
   useDismissableLayer({
     open: showPlusMenu,
     onDismiss: () => setShowPlusMenu(false),
-    refs: [plusBtnRef, plusMenuRef],
+    layerRef: plusMenuRef,
     triggerRef: plusBtnRef,
     routeKey,
   })
@@ -54,7 +54,7 @@ export function Composer({
   useDismissableLayer({
     open: showDatePopover,
     onDismiss: () => setShowDatePopover(false),
-    refs: [dateBtnRef, datePopRef],
+    layerRef: datePopRef,
     triggerRef: dateBtnRef,
     routeKey,
   })
@@ -62,14 +62,16 @@ export function Composer({
   useDismissableLayer({
     open: showAtMenu,
     onDismiss: () => setShowAtMenu(false),
-    refs: [atMenuRef, textareaRef],
+    layerRef: atMenuRef,
+    triggerRef: textareaRef,
     routeKey,
   })
 
   useDismissableLayer({
     open: showSlashMenu,
     onDismiss: () => setShowSlashMenu(false),
-    refs: [slashMenuRef, textareaRef],
+    layerRef: slashMenuRef,
+    triggerRef: textareaRef,
     routeKey,
   })
 

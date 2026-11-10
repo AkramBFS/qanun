@@ -52,22 +52,32 @@ export function Sidebar({
   const [renameDraft, setRenameDraft] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
 
-  const menuContainerRef = useRef(null)
+  const activeMenuPopRef = useRef(null)
+  const activeMenuBtnRef = useRef(null)
   const settingsBtnRef = useRef(null)
   const settingsPopRef = useRef(null)
+  const mobileDrawerRef = useRef(null)
 
   useDismissableLayer({
     open: Boolean(menuTurnId),
     onDismiss: () => setMenuTurnId(null),
-    refs: [menuContainerRef],
+    layerRef: activeMenuPopRef,
+    triggerRef: activeMenuBtnRef,
     routeKey,
   })
 
   useDismissableLayer({
     open: settingsOpen,
     onDismiss: () => setSettingsOpen(false),
-    refs: [settingsBtnRef, settingsPopRef],
+    layerRef: settingsPopRef,
     triggerRef: settingsBtnRef,
+    routeKey,
+  })
+
+  useDismissableLayer({
+    open: mobileOpen,
+    onDismiss: () => onCloseMobile?.(),
+    layerRef: mobileDrawerRef,
     routeKey,
   })
 
@@ -285,7 +295,6 @@ export function Sidebar({
         {/* Group: Recent (last 8 questions, 1 line each, relative time replaced by ⋯ on hover, + View all) */}
         {!isCollapsedView && (
           <div
-            ref={menuContainerRef}
             className="space-y-0.5 pt-2 border-t border-[var(--hairline)]"
           >
             <div className="px-2 py-1 flex items-center justify-between">
@@ -366,12 +375,14 @@ export function Sidebar({
                       </span>
 
                       <button
+                        ref={menuTurnId === q.id ? activeMenuBtnRef : undefined}
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation()
                           setMenuTurnId(menuTurnId === q.id ? null : q.id)
                         }}
                         aria-label={t('nav.questionActionsAria')}
+                        aria-expanded={menuTurnId === q.id}
                         className={`${
                           menuTurnId === q.id ? 'flex' : 'hidden group-hover:flex'
                         } w-5 h-5 items-center justify-center rounded hover:bg-[var(--raised)] text-[var(--text-2)] cursor-pointer shrink-0`}
@@ -383,6 +394,7 @@ export function Sidebar({
 
                   {menuTurnId === q.id && (
                     <div
+                      ref={activeMenuPopRef}
                       role="menu"
                       className="absolute end-1 top-full mt-1 z-50 w-36 rounded-[8px] bg-[var(--raised)] border border-[var(--hairline)] p-1 text-[12px]"
                       style={{ boxShadow: 'var(--float-shadow)' }}
@@ -553,11 +565,8 @@ export function Sidebar({
 
       {/* Mobile slide-over drawer (< 768px) */}
       {mobileOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/35 flex md:hidden"
-          onClick={onCloseMobile}
-        >
-          <div onClick={(e) => e.stopPropagation()} className="h-full">
+        <div className="fixed inset-0 z-50 bg-black/35 flex md:hidden">
+          <div ref={mobileDrawerRef} className="h-full">
             {sidebarContent(false)}
           </div>
         </div>
@@ -596,7 +605,7 @@ export function TopBar({
   useDismissableLayer({
     open: showMoreMenu,
     onDismiss: () => setShowMoreMenu(false),
-    refs: [moreBtnRef, moreMenuRef],
+    layerRef: moreMenuRef,
     triggerRef: moreBtnRef,
     routeKey,
   })
@@ -904,7 +913,7 @@ export function CommandPalette({
   useDismissableLayer({
     open,
     onDismiss: onClose,
-    refs: [dialogRef],
+    layerRef: dialogRef,
     routeKey,
   })
 

@@ -1,18 +1,34 @@
 import { useEffect, useRef } from 'react'
 
-// Stack of active dismissable layer handlers so only the topmost closes on Esc/outside click (Sec. 7.1)
+// Stack of active dismissable layer entries so only the topmost layer closes on Escape / outside pointerdown (Sec. 7.1)
 const layerStack = []
+
+function isEventInsideRef(event, ref) {
+  const el = ref?.current
+  if (!el) return false
+  if (typeof event.composedPath === 'function') {
+    const path = event.composedPath()
+    if (Array.isArray(path) && path.includes(el)) {
+      return true
+    }
+  }
+  return Boolean(event.target && el.contains(event.target))
+}
 
 function onGlobalPointerDown(event) {
   if (layerStack.length === 0) return
   const topLayer = layerStack[layerStack.length - 1]
-  const target = event.target
-  if (!target) return
 
-  if (topLayer.layerRef?.current && topLayer.layerRef.current.contains(target)) {
+  // If the layer ref is not mounted at event time, do nothing and do not close.
+  if (!topLayer.layerRef?.current) {
     return
   }
-  if (topLayer.triggerRef?.current && topLayer.triggerRef.current.contains(target)) {
+
+  if (isEventInsideRef(event, topLayer.layerRef)) {
+    return
+  }
+
+  if (isEventInsideRef(event, topLayer.triggerRef)) {
     return
   }
 
@@ -21,10 +37,16 @@ function onGlobalPointerDown(event) {
 
 function onGlobalKeyDown(event) {
   if (event.key !== 'Escape' || layerStack.length === 0) return
-  event.stopPropagation()
   const topLayer = layerStack[layerStack.length - 1]
+  if (!topLayer.layerRef?.current) {
+    return
+  }
+  event.stopPropagation()
   topLayer.onDismiss?.('escape')
-  if (topLayer.triggerRef?.current && typeof topLayer.triggerRef.current.focus === 'function') {
+  if (
+    topLayer.triggerRef?.current &&
+    typeof topLayer.triggerRef.current.focus === 'function'
+  ) {
     topLayer.triggerRef.current.focus()
   }
 }
@@ -32,14 +54,14 @@ function onGlobalKeyDown(event) {
 let listenersAttached = false
 
 function ensureListeners() {
-  if (listenersAttached || typeof window === 'undefined') return
-  window.addEventListener('pointerdown', onGlobalPointerDown, true)
-  window.addEventListener('keydown', onGlobalKeyDown, true)
+  if (listenersAttached || typeof document === 'undefined') return
+  document.addEventListener('pointerdown', onGlobalPointerDown, true)
+  document.addEventListener('keydown', onGlobalKeyDown, true)
   listenersAttached = true
 }
 
-// @feature F6.1  useDismissableLayer - closes topmost floating layer on outside pointerdown, Escape, or route change (Sec. 7.1)
-// @tests   frontend/tests/DismissableLayer.test.js
+// @feature F6.1  useDismissableLayer - closes topmost floating layer on outside pointerdown (via composedPath), Escape, or route change (Sec. 7.1)
+// @tests   tools/smoke.py
 // @demo    npm run dev
 export function useDismissableLayer({
   open,
@@ -48,6 +70,21 @@ export function useDismissableLayer({
   triggerRef,
   routeKey,
 }) {
+  /**
+   * Manages dismissal for a single floating UI layer (popover, menu, modal, or drawer).
+   * Closes only when a pointerdown event occurs outside both `layerRef` and `triggerRef`
+   * (checked via `event.composedPath()`), when Escape is pressed, or when `routeKey` changes.
+   *
+   * @param {object} options
+   * @param {boolean} options.open - Whether the layer is currently open.
+   * @param {function} options.onDismiss - Callback invoked with reason ('outside' | 'escape' | 'route').
+   * @param {React.RefObject} options.layerRef - Ref attached to the floating layer container.
+   * @param {React.RefObject} [options.triggerRef] - Optional ref attached to the trigger button/input.
+   * @param {string} [options.routeKey] - Optional route key to auto-dismiss on navigation.
+   *
+   * Example:
+   *   useDismissableLayer({ open: isOpen, onDismiss: () => setIsOpen(false), layerRef, triggerRef })
+   */
   const prevRouteRef = useRef(routeKey)
 
   useEffect(() => {

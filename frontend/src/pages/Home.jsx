@@ -621,6 +621,7 @@ function HomeWorkspace() {
                 <GraphePage
                   graphData={fakeCorpus.graph}
                   onOpenBibliotheque={() => setActivePage('bibliotheque')}
+                  routeKey={routeKey}
                 />
               )}
 

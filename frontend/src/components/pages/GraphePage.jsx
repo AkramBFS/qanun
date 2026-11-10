@@ -7,7 +7,7 @@ import { useDismissableLayer } from '../../common/useDismissableLayer'
 // @feature F6.4  GraphePage - ranked constellation graph with bounded canvas, Ctrl+scroll zoom, compact toolbar, and non-overlapping detail card
 // @tests   frontend/tests/GraphePage.test.jsx
 // @demo    npm run dev
-export function GraphePage({ graphData, onOpenBibliotheque }) {
+export function GraphePage({ graphData, onOpenBibliotheque, routeKey }) {
   const { t, localize } = useLocale()
   const [limitTo9011, setLimitTo9011] = useState(true)
   const [selectedNodeId, setSelectedNodeId] = useState('fake-txt-90-11')
@@ -33,6 +33,7 @@ export function GraphePage({ graphData, onOpenBibliotheque }) {
     onDismiss: () => setShowLegend(false),
     layerRef: legendPopoverRef,
     triggerRef: legendBtnRef,
+    routeKey,
   })
 
   const RANK_BANDS = [
@@ -216,6 +217,8 @@ export function GraphePage({ graphData, onOpenBibliotheque }) {
           {showLegend && (
             <div
               ref={legendPopoverRef}
+              role="dialog"
+              aria-label={t('graph.legend')}
               style={{ boxShadow: 'var(--float-shadow)' }}
               className="absolute end-3 top-full mt-1.5 z-40 w-[min(560px,92vw)] rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-4 text-[12.5px] grid grid-cols-1 sm:grid-cols-3 gap-3"
             >

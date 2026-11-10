@@ -118,10 +118,406 @@ def find_raw_keys_on_page(page) -> list[str]:
     return sorted(set(bad))
 
 
+def check_dismissable_layers(page, base_url: str, errors: list[str]) -> None:
+    """Verify pointerdown composedPath inside/outside, Escape, and toggle contracts across all 11 floating layers."""
+    from playwright.sync_api import Error as PlaywrightError
+
+    step = "layers"
+
+    def expect_visible(loc, name: str) -> bool:
+        if not loc.is_visible():
+            err = f"[{step}] Expected {name} to be visible"
+            print(f"FAILED: {err}", file=sys.stderr)
+            errors.append(err)
+            return False
+        return True
+
+    def expect_hidden(loc, name: str) -> bool:
+        if loc.is_visible():
+            err = f"[{step}] Expected {name} to be hidden/closed"
+            print(f"FAILED: {err}", file=sys.stderr)
+            errors.append(err)
+            return False
+        return True
+
+    try:
+        # Reset viewport to desktop standard
+        page.set_viewport_size({"width": 1366, "height": 768})
+        page.goto(f"{base_url}/?lang=en", wait_until="networkidle", timeout=10000)
+        page.wait_for_timeout(200)
+
+        # 1. Settings Popover
+        step = "layer:settings-popover"
+        settings_btn = (
+            page.locator("aside button[aria-expanded]")
+            .filter(has_text="Settings")
+            .first
+        )
+        if not settings_btn.count():
+            settings_btn = page.locator("aside button[title='Settings']").first
+        if settings_btn.count():
+            settings_pop = page.locator(
+                "div[role='dialog'][aria-label='Settings']"
+            ).first
+            # Open
+            settings_btn.click()
+            page.wait_for_timeout(100)
+            if expect_visible(settings_pop, "Settings popover"):
+                # Click inside (Language header) -> stays open
+                lang_hdr = settings_pop.locator("div", has_text="Language").first
+                if lang_hdr.count():
+                    lang_hdr.click()
+                else:
+                    settings_pop.click(position={"x": 10, "y": 10})
+                page.wait_for_timeout(100)
+                expect_visible(settings_pop, "Settings popover after click inside")
+
+                # Click outside (center main canvas) -> closes
+                page.mouse.click(650, 300)
+                page.wait_for_timeout(100)
+                expect_hidden(settings_pop, "Settings popover after click outside")
+
+                # Reopen and Escape -> closes
+                settings_btn.click()
+                page.wait_for_timeout(100)
+                expect_visible(settings_pop, "Settings popover reopened")
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(100)
+                expect_hidden(settings_pop, "Settings popover after Escape")
+
+                # Toggle by clicking trigger twice
+                settings_btn.click()
+                page.wait_for_timeout(100)
+                expect_visible(settings_pop, "Settings popover on toggle open")
+                settings_btn.click()
+                page.wait_for_timeout(100)
+                expect_hidden(settings_pop, "Settings popover on toggle close")
+
+        # 2. Composer "+" Menu
+        step = "layer:plus-menu"
+        plus_btn = page.locator("button[aria-label='Attach or set parameters']").first
+        if plus_btn.count():
+            plus_menu = page.locator(
+                ".composer-focus .btn-secondary + div, .composer-focus div.w-60"
+            ).first
+            plus_btn.click()
+            page.wait_for_timeout(100)
+            if expect_visible(plus_menu, "Composer + menu"):
+                # Click inside empty padding -> stays open
+                plus_menu.click(position={"x": 5, "y": 5})
+                page.wait_for_timeout(100)
+                expect_visible(plus_menu, "Composer + menu after click inside")
+
+                # Click outside -> closes
+                page.mouse.click(100, 100)
+                page.wait_for_timeout(100)
+                expect_hidden(plus_menu, "Composer + menu after click outside")
+
+                # Reopen -> Escape -> closes
+                plus_btn.click()
+                page.wait_for_timeout(100)
+                expect_visible(plus_menu, "Composer + menu reopened")
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(100)
+                expect_hidden(plus_menu, "Composer + menu after Escape")
+
+                # Toggle with trigger
+                plus_btn.click()
+                page.wait_for_timeout(100)
+                expect_visible(plus_menu, "Composer + menu on toggle open")
+                plus_btn.click()
+                page.wait_for_timeout(100)
+                expect_hidden(plus_menu, "Composer + menu on toggle close")
+
+        # 3. Composer Date Popover
+        step = "layer:date-popover"
+        date_btn = page.locator(".composer-focus button").filter(has_text="Date:").first
+        if date_btn.count():
+            date_pop = page.locator("div.w-76").first
+            date_btn.click()
+            page.wait_for_timeout(100)
+            if expect_visible(date_pop, "Date chip popover"):
+                # Click inside (header label) -> stays open
+                hdr = date_pop.locator("span.small-caps-label").first
+                if hdr.count():
+                    hdr.click()
+                else:
+                    date_pop.click(position={"x": 10, "y": 10})
+                page.wait_for_timeout(100)
+                expect_visible(date_pop, "Date chip popover after click inside")
+
+                # Click outside -> closes
+                page.mouse.click(100, 100)
+                page.wait_for_timeout(100)
+                expect_hidden(date_pop, "Date chip popover after click outside")
+
+                # Reopen -> Escape -> closes
+                date_btn.click()
+                page.wait_for_timeout(100)
+                expect_visible(date_pop, "Date chip popover reopened")
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(100)
+                expect_hidden(date_pop, "Date chip popover after Escape")
+
+                # Toggle
+                date_btn.click()
+                page.wait_for_timeout(100)
+                expect_visible(date_pop, "Date chip popover on toggle open")
+                date_btn.click()
+                page.wait_for_timeout(100)
+                expect_hidden(date_pop, "Date chip popover on toggle close")
+
+        # 4. Composer @ Menu
+        step = "layer:at-menu"
+        textarea = page.locator(".composer-focus textarea").first
+        if textarea.count():
+            textarea.fill("@")
+            page.wait_for_timeout(100)
+            at_menu = page.locator("div.w-72").filter(has_text="CITE A TEXT").first
+            if expect_visible(at_menu, "@ mention menu"):
+                at_menu.locator(".small-caps-label").first.click()
+                page.wait_for_timeout(100)
+                expect_visible(at_menu, "@ mention menu after click inside")
+
+                page.mouse.click(100, 100)
+                page.wait_for_timeout(100)
+                expect_hidden(at_menu, "@ mention menu after click outside")
+            textarea.fill("")
+            page.wait_for_timeout(50)
+
+        # 5. Composer / Menu
+        step = "layer:slash-menu"
+        if textarea.count():
+            textarea.fill("/")
+            page.wait_for_timeout(100)
+            slash_menu = page.locator("div.w-72").filter(has_text="QUICK ACTIONS").first
+            if expect_visible(slash_menu, "/ slash actions menu"):
+                slash_menu.locator(".small-caps-label").first.click()
+                page.wait_for_timeout(100)
+                expect_visible(slash_menu, "/ slash actions menu after click inside")
+
+                page.mouse.click(100, 100)
+                page.wait_for_timeout(100)
+                expect_hidden(slash_menu, "/ slash actions menu after click outside")
+            textarea.fill("")
+            page.wait_for_timeout(50)
+
+        # 6. TopBar "..." Menu
+        step = "layer:topbar-more-menu"
+        more_btn = page.locator("header button[aria-label='More options']").first
+        if more_btn.count():
+            more_menu = page.locator("header div[role='menu']").first
+            more_btn.click()
+            page.wait_for_timeout(100)
+            if expect_visible(more_menu, "TopBar more menu"):
+                more_menu.locator(".small-caps-label").first.click()
+                page.wait_for_timeout(100)
+                expect_visible(more_menu, "TopBar more menu after click inside")
+
+                page.mouse.click(600, 300)
+                page.wait_for_timeout(100)
+                expect_hidden(more_menu, "TopBar more menu after click outside")
+
+                more_btn.click()
+                page.wait_for_timeout(100)
+                expect_visible(more_menu, "TopBar more menu reopened")
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(100)
+                expect_hidden(more_menu, "TopBar more menu after Escape")
+
+                more_btn.click()
+                page.wait_for_timeout(100)
+                expect_visible(more_menu, "TopBar more menu on toggle open")
+                more_btn.click()
+                page.wait_for_timeout(100)
+                expect_hidden(more_menu, "TopBar more menu on toggle close")
+
+        # 7. CommandPalette (Ctrl+K)
+        step = "layer:command-palette"
+        page.keyboard.press("Control+k")
+        page.wait_for_timeout(150)
+        palette_dialog = page.locator(
+            "div[role='dialog'][aria-label='Command and search palette']"
+        ).first
+        if expect_visible(palette_dialog, "Command Palette"):
+            # Click inside input
+            palette_dialog.locator("input").first.click()
+            page.wait_for_timeout(100)
+            expect_visible(palette_dialog, "Command Palette after click inside")
+
+            # Click outside dialog on backdrop
+            page.mouse.click(50, 50)
+            page.wait_for_timeout(100)
+            expect_hidden(palette_dialog, "Command Palette after backdrop click")
+
+            # Reopen and Escape
+            page.keyboard.press("Control+k")
+            page.wait_for_timeout(150)
+            expect_visible(palette_dialog, "Command Palette reopened")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(100)
+            expect_hidden(palette_dialog, "Command Palette after Escape")
+
+        # 8. Graph Legend Popover
+        step = "layer:graph-legend"
+        page.goto(
+            f"{base_url}/?lang=en&page=graphe", wait_until="networkidle", timeout=10000
+        )
+        page.wait_for_timeout(200)
+        legend_btn = page.locator("button").filter(has_text="Legend & Reset").first
+        if legend_btn.count():
+            legend_pop = page.locator(
+                "div[role='dialog'][aria-label='Legend & Reset']"
+            ).first
+            legend_btn.click()
+            page.wait_for_timeout(100)
+            if expect_visible(legend_pop, "Graph legend popover"):
+                # Click inside
+                legend_pop.click(position={"x": 10, "y": 10})
+                page.wait_for_timeout(100)
+                expect_visible(legend_pop, "Graph legend popover after click inside")
+
+                # Click outside
+                page.mouse.click(100, 100)
+                page.wait_for_timeout(100)
+                expect_hidden(legend_pop, "Graph legend popover after click outside")
+
+                # Reopen -> Escape
+                legend_btn.click()
+                page.wait_for_timeout(100)
+                expect_visible(legend_pop, "Graph legend popover reopened")
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(100)
+                expect_hidden(legend_pop, "Graph legend popover after Escape")
+
+                # Toggle
+                legend_btn.click()
+                page.wait_for_timeout(100)
+                expect_visible(legend_pop, "Graph legend popover on toggle open")
+                legend_btn.click()
+                page.wait_for_timeout(100)
+                expect_hidden(legend_pop, "Graph legend popover on toggle close")
+
+        # 9. Sidebar Recent Item "..." Menu
+        step = "layer:sidebar-recent-menu"
+        page.goto(f"{base_url}/?lang=en", wait_until="networkidle", timeout=10000)
+        page.wait_for_timeout(200)
+        recent_item = (
+            page.locator("aside button")
+            .filter(
+                has_text=re.compile(
+                    r"core rights|Article 15|termination", re.IGNORECASE
+                )
+            )
+            .first.locator("..")
+        )
+        if recent_item.count():
+            recent_item.hover()
+            page.wait_for_timeout(100)
+            dots_btn = recent_item.locator(
+                "button[aria-label='Question actions']"
+            ).first
+            if dots_btn.count():
+                dots_btn.click()
+                page.wait_for_timeout(100)
+                rec_menu = recent_item.locator("div[role='menu']").first
+                if expect_visible(rec_menu, "Sidebar recent item menu"):
+                    rec_menu.click(position={"x": 5, "y": 5})
+                    page.wait_for_timeout(100)
+                    expect_visible(
+                        rec_menu, "Sidebar recent item menu after click inside"
+                    )
+
+                    page.mouse.click(600, 300)
+                    page.wait_for_timeout(100)
+                    expect_hidden(
+                        rec_menu, "Sidebar recent item menu after click outside"
+                    )
+
+                    recent_item.hover()
+                    page.wait_for_timeout(100)
+                    dots_btn.click()
+                    page.wait_for_timeout(100)
+                    expect_visible(rec_menu, "Sidebar recent item menu reopened")
+                    page.keyboard.press("Escape")
+                    page.wait_for_timeout(100)
+                    expect_hidden(rec_menu, "Sidebar recent item menu after Escape")
+
+        # 10. Mobile Drawer (< 768px)
+        step = "layer:mobile-drawer"
+        page.set_viewport_size({"width": 500, "height": 800})
+        page.wait_for_timeout(150)
+        drawer_btn = page.locator("header button[aria-label='Show sidebar']").first
+        if drawer_btn.count():
+            drawer_aside = page.locator(".fixed.inset-0 aside").first
+            drawer_btn.click()
+            page.wait_for_timeout(150)
+            if expect_visible(drawer_aside, "Mobile drawer"):
+                drawer_aside.locator(".small-caps-label").first.click()
+                page.wait_for_timeout(100)
+                expect_visible(drawer_aside, "Mobile drawer after click inside")
+
+                # Click outside on backdrop (x: 450, y: 100)
+                page.mouse.click(450, 100)
+                page.wait_for_timeout(150)
+                expect_hidden(drawer_aside, "Mobile drawer after click outside")
+
+                # Reopen -> Escape
+                drawer_btn.click()
+                page.wait_for_timeout(150)
+                expect_visible(drawer_aside, "Mobile drawer reopened")
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(150)
+                expect_hidden(drawer_aside, "Mobile drawer after Escape")
+
+        # 11. WorkbenchPane Slide-over Overlay (< 1280px)
+        step = "layer:workbench-overlay"
+        page.set_viewport_size({"width": 1024, "height": 768})
+        page.goto(
+            f"{base_url}/?lang=en&turn=turn-direct&pane=citation",
+            wait_until="networkidle",
+            timeout=10000,
+        )
+        page.wait_for_timeout(200)
+        overlay_aside = page.locator(
+            ".xl\\:hidden aside[aria-label='Legal inspection workbench']"
+        ).first
+        if expect_visible(overlay_aside, "Workbench overlay (<1280px)"):
+            # Click inside tab
+            overlay_aside.locator("span", has_text="Article").first.click()
+            page.wait_for_timeout(100)
+            expect_visible(overlay_aside, "Workbench overlay after click inside")
+
+            # Click outside on backdrop at (x: 100, y: 100)
+            page.mouse.click(100, 100)
+            page.wait_for_timeout(150)
+            expect_hidden(overlay_aside, "Workbench overlay after click outside")
+
+            # Reopen via TopBar toggle
+            pane_toggle = page.locator(
+                "header button[aria-label='Toggle workbench panel']"
+            ).first
+            if pane_toggle.count():
+                pane_toggle.click()
+                page.wait_for_timeout(150)
+                expect_visible(overlay_aside, "Workbench overlay reopened")
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(150)
+                expect_hidden(overlay_aside, "Workbench overlay after Escape")
+
+    except (PlaywrightError, AssertionError, RuntimeError) as exc:
+        err = f"[{step}] Unexpected exception: {exc}"
+        print(f"FAILED: {err}", file=sys.stderr)
+        errors.append(err)
+    finally:
+        # Reset back to desktop standard
+        page.set_viewport_size({"width": 1366, "height": 768})
+
+
 def run_smoke(
     base_url: str = "http://127.0.0.1:5173",
     check_keys: bool = True,
-    check_layers: bool = False,
+    check_layers: bool = True,
 ) -> int:
     """Execute Playwright smoke checks across routes and interactions."""
     from playwright.sync_api import Error as PlaywrightError
@@ -279,6 +675,11 @@ def run_smoke(
                     )
                     page.wait_for_timeout(150)
 
+            # 5. Dismissable layer contracts (Step 3: click inside stays open, click outside closes, Esc closes, toggle)
+            if check_layers:
+                current_step = "dismissable-layers"
+                check_dismissable_layers(page, base_url, errors)
+
             browser.close()
     finally:
         if server_proc is not None:
@@ -302,8 +703,14 @@ def main() -> int:
     parser.add_argument(
         "--no-check-keys", action="store_true", help="Skip raw key check"
     )
+    parser.add_argument(
+        "--no-check-layers", action="store_true", help="Skip dismissable layer checks"
+    )
     args = parser.parse_args()
-    return run_smoke(check_keys=not args.no_check_keys)
+    return run_smoke(
+        check_keys=not args.no_check_keys,
+        check_layers=not args.no_check_layers,
+    )
 
 
 if __name__ == "__main__":
