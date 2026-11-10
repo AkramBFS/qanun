@@ -7,7 +7,7 @@ Regenerate using `python tools/run.py index` (do not edit manually).
 | :--- | :--- | :--- | :--- | :--- |
 | F1.1 | source registry and JO index | - | - | - |
 | F1.2 | polite downloader | - | - | - |
-| F1.3 | PDF extraction (text or OCR) | - | - | - |
+| F1.3 | PDF extraction (text or OCR) | backend/app/f1_collect/pdf_text.py:10<br>backend/app/f1_collect/pdf_text.py:33<br>backend/app/f1_collect/pdf_text.py:61 | backend/tests/f1_collect/test_pdf_text.py | make demo F=F2.1 |
 | F1.4 | issue splitting | - | - | - |
 | F1.5 | relevance filter | - | - | - |
 | F2.1 | article segmentation | - | - | - |
