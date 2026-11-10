@@ -42,6 +42,19 @@ This document records the architectural and engineering decisions for Jurideazor
   - *Global longest-increasing-subsequence selection*: Rejected because global dynamic programming can skip valid gaps or misalign legal suffix sequences.
   - *LLM-based segmentation*: Rejected because generative parsing lacks determinism, risks token hallucinations, and violates the rule that code verifies and decides.
 
+### D-005: Consolidated document handling: units, sub-articles, bare markers, and reflow
+- **Status**: Accepted
+- **Context**: Processing official consolidated texts (such as the 35-page consolidated Loi 90-11) revealed real-world drafting nuances: preliminary constitutional excerpts preceding the law, consolidated sub-articles inserted by amendments (e.g. `Art. 73-1` to `73-6`), typographical noise like running guide words (`Art. 9`, `Art. 20`) and garbled headers (`Relations de travaill`), and single-occurrence words broken across line wraps (`ap-porter`).
+- **Decision**:
+  1. *Two-Text Partitioning (`front` vs `main`)*: Detect the law boundary at the first strict Article 1 (e.g. `Article ler`). Segment lines before this page as `front` matter with unconstrained starting base (`start_base=None`); segment lines from that page onward as `main` law enforcing `start_base=1`.
+  2. *Sub-Article Sequence Support*: Support hyphenated sub-article numbering (`num-sub`) in regex and sequence automaton. Sub-articles (`sub_next`) progress monotonically under their parent base (`73-1`, `73-2`) and reset upon base advance (`74`). Disallow premature or isolated sub-article jumps (`sub_without_base`, `sub_jump`).
+  3. *Page Furniture & Guide Word Filtering*: Remove fuzzy running headers matching frequent zone keys with `difflib.SequenceMatcher` ratio >= 0.9. If a document contains >= 20 strict headers, remove all bare guide words (`BARE_MARKER_RE`), while strictly protecting valid headers with trailing text and structural headings. Rejoin split header lines where separators wrap to the subsequent line.
+  4. *Vocabulary-Constrained Dehyphenation*: Retain a line-ending hyphen (`a + b`) only if both prefix and suffix exist independently in the document vocabulary and their concatenation does not (e.g. `au-delà`, `délai-congé`). In all other cases, join without hyphen (e.g. `ap-porter` -> `apporter`, `or-ganisme` -> `organisme`).
+- **Consequences**: Deterministic, robust extraction across complex consolidated legal gazettes without regressions on clean statutory drafts.
+- **Rejected Alternatives**:
+  - *Hardcoding page numbers for text partitions*: Rejected because multi-text consolidation boundaries must be determined from textual evidence (`Article ler`).
+  - *Treating sub-articles as string suffixes*: Rejected because sub-articles follow integer progression rules distinct from Latin suffixes (`bis`, `ter`).
+
 
 ---
 
