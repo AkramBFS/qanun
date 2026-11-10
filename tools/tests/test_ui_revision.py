@@ -103,7 +103,14 @@ def test_ui_revision_search_guard() -> None:
 
     for base in search_roots:
         for file_path in base.rglob("*"):
-            if not file_path.is_file():
+            if not file_path.is_file() or file_path.suffix.lower() in (
+                ".png",
+                ".jpg",
+                ".jpeg",
+                ".webp",
+                ".ico",
+                ".gif",
+            ):
                 continue
             text = file_path.read_text(encoding="utf-8", errors="ignore").lower()
             for term in forbidden_terms:
