@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from app.f1_collect.pdf_text import PageText
 from app.f2_structure.models import RemovedLine
 from app.f2_structure.patterns import (
+    ARTICLE_BARE_RE,
     ARTICLE_HEADER_RE,
     BARE_MARKER_RE,
     HEADING_RE,
@@ -57,6 +58,26 @@ def _clean_line_characters(raw_text: str) -> str:
     return text
 
 
+def _rejoin_split_headers(lines: list[str]) -> list[str]:
+    """Rejoin an article header whose separator wrapped to the beginning of the next line."""
+    rejoined: list[str] = []
+    skip_next = False
+    for i, line in enumerate(lines):
+        if skip_next:
+            skip_next = False
+            continue
+        if i + 1 < len(lines) and ARTICLE_BARE_RE.match(line):
+            nxt = lines[i + 1]
+            if re.match(r"^[-–—:.]\s*[A-Za-zÀ-ÖØ-öø-ÿ]", nxt):
+                merged = f"{line} {nxt}"
+                if ARTICLE_HEADER_RE.match(merged):
+                    rejoined.append(merged)
+                    skip_next = True
+                    continue
+        rejoined.append(line)
+    return rejoined
+
+
 def _clean_page_lines(page_text: str) -> list[str]:
     """Split page into lines, clean characters, strip, and collapse blank lines."""
     raw_lines = page_text.splitlines()
@@ -77,7 +98,7 @@ def _clean_page_lines(page_text: str) -> list[str]:
         else:
             collapsed.append(line)
             prev_blank = False
-    return collapsed
+    return _rejoin_split_headers(collapsed)
 
 
 def _zone_key(text: str) -> str:

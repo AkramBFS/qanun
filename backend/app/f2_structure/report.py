@@ -1,43 +1,75 @@
 """Verification report, invariant checks, and output serialization (Feature F2.1)."""
 
+import difflib
 import json
+import re
 import statistics
 from collections import Counter
 from pathlib import Path
 
 from app.common.models import ArticleDraft
-from app.f2_structure.models import SegmentationResult
+from app.f2_structure.models import DocumentSegmentation, SegmentationResult
 from app.f2_structure.patterns import ARTICLE_HEADER_RE, match_heading
 
 
-# @feature F2.1 build_report - compute comprehensive segmentation statistics
-# @tests   backend/tests/f2_structure/test_report.py
-# @demo    make demo F=F2.1
-def build_report(result: SegmentationResult) -> dict:
-    """Generate structured summary dictionary of segmentation metrics and anomalies.
+def _scan_leftover_furniture(result: SegmentationResult) -> list[tuple[str, str, str]]:
+    """Scan article content lines for suspicious leftover page furniture or guide words."""
+    suspicious: list[tuple[str, str, str]] = []
+    removed_headers = [
+        r.text.strip().lower()
+        for r in result.removed_lines
+        if r.reason in ("repeated_header_footer", "repeated_header_footer_fuzzy")
+    ]
 
-    Inputs:
-        result: SegmentationResult object from document segmentation.
+    for a in result.articles:
+        for line in a.content.splitlines():
+            s = line.strip()
+            if not s:
+                continue
 
-    Outputs:
-        Deterministic, JSON-serializable dictionary with segmentation statistics.
+            # (a) Digits and spaces only
+            if all(c.isdigit() or c.isspace() for c in s):
+                suspicious.append((a.number, s, "digits_only"))
+                continue
 
-    Example:
-        >>> res = SegmentationResult()
-        >>> rep = build_report(res)
-        >>> rep["n_articles"]
-        0
-    """
+            # (b) Starts with 'Art.' or 'Article' (case-insensitive)
+            if re.match(r"^\s*(?:Art\.?|Article)\b", s, re.IGNORECASE):
+                suspicious.append((a.number, s, "starts_with_article"))
+                continue
+
+            # (c) Fuzzy match against any removed running header (ratio >= 0.8)
+            s_lower = s.lower()
+            if any(
+                difflib.SequenceMatcher(None, s_lower, rh).ratio() >= 0.8 for rh in removed_headers
+            ):
+                suspicious.append((a.number, s, "fuzzy_running_header"))
+                continue
+
+            # (d) All uppercase, length between 4 and 40, not matching HEADING_RE
+            if s.isupper() and 4 <= len(s) <= 40 and match_heading(s) is None:
+                suspicious.append((a.number, s, "uppercase_short_line"))
+
+    return suspicious
+
+
+def _build_unit_report(result: SegmentationResult) -> dict:
+    """Generate structured summary dictionary for a single document unit."""
     articles = result.articles
     bases = [a.base_number for a in articles]
     base_min = min(bases) if bases else 0
     base_max = max(bases) if bases else 0
     base_set = set(bases)
-    missing = [b for b in range(1, base_max + 1) if b not in base_set]
+    start_range = 1 if result.unit == "main" else base_min
+    missing = [b for b in range(start_range, base_max + 1) if b not in base_set]
 
     number_counts = Counter(a.number for a in articles)
     duplicates = [num for num, cnt in number_counts.items() if cnt > 1]
     suffix_articles = [a.number for a in articles if a.suffix is not None]
+    sub_articles = [a.number for a in articles if a.sub_number is not None]
+    bare_marker_removals = sum(
+        1 for r in result.removed_lines if r.reason == "running_article_marker"
+    )
+    leftover_furniture = _scan_leftover_furniture(result)
 
     flag_counts: dict[str, int] = {}
     for a in articles:
@@ -55,7 +87,6 @@ def build_report(result: SegmentationResult) -> dict:
         for r in result.rejected[:30]
     ]
 
-    # Group removed lines by (text, reason)
     removed_grouped: dict[tuple[str, str], list[int]] = {}
     for r in result.removed_lines:
         removed_grouped.setdefault((r.text, r.reason), []).append(r.page)
@@ -101,6 +132,7 @@ def build_report(result: SegmentationResult) -> dict:
     longest_10 = [{"number": a.number, "length": len(a.content)} for a in sorted_by_len[-10:][::-1]]
 
     return {
+        "unit": result.unit,
         "n_pages": result.n_pages,
         "n_articles": len(articles),
         "base_min": base_min,
@@ -108,6 +140,9 @@ def build_report(result: SegmentationResult) -> dict:
         "missing_base_numbers": missing,
         "duplicate_numbers": duplicates,
         "articles_with_suffix": suffix_articles,
+        "sub_articles": sub_articles,
+        "bare_marker_removals": bare_marker_removals,
+        "leftover_furniture": leftover_furniture,
         "flag_counts": flag_counts,
         "rejected_count_by_reason": dict(rejected_reasons),
         "rejected_first_30": rejected_30,
@@ -128,14 +163,111 @@ def build_report(result: SegmentationResult) -> dict:
     }
 
 
+# @feature F2.1 build_report - compute comprehensive segmentation statistics
+# @tests   backend/tests/f2_structure/test_report.py
+# @demo    make demo F=F2.1
+def build_report(result: DocumentSegmentation | SegmentationResult) -> dict:
+    """Generate structured summary dictionary of segmentation metrics and anomalies.
+
+    Inputs:
+        result: DocumentSegmentation or SegmentationResult object.
+
+    Outputs:
+        Deterministic, JSON-serializable dictionary with segmentation statistics.
+
+    Example:
+        >>> res = SegmentationResult()
+        >>> rep = build_report(res)
+        >>> rep["n_articles"]
+        0
+    """
+    if isinstance(result, DocumentSegmentation):
+        return {
+            "front": _build_unit_report(result.front) if result.front else None,
+            "main": _build_unit_report(result.main),
+        }
+    return _build_unit_report(result)
+
+
+def _check_unit_invariants(result: SegmentationResult, unit_name: str) -> list[str]:
+    """Audit structural integrity and invariant guarantees for a single document unit."""
+    violations: list[str] = []
+    articles = result.articles
+
+    if not articles:
+        violations.append(f"{unit_name}: No articles found")
+    else:
+        bases = [a.base_number for a in articles]
+        base_set = set(bases)
+        max_base = max(bases)
+        min_base = min(bases)
+        if unit_name == "main":
+            if min_base > 1:
+                violations.append(f"main: Base numbers do not start at 1 (starts at {min_base})")
+            missing = [b for b in range(1, max_base + 1) if b not in base_set]
+            if missing:
+                violations.append(f"main: Base numbers not contiguous: missing {missing}")
+        else:
+            missing = [b for b in range(min_base, max_base + 1) if b not in base_set]
+            if missing:
+                violations.append(f"front: Base numbers not contiguous: missing {missing}")
+
+    seen_tuples: set[tuple[int, str | None, int | None]] = set()
+    dup_tuples: set[tuple[int, str | None, int | None]] = set()
+    for a in articles:
+        tup = (a.base_number, a.suffix, a.sub_number)
+        if tup in seen_tuples:
+            dup_tuples.add(tup)
+        seen_tuples.add(tup)
+    if dup_tuples:
+        violations.append(f"{unit_name}: Duplicate article numbers found: {sorted(dup_tuples)}")
+
+    for a in articles:
+        for line in a.content.splitlines():
+            s = line.strip()
+            m = ARTICLE_HEADER_RE.match(s)
+            if m and m.group("rest").strip():
+                violations.append(
+                    f"{unit_name}: Article {a.number} contains embedded article header: {s!r}"
+                )
+            if match_heading(s) is not None:
+                violations.append(
+                    f"{unit_name}: Article {a.number} contains embedded heading: {s!r}"
+                )
+
+    all_text = result.preamble + result.closing + "".join(a.content for a in articles)
+    if "\ufffd" in all_text:
+        violations.append(f"{unit_name}: Found U+FFFD replacement characters in text")
+
+    for a in articles:
+        if not a.content.strip():
+            if not a.is_abrogated_marker and "abrogated_marker" not in a.flags:
+                violations.append(f"WARN: {unit_name}: Article {a.number} has empty content")
+
+    if unit_name == "main":
+        if not result.preamble.strip():
+            violations.append("WARN: main: Preamble is empty")
+        if not result.closing.strip():
+            if articles and "no_closing_marker" in articles[-1].flags:
+                violations.append(
+                    "WARN: main: Closing formula is empty (flagged with no_closing_marker)"
+                )
+            else:
+                violations.append(
+                    "main: Closing formula is empty and last article has no no_closing_marker flag"
+                )
+
+    return violations
+
+
 # @feature F2.1 check_invariants - verify structural invariants on segmentation result
 # @tests   backend/tests/f2_structure/test_report.py
 # @demo    make demo F=F2.1
-def check_invariants(result: SegmentationResult) -> list[str]:
+def check_invariants(result: DocumentSegmentation | SegmentationResult) -> list[str]:
     """Audit structural integrity and invariant guarantees of segmented text.
 
     Inputs:
-        result: SegmentationResult instance to evaluate.
+        result: DocumentSegmentation or SegmentationResult instance to evaluate.
 
     Outputs:
         List of human-readable violation strings; empty list indicates full compliance.
@@ -146,67 +278,12 @@ def check_invariants(result: SegmentationResult) -> list[str]:
         True
     """
     violations: list[str] = []
-    articles = result.articles
-
-    # (a) base numbers contiguous from 1 to maximum
-    if not articles:
-        violations.append("No articles found")
+    if isinstance(result, DocumentSegmentation):
+        if result.front is not None:
+            violations.extend(_check_unit_invariants(result.front, "front"))
+        violations.extend(_check_unit_invariants(result.main, "main"))
     else:
-        bases = [a.base_number for a in articles]
-        base_set = set(bases)
-        max_base = max(bases)
-        min_base = min(bases)
-        if min_base > 1:
-            violations.append(f"Base numbers do not start at 1 (starts at {min_base})")
-        missing = [b for b in range(1, max_base + 1) if b not in base_set]
-        if missing:
-            violations.append(f"Base numbers not contiguous: missing {missing}")
-
-    # (b) no duplicate (base, suffix)
-    seen_pairs: set[tuple[int, str | None]] = set()
-    dup_pairs: set[tuple[int, str | None]] = set()
-    for a in articles:
-        pair = (a.base_number, a.suffix)
-        if pair in seen_pairs:
-            dup_pairs.add(pair)
-        seen_pairs.add(pair)
-    if dup_pairs:
-        violations.append(f"Duplicate article numbers found: {sorted(dup_pairs)}")
-
-    # (c) no article content contains line matching ARTICLE_HEADER_RE
-    # (d) no article content contains line matching match_heading
-    for a in articles:
-        for line in a.content.splitlines():
-            s = line.strip()
-            if ARTICLE_HEADER_RE.match(s):
-                violations.append(f"Article {a.number} contains embedded article header: {s!r}")
-            if match_heading(s) is not None:
-                violations.append(f"Article {a.number} contains embedded heading: {s!r}")
-
-    # (e) no U+FFFD anywhere
-    all_text = result.preamble + result.closing + "".join(a.content for a in articles)
-    if "\ufffd" in all_text:
-        violations.append("Found U+FFFD replacement characters in text")
-
-    # (f) empty content warning unless abrogated
-    for a in articles:
-        if not a.content.strip():
-            if not a.is_abrogated_marker and "abrogated_marker" not in a.flags:
-                violations.append(f"WARN: Article {a.number} has empty content")
-
-    # (g) preamble is non-empty
-    if not result.preamble.strip():
-        violations.append("Preamble is empty")
-
-    # (h) closing is non-empty or last article has no_closing_marker (then WARN)
-    if not result.closing.strip():
-        if articles and "no_closing_marker" in articles[-1].flags:
-            violations.append("WARN: Closing formula is empty (flagged with no_closing_marker)")
-        else:
-            violations.append(
-                "Closing formula is empty and last article has no no_closing_marker flag"
-            )
-
+        violations.extend(_check_unit_invariants(result, "main"))
     return violations
 
 
@@ -236,23 +313,19 @@ def select_checklist(result: SegmentationResult, minimum: int = 40) -> list[Arti
         return list(articles)
 
     selected: set[int] = set()
-    # 1. First and last
     selected.add(0)
     selected.add(n - 1)
 
-    # 2. Every flagged article and every article with a suffix
     for i, a in enumerate(articles):
-        if a.flags or a.suffix is not None:
+        if a.flags or a.suffix is not None or a.sub_number is not None:
             selected.add(i)
 
-    # 3. 5 shortest and 5 longest
     sorted_indices = sorted(range(n), key=lambda i: len(articles[i].content))
     for i in sorted_indices[:5]:
         selected.add(i)
     for i in sorted_indices[-5:]:
         selected.add(i)
 
-    # 4. Evenly spaced articles until target reached
     target = min(minimum, n)
     step = max(1, n // target)
     for i in range(0, n, step):
@@ -260,7 +333,6 @@ def select_checklist(result: SegmentationResult, minimum: int = 40) -> list[Arti
             break
         selected.add(i)
 
-    # If still below target, fill with sequential indices
     if len(selected) < target:
         for i in range(n):
             selected.add(i)
@@ -274,7 +346,7 @@ def select_checklist(result: SegmentationResult, minimum: int = 40) -> list[Arti
 # @tests   backend/tests/f2_structure/test_report.py
 # @demo    make demo F=F2.1
 def write_outputs(
-    result: SegmentationResult,
+    result: DocumentSegmentation | SegmentationResult,
     json_path: Path,
     checklist_path: Path,
     source_name: str = "",
@@ -282,7 +354,7 @@ def write_outputs(
     """Write machine-readable JSON dataset and human-auditable markdown boundary checklist.
 
     Inputs:
-        result: Completed SegmentationResult instance.
+        result: Completed DocumentSegmentation or SegmentationResult instance.
         json_path: Output file path for JSON export.
         checklist_path: Output file path for Markdown checklist.
         source_name: Optional name identifier for source document.
@@ -297,19 +369,49 @@ def write_outputs(
     json_path.parent.mkdir(parents=True, exist_ok=True)
     checklist_path.parent.mkdir(parents=True, exist_ok=True)
 
-    report_dict = build_report(result)
-    export_payload = {
-        "source_file": source_name,
-        "report": report_dict,
-        "preamble": result.preamble,
-        "closing": result.closing,
-        "articles": [a.model_dump() for a in result.articles],
-    }
+    if isinstance(result, DocumentSegmentation):
+        front_payload = (
+            {
+                "report": _build_unit_report(result.front),
+                "preamble": result.front.preamble,
+                "closing": result.front.closing,
+                "articles": [a.model_dump() for a in result.front.articles],
+            }
+            if result.front is not None
+            else None
+        )
+        main_payload = {
+            "report": _build_unit_report(result.main),
+            "preamble": result.main.preamble,
+            "closing": result.main.closing,
+            "articles": [a.model_dump() for a in result.main.articles],
+        }
+        export_payload = {
+            "source_file": source_name,
+            "front": front_payload,
+            "main": main_payload,
+        }
+        checklist_items = []
+        if result.front is not None:
+            checklist_items.extend(select_checklist(result.front, minimum=10))
+        checklist_items.extend(select_checklist(result.main, minimum=40))
+    else:
+        report_dict = _build_unit_report(result)
+        export_payload = {
+            "source_file": source_name,
+            "front": None,
+            "main": {
+                "report": report_dict,
+                "preamble": result.preamble,
+                "closing": result.closing,
+                "articles": [a.model_dump() for a in result.articles],
+            },
+        }
+        checklist_items = select_checklist(result)
 
     with json_path.open("w", encoding="utf-8", newline="\n") as f:
         json.dump(export_payload, f, indent=2, ensure_ascii=False)
 
-    checklist_items = select_checklist(result)
     checklist_msg = (
         "Generated by F2.1. A human compares each row with the PDF page and ticks it. "
         "Do not edit the text."
@@ -317,8 +419,8 @@ def write_outputs(
     lines: list[str] = [
         checklist_msg,
         "",
-        "| Article | PDF page | Starts with | Ends with | Boundary OK? |",
-        "| --- | --- | --- | --- | --- |",
+        "| Unit | Article | PDF page | Starts with | Ends with | Boundary OK? |",
+        "| --- | --- | --- | --- | --- | --- |",
     ]
 
     for a in checklist_items:
@@ -328,7 +430,7 @@ def write_outputs(
         content_norm = " ".join(a.content.split())
         start_txt = content_norm[:100].replace("|", "\\|")
         end_txt = content_norm[-100:].replace("|", "\\|") if len(content_norm) > 100 else start_txt
-        lines.append(f"| {a.number} | {page_str} | {start_txt} | {end_txt} | [ ] |")
+        lines.append(f"| {a.unit} | {a.number} | {page_str} | {start_txt} | {end_txt} | [ ] |")
 
     with checklist_path.open("w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")

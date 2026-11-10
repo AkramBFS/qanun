@@ -25,30 +25,39 @@ def main() -> int:
         print(f"Demo file not found: {pdf_path}", file=sys.stderr)
         return 1
 
-    result = segment_pdf(pdf_path)
-    report = build_report(result)
-    violations = check_invariants(result)
+    doc = segment_pdf(pdf_path)
+    report = build_report(doc)
+    violations = check_invariants(doc)
 
     json_out = repo_root / "data" / "interim" / "loi90-11.articles.json"
     checklist_out = repo_root / "docs" / "results" / "f2_1_boundary_check.md"
-    write_outputs(result, json_out, checklist_out, source_name=PDF_NAME)
+    write_outputs(doc, json_out, checklist_out, source_name=PDF_NAME)
 
     print("=== SEGMENTATION SUMMARY ===")
-    print(f"Pages: {result.n_pages}")
-    print(f"Articles: {len(result.articles)}")
-    print(f"Preamble characters: {len(result.preamble)}")
-    print(f"Closing characters: {len(result.closing)}")
-    print(f"Headings detected: {len(result.headings)}")
-    print(f"Rejected candidate headers: {len(result.rejected)}")
-    print(f"Dehyphenations: {result.dehyphenated_count}")
+    units = [("front", doc.front), ("main", doc.main)]
+    for uname, ures in units:
+        if ures is None:
+            continue
+        urep = report[uname]
+        print(f"\n--- UNIT: {uname.upper()} ---")
+        print(f"Pages: {ures.n_pages}")
+        print(f"Articles: {len(ures.articles)}")
+        print(f"Preamble characters: {len(ures.preamble)}")
+        print(f"Closing characters: {len(ures.closing)}")
+        print(f"Headings detected: {len(ures.headings)}")
+        print(f"Rejected candidate headers: {len(ures.rejected)}")
+        print(f"Dehyphenations: {ures.dehyphenated_count}")
+        sub_arts = urep.get("sub_articles", [])
+        print(f"Sub-articles: {len(sub_arts)} -> {sub_arts}")
+        print(f"Bare marker removals: {urep.get('bare_marker_removals', 0)}")
+        furniture = urep.get("leftover_furniture", [])
+        print(f"Leftover furniture warnings: {len(furniture)}")
+        for art_num, line_txt, reason in furniture:
+            print(f"  Suspicious (Art. {art_num}, {reason}): {line_txt!r}")
 
-    print("\n=== FLAG COUNTS ===")
-    for flag, cnt in sorted(report["flag_counts"].items()):
-        print(f"  {flag}: {cnt}")
-
-    print(f"\n=== REJECTED CANDIDATES ({len(result.rejected)}) ===")
-    for reason, cnt in sorted(report["rejected_count_by_reason"].items()):
-        print(f"  {reason}: {cnt}")
+        print("Flag counts:")
+        for flag, cnt in sorted(urep["flag_counts"].items()):
+            print(f"  {flag}: {cnt}")
 
     print("\n=== INVARIANT AUDIT ===")
     if not violations:
@@ -57,18 +66,18 @@ def main() -> int:
         for v in violations:
             print(f"  {v}")
 
-    print("\n=== SAMPLE ARTICLES ===")
-    sample_indices = [0, 1, 2, len(result.articles) - 2, len(result.articles) - 1]
-    valid_indices = [i for i in sample_indices if 0 <= i < len(result.articles)]
+    print("\n=== SAMPLE ARTICLES (MAIN) ===")
+    main_arts = doc.main.articles
+    sample_indices = [0, 1, 2, len(main_arts) - 2, len(main_arts) - 1]
+    valid_indices = [i for i in sample_indices if 0 <= i < len(main_arts)]
     for idx in sorted(set(valid_indices)):
-        art = result.articles[idx]
+        art = main_arts[idx]
         snippet = art.content[:160].replace("\n", " ")
         print(
             f"Article {art.number} (Pages {art.page_start}-{art.page_end}) "
             f"Path: {art.heading_path}\n  Content: {snippet}...\n"
         )
 
-    # Exit code 1 if check_invariants returns anything that does not start with 'WARN:'
     hard_violations = [v for v in violations if not v.startswith("WARN:")]
     return 1 if hard_violations else 0
 
