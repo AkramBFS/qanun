@@ -1,6 +1,7 @@
 """Tests for corpus document database loader (Feature F2.1)."""
 
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ from pydantic import ValidationError
 from app.common.db import connect
 from app.common.migrate import db_init
 from app.common.models import ArticleDraft
-from app.common.repository import count_rows, resolve_article_ref
+from app.common.repository import ALLOWED_TABLES, count_rows, resolve_article_ref
 from app.f2_structure.loader import (
     AlreadyLoaded,
     LoadError,
@@ -415,3 +416,50 @@ def test_loader_determinism(tmp_path: Path) -> None:
     finally:
         c1.close()
         c2.close()
+
+
+def _all_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    """Return row counts of every allowlisted schema table."""
+    return {tbl: count_rows(conn, tbl) for tbl in sorted(ALLOWED_TABLES)}
+
+
+def test_report_inserted_counts_fresh_load(tmp_path: Path) -> None:
+    """A fresh load reports source 1, legal_text = front + main + stub, article = drafts."""
+    db_file = tmp_path / "inserted_fresh.sqlite"
+    db_init(db_file)
+    conn = connect(db_file)
+    try:
+        doc = _build_fake_doc()
+        report = load_document(
+            conn, doc, _build_fake_manifest(), pdf_sha256="sha_ins_1", pdf_path="t.pdf"
+        )
+        n_drafts = len(doc.front.articles) + len(doc.main.articles)
+        assert report.inserted["source"] == 1
+        assert report.inserted["source_document"] == 1
+        assert report.inserted["legal_text"] == 1 + 1 + 1
+        assert report.inserted["article"] == n_drafts
+        assert report.inserted["article_version"] == n_drafts
+        assert report.inserted["text_relation"] == 1
+    finally:
+        conn.close()
+
+
+def test_report_inserted_counts_replace_load(tmp_path: Path) -> None:
+    """A replace-load reuses the source row (0) and re-inserts the same articles."""
+    db_file = tmp_path / "inserted_replace.sqlite"
+    db_init(db_file)
+    conn = connect(db_file)
+    try:
+        doc = _build_fake_doc()
+        manifest = _build_fake_manifest()
+        first = load_document(conn, doc, manifest, pdf_sha256="sha_ins_2", pdf_path="t.pdf")
+        counts_first = _all_counts(conn)
+        second = load_document(
+            conn, doc, manifest, pdf_sha256="sha_ins_2", pdf_path="t.pdf", replace=True
+        )
+        assert second.inserted["source"] == 0
+        assert second.inserted["article"] == first.inserted["article"]
+        # (d) a replace-load ends with identical row counts per table
+        assert _all_counts(conn) == counts_first
+    finally:
+        conn.close()

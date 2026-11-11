@@ -11,6 +11,8 @@ from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.migrate import db_init
 from app.common.repository import (
+    ALLOWED_TABLES,
+    count_rows,
     delete_source_document,
     find_legal_text_id,
     find_source_document_by_sha,
@@ -216,6 +218,11 @@ def _load_unit_headings(
     return tree, count
 
 
+def _table_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    """Return the row count of every schema table (used to compute inserted rows)."""
+    return {tbl: count_rows(conn, tbl) for tbl in sorted(ALLOWED_TABLES)}
+
+
 # @feature F2.1  load_document - loads parsed segmentation and manifest into database
 # @tests   backend/tests/f2_structure/test_loader.py
 # @demo    make demo F=X2
@@ -262,16 +269,7 @@ def load_document(
 
     legal_text_ids: dict[str, int] = {}
     stubs_created: list[str] = []
-    inserted_counts: dict[str, int] = {
-        "source": 0,
-        "source_document": 0,
-        "legal_text": 0,
-        "structural_unit": 0,
-        "article": 0,
-        "article_version": 0,
-        "text_relation": 0,
-        "fts_article": 0,
-    }
+    counts_before = _table_counts(conn)
 
     with conn:
         # Source and document
@@ -300,7 +298,6 @@ def load_document(
             extraction_method=manifest.document.extraction_method,
             page_count=n_pages,
         )
-        inserted_counts["source_document"] += 1
 
         # Units: front then main
         units_to_load = []
@@ -333,11 +330,9 @@ def load_document(
                 page_end=p_end,
             )
             legal_text_ids[unit_key] = lt_id
-            inserted_counts["legal_text"] += 1
 
             # Headings
             tree, n_headings = _load_unit_headings(conn, lt_id, unit_res)
-            inserted_counts["structural_unit"] += n_headings
 
             # Articles
             for order_idx, draft in enumerate(articles, start=1):
@@ -352,7 +347,6 @@ def load_document(
                     suffix=draft.suffix,
                     order_idx=order_idx,
                 )
-                inserted_counts["article"] += 1
 
                 insert_article_version(
                     conn,
@@ -368,7 +362,6 @@ def load_document(
                     is_abrogated_marker=draft.is_abrogated_marker,
                     flags=draft.flags,
                 )
-                inserted_counts["article_version"] += 1
 
         # Amending texts stubs and relations
         main_id = legal_text_ids["main"]
@@ -387,7 +380,6 @@ def load_document(
                     is_stub=True,
                 )
                 stubs_created.append(amd.ref_key)
-                inserted_counts["legal_text"] += 1
 
             insert_text_relation(
                 conn,
@@ -398,10 +390,11 @@ def load_document(
                 evidence_snippet=amd.evidence,
                 status="proposed",
             )
-            inserted_counts["text_relation"] += 1
 
-        n_fts = rebuild_fts(conn)
-        inserted_counts["fts_article"] = n_fts
+        rebuild_fts(conn)
+
+    counts_after = _table_counts(conn)
+    inserted_counts = {tbl: counts_after[tbl] - counts_before[tbl] for tbl in counts_after}
 
     return LoadReport(
         source_document_id=source_doc_id,
