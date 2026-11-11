@@ -210,12 +210,16 @@ def delete_source_document(conn: sqlite3.Connection, source_document_id: int) ->
         >>> delete_source_document(conn, 1)
     """
     conn.execute("DELETE FROM source_document WHERE id = ?;", (source_document_id,))
+    # Only unreferenced stubs may go: is_stub = 1, no source document, and no
+    # relation, abrogation or version introduction points at them.
     conn.execute(
-        "DELETE FROM legal_text WHERE is_stub = 1 AND id NOT IN ("
-        "  SELECT from_text_id FROM text_relation "
-        "  UNION "
-        "  SELECT to_text_id FROM text_relation WHERE to_text_id IS NOT NULL"
-        ");"
+        "DELETE FROM legal_text WHERE is_stub = 1 AND source_document_id IS NULL "
+        "AND id NOT IN (SELECT from_text_id FROM text_relation) "
+        "AND id NOT IN (SELECT to_text_id FROM text_relation WHERE to_text_id IS NOT NULL) "
+        "AND id NOT IN (SELECT abrogated_by_text_id FROM article "
+        "               WHERE abrogated_by_text_id IS NOT NULL) "
+        "AND id NOT IN (SELECT introduced_by_text_id FROM article_version "
+        "               WHERE introduced_by_text_id IS NOT NULL);"
     )
 
 

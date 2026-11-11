@@ -313,3 +313,78 @@ def test_validation_invalid_date_and_ref_key(repo_db: sqlite3.Connection) -> Non
             paragraphs=["Text"],
             valid_from="1990-4-21",
         )
+
+
+def _mk_text(conn: sqlite3.Connection, ref_key: str, *, stub: bool, doc_id: int | None) -> int:
+    """Insert a minimal legal_text row for stub-cleanup tests."""
+    return insert_legal_text(
+        conn,
+        ref_key=ref_key,
+        kind="loi",
+        norm_rank=2,
+        source_document_id=doc_id,
+        is_stub=stub,
+    )
+
+
+def _mk_doc(conn: sqlite3.Connection) -> int:
+    """Insert a minimal source_document row for stub-cleanup tests."""
+    return insert_source_document(
+        conn,
+        source_id=None,
+        kind="consolidated_text",
+        title="FAKE",
+        language="fr",
+        url=None,
+        local_path=None,
+        sha256="sha_stub_cleanup",
+        extraction_method="text_layer",
+        page_count=1,
+    )
+
+
+def test_delete_document_removes_unreferenced_stub(repo_db: sqlite3.Connection) -> None:
+    """(a) A stub no row points at is deleted together with its document."""
+    doc_id = _mk_doc(repo_db)
+    _mk_text(repo_db, "loi-fake-main", stub=False, doc_id=doc_id)
+    _mk_text(repo_db, "loi-fake-stub", stub=True, doc_id=None)
+
+    delete_source_document(repo_db, doc_id)
+
+    assert find_legal_text_id(repo_db, "loi-fake-main") is None
+    assert find_legal_text_id(repo_db, "loi-fake-stub") is None
+
+
+def test_delete_document_keeps_stub_referenced_by_other_text(
+    repo_db: sqlite3.Connection,
+) -> None:
+    """(b) A stub still referenced by a relation from another text survives, relation too."""
+    doc_id = _mk_doc(repo_db)
+    _mk_text(repo_db, "loi-fake-main", stub=False, doc_id=doc_id)
+    stub_id = _mk_text(repo_db, "loi-fake-stub", stub=True, doc_id=None)
+    other_id = _mk_text(repo_db, "loi-fake-other", stub=False, doc_id=None)
+    insert_text_relation(
+        repo_db,
+        from_text_id=other_id,
+        to_text_id=stub_id,
+        relation_type="modifies",
+        effective_date=None,
+        evidence_snippet="FAKE evidence",
+        status="proposed",
+    )
+
+    delete_source_document(repo_db, doc_id)
+
+    assert find_legal_text_id(repo_db, "loi-fake-stub") == stub_id
+    assert count_rows(repo_db, "text_relation") == 1
+
+
+def test_delete_document_never_deletes_non_stub(repo_db: sqlite3.Connection) -> None:
+    """(c) A legal_text with is_stub = 0 is never removed by the stub cleanup."""
+    doc_id = _mk_doc(repo_db)
+    _mk_text(repo_db, "loi-fake-main", stub=False, doc_id=doc_id)
+    keep_id = _mk_text(repo_db, "loi-fake-orphan", stub=False, doc_id=None)
+
+    delete_source_document(repo_db, doc_id)
+
+    assert find_legal_text_id(repo_db, "loi-fake-orphan") == keep_id
