@@ -1,4 +1,4 @@
-.PHONY: setup dev-backend dev-frontend test lint format index where demo drill eval db-init
+.PHONY: setup dev-backend dev-frontend test lint format index where demo drill eval db-init audit-gray smoke
 
 setup:
 	python tools/run.py setup
@@ -11,6 +11,9 @@ dev-frontend:
 
 test:
 	python tools/run.py test
+
+smoke:
+	python tools/run.py smoke
 
 lint:
 	python tools/run.py lint
@@ -35,3 +38,6 @@ eval:
 
 db-init:
 	python tools/run.py db-init
+
+audit-gray:
+	python tools/run.py audit-gray
