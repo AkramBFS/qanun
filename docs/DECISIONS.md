@@ -68,3 +68,16 @@ This document records the architectural and engineering decisions for Jurideazor
   - Retain English as the sole language for code, comments, docstrings, commit messages, and PRs per AGENTS.md, with Arabic/French reserved for legal domain text.
 - **P-004: Gemini model name**
   - The professor will announce the real Gemini model identifier. Leave `LLM_MODEL` empty and `LLM_MODE=fake` until announced.
+- **P-005: UI language vs answer language (Open decision)**
+  - **UI language vs answer language**: whether the backend should return generated answer prose in the user's selected UI language (`EN` / `FR`) while keeping cited excerpts in French, or always generate in French. For now, the UI supports both via bilingual fixture fields (`{ en, fr }`) and explicitly badges French legal source blocks with `"Source text · French"` / `"Texte source · français"`.
+
+---
+
+## Open backend needs
+
+- **B-001: Optional `ui_lang` parameter on `/api/ask`**
+  - Allow the frontend to pass `ui_lang: "en" | "fr"` so Q6 can optionally synthesize the four-part answer prose in the selected UI language while keeping all statutory titles, numbers, and verbatim JORADP quotes in French. Until implemented, the UI gracefully renders either bilingual `{ en, fr }` objects or plain strings.
+- **B-002: Stage telemetry in Q0–Q8 `work_log` payload**
+  - Include `model_name`, `cache_hit`, `prompt_file`, `schema_name`, and `repair_attempts` on model stages (Q1, Q6) in the `/api/ask` trace payload so the inline Work Log can display model and cache status directly inside the expanded Q6 step without a separate debug endpoint.
+- **B-003: Review queue decision endpoint (`POST /api/review/{id}/decision`)**
+  - Provide an endpoint returning the updated validation counts and checking `updated_at` for concurrent reviewer edits (E24). Until wired, `RevuePage` records decisions in client state and degrades gracefully.

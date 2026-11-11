@@ -1,1 +1,472 @@
 @import "tailwindcss";
+
+/* ==========================================================================
+   1. PALETTE & THEME TOKENS (Sec. 2: Neutral | Caramel × Light | Dark)
+   Default is Neutral + Light/Dark (via data-palette & data-theme on <html>)
+   ========================================================================== */
+
+:root,
+html[data-palette="neutral"][data-theme="light"] {
+  /* Neutral Light — Antigravity-inspired achromatic surfaces */
+  --canvas: #FFFFFF;
+  --sidebar: #F8F8F8;
+  --raised: #FFFFFF;
+  --sunken: #F3F3F3;
+  --selected-bg: #EFEFEF;
+  --hover-wash: #F5F5F5;
+  --pressed-wash: #EBEBEB;
+  --hairline: #E8E8E8;
+  --border-focus: #B8B8B8;
+
+  --text-1: #1A1A1A;
+  --text-2: #5F5F5F;
+  --text-3: #707070; /* WCAG AA compliant on #FFFFFF */
+
+  /* Semantic colours kept at full chroma & WCAG AA on white */
+  --accent: #186350;
+  --accent-wash: rgba(24, 99, 80, 0.11);
+  --accent-wash-subtle: rgba(24, 99, 80, 0.055);
+  --accent-border: rgba(24, 99, 80, 0.26);
+
+  --rouille: #9E4223;
+  --rouille-wash: rgba(158, 66, 35, 0.08);
+  --rouille-border: rgba(158, 66, 35, 0.24);
+
+  --ambre: #8A5D0E;
+  --ambre-wash: rgba(138, 93, 14, 0.08);
+  --ambre-border: rgba(138, 93, 14, 0.24);
+
+  --ardoise: #3D5575;
+  --ardoise-wash: rgba(61, 85, 117, 0.08);
+  --ardoise-border: rgba(61, 85, 117, 0.24);
+
+  /* Norm-rank ramp (full colour) */
+  --rank-1: #8F6818; /* Constitution gold ring */
+  --rank-2: #24406E; /* Law / Ordinance navy */
+  --rank-3: #496692; /* Decree slate blue */
+  --rank-4: #637E9E; /* Order light blue */
+  --rank-5: #6E6A63; /* Circular dashed ring */
+
+  --float-shadow: 0 10px 28px -4px rgba(0, 0, 0, 0.08), 0 2px 6px -1px rgba(0, 0, 0, 0.04);
+  --composer-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 4px 12px rgba(0, 0, 0, 0.04);
+
+  --scroll-thumb: rgba(120, 120, 120, 0.32);
+  --scroll-thumb-hover: rgba(120, 120, 120, 0.55);
+
+  --font-serif: "Newsreader", "Source Serif 4", Georgia, serif;
+  --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Neutral Dark (default dark) */
+html[data-palette="neutral"][data-theme="dark"],
+html[data-theme="dark"] {
+  --canvas: #1B1B1B;
+  --sidebar: #161616;
+  --raised: #222222;
+  --sunken: #262626;
+  --selected-bg: #2C2C2C;
+  --hover-wash: rgba(255, 255, 255, 0.055);
+  --pressed-wash: rgba(255, 255, 255, 0.09);
+  --hairline: #303030;
+  --border-focus: #585858;
+
+  --text-1: #ECECEC;
+  --text-2: #A6A6A6;
+  --text-3: #8C8C8C;
+
+  --accent: #6FCDB0;
+  --accent-wash: rgba(111, 205, 176, 0.15);
+  --accent-wash-subtle: rgba(111, 205, 176, 0.075);
+  --accent-border: rgba(111, 205, 176, 0.28);
+
+  --rouille: #E58F6E;
+  --rouille-wash: rgba(229, 143, 110, 0.10);
+  --rouille-border: rgba(229, 143, 110, 0.26);
+
+  --ambre: #E0B04F;
+  --ambre-wash: rgba(224, 176, 79, 0.10);
+  --ambre-border: rgba(224, 176, 79, 0.26);
+
+  --ardoise: #93A9C9;
+  --ardoise-wash: rgba(147, 169, 201, 0.10);
+  --ardoise-border: rgba(147, 169, 201, 0.26);
+
+  --rank-1: #D9B15C;
+  --rank-2: #9DBBEE;
+  --rank-3: #7C9BCB;
+  --rank-4: #6888B5;
+  --rank-5: #948F86;
+
+  --float-shadow: 0 14px 36px -4px rgba(0, 0, 0, 0.45), 0 2px 8px -1px rgba(0, 0, 0, 0.30);
+  --composer-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.3);
+
+  --scroll-thumb: rgba(150, 150, 150, 0.32);
+  --scroll-thumb-hover: rgba(150, 150, 150, 0.55);
+}
+
+/* Caramel Light (warm palette with narrowed canvas-to-raised delta per Sec. 2) */
+html[data-palette="caramel"][data-theme="light"] {
+  --canvas: #FCFBF9;
+  --sidebar: #F6F4EE;
+  --raised: #FFFFFF;
+  --sunken: #F2EFE8;
+  --selected-bg: #EAE6DC;
+  --hover-wash: rgba(29, 27, 24, 0.045);
+  --pressed-wash: rgba(29, 27, 24, 0.085);
+  --hairline: #E5E1D8;
+  --border-focus: #B5AFA2;
+
+  --text-1: #1D1B18;
+  --text-2: #5E5952;
+  --text-3: #736D64;
+
+  --accent: #186350;
+  --accent-wash: rgba(24, 99, 80, 0.12);
+  --accent-wash-subtle: rgba(24, 99, 80, 0.06);
+  --accent-border: rgba(24, 99, 80, 0.26);
+
+  --composer-shadow: 0 1px 3px rgba(44, 36, 25, 0.07), 0 4px 12px rgba(44, 36, 25, 0.04);
+}
+
+/* Caramel Dark (warm-tinted surface tokens, identical semantic colours per Sec. 2) */
+html[data-palette="caramel"][data-theme="dark"] {
+  --canvas: #1F1E1C;
+  --sidebar: #191816;
+  --raised: #252421;
+  --sunken: #292724;
+  --selected-bg: #302E2A;
+  --hover-wash: rgba(236, 233, 226, 0.055);
+  --pressed-wash: rgba(236, 233, 226, 0.095);
+  --hairline: #34322D;
+  --border-focus: #635E55;
+
+  --text-1: #ECE9E2;
+  --text-2: #A9A399;
+  --text-3: #8F897F;
+
+  --composer-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--canvas);
+  color: var(--text-1);
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+/* ==========================================================================
+   2. FOCUS & INPUT RULES (Sec. 1.1)
+   Never show a hard rectangular outline inside inputs; move focus to container
+   ========================================================================== */
+
+textarea,
+input[type="text"],
+input[type="search"],
+input[type="number"],
+input[type="date"],
+select {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+textarea:focus,
+textarea:focus-visible,
+input:focus,
+input:focus-visible,
+select:focus,
+select:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Container focus-within pattern (Sec. 1.1) */
+.input-shell {
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.input-shell:focus-within {
+  border-color: var(--border-focus) !important;
+  box-shadow: 0 0 0 3px var(--accent-wash) !important;
+}
+
+.composer-focus {
+  border: 1px solid var(--hairline);
+  box-shadow: var(--composer-shadow);
+  background-color: var(--raised);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.composer-focus:focus-within {
+  border-color: var(--border-focus) !important;
+  box-shadow: 0 0 0 3px var(--accent-wash), var(--composer-shadow) !important;
+}
+
+/* Visible focus ring on buttons and links for keyboard users (Sec. 1.1, Sec. 7.4) */
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   3. SHARED BUTTON SYSTEM (Sec. 7.4: primary, secondary, ghost, icon, chip)
+   ========================================================================== */
+
+button {
+  touch-action: manipulation;
+}
+
+.btn-primary,
+.btn-secondary,
+.btn-ghost,
+.btn-icon,
+.btn-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  transition:
+    background-color 135ms ease,
+    border-color 135ms ease,
+    color 135ms ease,
+    box-shadow 135ms ease,
+    transform 135ms ease;
+}
+
+.btn-primary {
+  background-color: var(--text-1);
+  color: var(--canvas);
+  border: 1px solid var(--text-1);
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+.btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+.btn-secondary {
+  background-color: var(--raised);
+  color: var(--text-1);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--hover-wash);
+  border-color: var(--border-focus);
+}
+
+.btn-ghost {
+  background-color: transparent;
+  color: var(--text-2);
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background-color: var(--hover-wash);
+  color: var(--text-1);
+}
+
+.btn-icon {
+  background-color: transparent;
+  color: var(--text-2);
+  border: 1px solid transparent;
+  border-radius: 9999px;
+}
+
+.btn-icon:hover:not(:disabled) {
+  background-color: var(--hover-wash);
+  color: var(--text-1);
+}
+
+.btn-chip {
+  background-color: var(--sunken);
+  color: var(--text-1);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+}
+
+.btn-chip:hover:not(:disabled) {
+  background-color: var(--hover-wash);
+  border-color: var(--border-focus);
+}
+
+/* Pressed scale and send-arrow nudge (Sec. 7.4) */
+@media (prefers-reduced-motion: no-preference) {
+  .btn-primary:active:not(:disabled),
+  .btn-secondary:active:not(:disabled),
+  .btn-ghost:active:not(:disabled),
+  .btn-icon:active:not(:disabled),
+  .btn-chip:active:not(:disabled) {
+    transform: scale(0.97);
+    background-color: var(--pressed-wash);
+  }
+
+  .btn-primary:active:not(:disabled) {
+    background-color: var(--text-1);
+  }
+
+  .send-btn:hover:not(:disabled) .send-arrow-icon {
+    transform: translateY(-1px);
+  }
+
+  .page-fade-in {
+    animation: juriFadeIn 180ms ease-out;
+  }
+}
+
+.send-arrow-icon {
+  transition: transform 135ms ease;
+}
+
+button:disabled,
+.btn-primary:disabled,
+.btn-secondary:disabled,
+.btn-ghost:disabled,
+.btn-icon:disabled,
+.btn-chip:disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+  pointer-events: none;
+}
+
+@keyframes juriFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ==========================================================================
+   4. TYPOGRAPHY & SCROLLBAR HELPERS
+   ========================================================================== */
+
+.font-serif-law {
+  font-family: var(--font-serif);
+}
+
+.font-sans-ui {
+  font-family: var(--font-sans);
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
+}
+
+.small-caps-label {
+  font-size: 11px;
+  line-height: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.heading-balance {
+  text-wrap: balance;
+}
+
+/* Thin scrollbar (Sec. 4.2) */
+.juri-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+.juri-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.juri-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.juri-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
+  border-radius: 9999px;
+}
+
+.juri-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
+
+/* Legal redline */
+.redline-insert {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  background-color: var(--accent-wash);
+  border-radius: 3px;
+  padding-inline: 2px;
+}
+
+.redline-delete {
+  text-decoration: line-through;
+  text-decoration-color: var(--rouille);
+  text-decoration-thickness: 1px;
+  color: var(--text-3);
+  background-color: var(--rouille-wash);
+  border-radius: 3px;
+  padding-inline: 2px;
+}
+
+.hatch-neutral {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 4px,
+    rgba(128, 128, 128, 0.14) 4px,
+    rgba(128, 128, 128, 0.14) 8px
+  );
+}
+
+.hatch-rouille {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 4px,
+    var(--rouille-wash) 4px,
+    var(--rouille-wash) 8px
+  );
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}

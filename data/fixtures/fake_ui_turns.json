@@ -1,0 +1,1515 @@
+{
+  "_notice": "FAKE FIXTURE FOR UI DEVELOPMENT AND TESTS — All content uses placeholders ‹…›.",
+  "demo_questions": [
+    {
+      "id": "demo-direct",
+      "primary": true,
+      "label": { "en": "Direct question (verified)", "fr": "Question directe (vérifiée)" },
+      "prompt": {
+        "en": "What does ‹the text› provide regarding ‹notion› and its implementing modalities?",
+        "fr": "Que prévoit ‹le texte› au sujet de ‹notion› et de ses modalités d'application ?"
+      },
+      "turn_id": "turn-direct"
+    },
+    {
+      "id": "demo-practical",
+      "primary": true,
+      "label": { "en": "Practical case + calculation (2 rules)", "fr": "Cas pratique + calcul (2 règles)" },
+      "prompt": {
+        "en": "For a ‹type› contract with ‹n› periods of seniority and termination initiated by ‹party›, what is the computed result?",
+        "fr": "Pour un contrat ‹type› avec une ancienneté de ‹n› périodes et une rupture à l'initiative de ‹partie›, quel est le résultat calculé ?"
+      },
+      "turn_id": "turn-practical"
+    },
+    {
+      "id": "demo-dated",
+      "primary": true,
+      "label": { "en": "Dated question (1993 · prior version)", "fr": "Question datée (1993 · version antérieure)" },
+      "prompt": {
+        "en": "What rule applied to ‹notion› in 1993 under ‹the text›?",
+        "fr": "Quelle était la règle applicable à ‹notion› en 1993 selon ‹le texte› ?"
+      },
+      "turn_id": "turn-dated"
+    },
+    {
+      "id": "demo-refusal",
+      "primary": true,
+      "label": { "en": "Out of scope (refusal UC10)", "fr": "Hors périmètre (refus UC10)" },
+      "prompt": {
+        "en": "What rule applies under ‹foreign-jurisdiction›?",
+        "fr": "Quelle est la règle applicable pour ‹juridiction-étrangère› ?"
+      },
+      "turn_id": "turn-refusal"
+    },
+    {
+      "id": "demo-circulaire",
+      "primary": false,
+      "label": { "en": "Circular only (capped confidence)", "fr": "Circulaire seule (confiance plafonnée)" },
+      "prompt": {
+        "en": "What does the administrative instruction specify regarding ‹interpreted-concept›?",
+        "fr": "Que précise l'instruction administrative au sujet de ‹notion-interprétée› ?"
+      },
+      "turn_id": "turn-circulaire"
+    },
+    {
+      "id": "demo-clarify",
+      "primary": false,
+      "label": { "en": "Missing fact (clarification E17)", "fr": "Fait manquant (clarification E17)" },
+      "prompt": {
+        "en": "I want to compute the applicable entitlement for ‹notion› in my case.",
+        "fr": "Je souhaite calculer le droit applicable à ‹notion› pour mon cas."
+      },
+      "turn_id": "turn-clarify"
+    }
+  ],
+  "recents": [
+    {
+      "id": "turn-direct",
+      "title": { "en": "Provisions on ‹notion› in ‹the text›", "fr": "Dispositions sur ‹notion› dans ‹le texte›" },
+      "outcome": "answered",
+      "time": { "en": "22m", "fr": "22 min" }
+    },
+    {
+      "id": "turn-practical",
+      "title": { "en": "Calculation for ‹type› · seniority ‹n›", "fr": "Calcul pour ‹type› · ancienneté ‹n›" },
+      "outcome": "calculated",
+      "time": { "en": "2h", "fr": "2 h" }
+    },
+    {
+      "id": "turn-clarify",
+      "title": { "en": "Calculation of ‹notion› · missing fact", "fr": "Calcul de ‹notion› · fait manquant" },
+      "outcome": "clarifying",
+      "time": { "en": "4h", "fr": "4 h" }
+    },
+    {
+      "id": "turn-dated",
+      "title": { "en": "Rule applicable to ‹notion› in 1993", "fr": "Règle applicable à ‹notion› en 1993" },
+      "outcome": "dated",
+      "time": { "en": "1d", "fr": "1 j" }
+    },
+    {
+      "id": "turn-circulaire",
+      "title": { "en": "Scope of circular ‹n-circ›", "fr": "Portée de la circulaire ‹n-circ›" },
+      "outcome": "answered",
+      "time": { "en": "3d", "fr": "3 j" }
+    },
+    {
+      "id": "turn-refusal",
+      "title": { "en": "Rule for ‹foreign-jurisdiction›", "fr": "Règle pour ‹juridiction-étrangère›" },
+      "outcome": "refusal",
+      "time": { "en": "5d", "fr": "5 j" }
+    },
+    {
+      "id": "turn-direct-2",
+      "turn_ref": "turn-direct",
+      "title": { "en": "Hierarchy between Law ‹n› and Decree ‹n-decret›", "fr": "Hiérarchie entre Loi ‹n› et Décret ‹n-decret›" },
+      "outcome": "answered",
+      "time": { "en": "6d", "fr": "6 j" }
+    },
+    {
+      "id": "turn-dated-2",
+      "turn_ref": "turn-dated",
+      "title": { "en": "Abrogation of Order ‹n-arrete› (2000)", "fr": "Abrogation de l'Arrêté ‹n-arrete› (2000)" },
+      "outcome": "dated",
+      "time": { "en": "1w", "fr": "1 sem" }
+    }
+  ],
+  "turns": {
+    "turn-direct": {
+      "id": "turn-direct",
+      "title": { "en": "Provisions on ‹notion› in ‹the text›", "fr": "Dispositions sur ‹notion› dans ‹le texte›" },
+      "user_prompt": {
+        "en": "What does ‹the text› provide regarding ‹notion› and its implementing modalities?",
+        "fr": "Que prévoit ‹le texte› au sujet de ‹notion› et de ses modalités d'application ?"
+      },
+      "retained_date": { "en": "today", "fr": "aujourd'hui" },
+      "question_type": { "en": "combined question", "fr": "question combinée" },
+      "time_ago": { "en": "22m ago", "fr": "il y a 22 min" },
+      "outcome": "answered",
+      "work_log": {
+        "total_duration": { "en": "4.2 s", "fr": "4,2 s" },
+        "steps_count": 7,
+        "summary_dots": {
+          "en": "9 passages read · 3 texts · 6/6 checks",
+          "fr": "9 passages lus · 3 textes · 6/6 contrôles"
+        },
+        "regenerations": 0,
+        "model_calls": 2,
+        "code_steps": 5,
+        "groups": [
+          {
+            "id": "g-comprendre",
+            "title": { "en": "Understand (Q0–Q1)", "fr": "Comprendre (Q0–Q1)" },
+            "summary": {
+              "en": "Question analysed · retained date: today · 2 concepts",
+              "fr": "Question analysée · date retenue : aujourd'hui · 2 concepts"
+            },
+            "stages": [
+              {
+                "id": "Q0",
+                "code_tag": "F5.1 · QueryNormalizer.normalize",
+                "actor": "code",
+                "text": {
+                  "en": "Normalised question · reference date: today",
+                  "fr": "Question normalisée · date de référence : aujourd'hui"
+                },
+                "micro_result": { "en": "valid", "fr": "valide" },
+                "duration": { "en": "0.04 s", "fr": "0,04 s" },
+                "duration_ms": 40,
+                "detail_summary": {
+                  "en": "Typographic cleanup; no explicit year detected → current date applied.",
+                  "fr": "Nettoyage typographique, aucune année explicite détectée → date du jour appliquée."
+                }
+              },
+              {
+                "id": "Q1",
+                "code_tag": "F5.1 · QueryAnalyzer.analyze",
+                "actor": "model",
+                "text": {
+                  "en": "Analysed question · combined question · 2 concepts extracted",
+                  "fr": "Question analysée · question combinée · 2 concepts extraits"
+                },
+                "micro_result": { "en": "in scope", "fr": "en périmètre" },
+                "duration": { "en": "1.12 s", "fr": "1,12 s" },
+                "duration_ms": 1120,
+                "detail_summary": {
+                  "en": "Structured query analysis validated against Pydantic schema.",
+                  "fr": "Analyse structurée validée par schéma Pydantic."
+                },
+                "q1_grid": {
+                  "in_scope": { "en": "Yes (labour law)", "fr": "Oui (droit du travail)" },
+                  "difficulty": { "en": "Combined question", "fr": "Question combinée" },
+                  "as_of_date": { "en": "Today (in force)", "fr": "Aujourd'hui (en vigueur)" },
+                  "facts": [
+                    { "en": "‹no numeric fact required›", "fr": "‹aucun fait numérique requis›" }
+                  ],
+                  "concepts": ["‹concept-rupture›", "‹concept-modalites›"]
+                }
+              }
+            ]
+          },
+          {
+            "id": "g-rechercher",
+            "title": { "en": "Retrieve (Q2–Q4)", "fr": "Rechercher (Q2–Q4)" },
+            "summary": {
+              "en": "9 passages retrieved · 2 texts linked via graph",
+              "fr": "9 passages trouvés · 2 textes liés par le graphe"
+            },
+            "stages": [
+              {
+                "id": "Q2",
+                "code_tag": "F4.4 · OntologyExpander.expand",
+                "actor": "code",
+                "text": {
+                  "en": "Expanded query with ontology · ‹concept-rupture› → ‹synonym-1›, ‹synonym-2›",
+                  "fr": "Requête élargie par l'ontologie · ‹concept-rupture› → ‹synonyme-1›, ‹synonyme-2›"
+                },
+                "micro_result": { "en": "+3 terms", "fr": "+3 termes" },
+                "duration": { "en": "0.06 s", "fr": "0,06 s" },
+                "duration_ms": 60,
+                "detail_summary": {
+                  "en": "Deterministic expansion from the legal concept graph.",
+                  "fr": "Expansion déterministe depuis le graphe de concepts."
+                },
+                "expansions": [
+                  { "from": "‹concept-rupture›", "to": ["‹synonym-1›", "‹synonym-2›"] },
+                  { "from": "‹concept-modalites›", "to": ["‹implementing-term›"] }
+                ]
+              },
+              {
+                "id": "Q3",
+                "code_tag": "F4.3 · HybridRetriever.run",
+                "actor": "code",
+                "text": {
+                  "en": "Searched hybrid index · BM25 + dense + RRF fusion · 9 passages",
+                  "fr": "Recherche hybride · BM25 + sémantique + fusion · 9 passages"
+                },
+                "micro_result": "RRF top 9",
+                "duration": { "en": "0.48 s", "fr": "0,48 s" },
+                "duration_ms": 480,
+                "detail_summary": {
+                  "en": "Strict temporal filter on valid_to IS NULL (versions in force today).",
+                  "fr": "Filtrage strict sur valid_to IS NULL (versions en vigueur aujourd'hui)."
+                },
+                "q3_columns": {
+                  "filter_label": {
+                    "en": "versions in force as of ‹current-date›",
+                    "fr": "versions en vigueur au ‹date-jour›"
+                  },
+                  "bm25": [
+                    { "art_id": "fake-art-1", "label": "Loi ‹n› · art. ‹n›", "score": 0.91, "rank": 1 },
+                    { "art_id": "fake-art-2", "label": "Décret ‹n-decret› · art. ‹n› bis", "score": 0.78, "rank": 2 },
+                    { "art_id": "fake-art-circ", "label": "Circulaire ‹n-circ› · art. ‹n›", "score": 0.64, "rank": 3 }
+                  ],
+                  "dense": [
+                    { "art_id": "fake-art-2", "label": "Décret ‹n-decret› · art. ‹n› bis", "score": 0.89, "rank": 1 },
+                    { "art_id": "fake-art-1", "label": "Loi ‹n› · art. ‹n›", "score": 0.86, "rank": 2 },
+                    { "art_id": "fake-art-circ", "label": "Circulaire ‹n-circ› · art. ‹n›", "score": 0.61, "rank": 3 }
+                  ],
+                  "rrf": [
+                    { "art_id": "fake-art-1", "label": "Loi ‹n› · art. ‹n›", "score": 0.96, "rank": 1 },
+                    { "art_id": "fake-art-2", "label": "Décret ‹n-decret› · art. ‹n› bis", "score": 0.93, "rank": 2 },
+                    { "art_id": "fake-art-circ", "label": "Circulaire ‹n-circ› · art. ‹n›", "score": 0.62, "rank": 3 }
+                  ]
+                }
+              },
+              {
+                "id": "Q4",
+                "code_tag": "F4.5 · GraphExpander.expand_and_rank",
+                "actor": "code",
+                "text": {
+                  "en": "Traversed text graph · added 1 implementing decree · sorted by norm rank",
+                  "fr": "Graphe parcouru · 1 texte d'application ajouté · tri par rang de norme"
+                },
+                "micro_result": { "en": "Rank 2 > 3 > 5", "fr": "Rang 2 > 3 > 5" },
+                "duration": { "en": "0.11 s", "fr": "0,11 s" },
+                "duration_ms": 110,
+                "detail_summary": {
+                  "en": "Followed 'applies' edge from Law ‹n› to Decree ‹n-decret›.",
+                  "fr": "Suivi de l'arête « applique » depuis Loi ‹n› vers Décret ‹n-decret›."
+                }
+              }
+            ]
+          },
+          {
+            "id": "g-rediger",
+            "title": { "en": "Draft (Q6)", "fr": "Rédiger (Q6)" },
+            "summary": {
+              "en": "Structured JSON claims drafted in 1 call",
+              "fr": "Rédaction structurée en 1 appel"
+            },
+            "stages": [
+              {
+                "id": "Q6",
+                "code_tag": "F5.2 · ClaimGenerator.generate",
+                "actor": "model",
+                "text": {
+                  "en": "Drafted answer as cited JSON claims",
+                  "fr": "Réponse rédigée sous forme d'affirmations sourcées"
+                },
+                "micro_result": { "en": "3 claims", "fr": "3 affirmations" },
+                "duration": { "en": "2.18 s", "fr": "2,18 s" },
+                "duration_ms": 2180,
+                "model_info": {
+                  "en": "Gateway: LLMGateway (X1) · Model: configured via LLM_MODEL · Cache: hit",
+                  "fr": "Passerelle : LLMGateway (X1) · Modèle : configuré via LLM_MODEL · Cache : hit"
+                },
+                "detail_summary": {
+                  "en": "Constrained JSON generation with verbatim supporting quotes.",
+                  "fr": "Génération contrainte par schéma JSON avec citations verbatim."
+                }
+              }
+            ]
+          },
+          {
+            "id": "g-verifier",
+            "title": { "en": "Verify & Compose (Q7–Q8)", "fr": "Vérifier et composer (Q7–Q8)" },
+            "summary": {
+              "en": "6 deterministic checks passed · High confidence",
+              "fr": "6 contrôles réussis · confiance Élevée"
+            },
+            "stages": [
+              {
+                "id": "Q7",
+                "code_tag": "F5.3 · AnswerVerifier.verify_all",
+                "actor": "code",
+                "text": {
+                  "en": "Verified citations and dates · 6/6 deterministic checks",
+                  "fr": "Citations vérifiées · 6/6 contrôles déterministes"
+                },
+                "micro_result": { "en": "6/6 passed", "fr": "6/6 conformes" },
+                "duration": { "en": "0.12 s", "fr": "0,12 s" },
+                "duration_ms": 120,
+                "detail_summary": {
+                  "en": "Every claim points to an in-force article version and an exact quote.",
+                  "fr": "Toutes les affirmations pointent vers une version en vigueur et un extrait exact."
+                }
+              },
+              {
+                "id": "Q8",
+                "code_tag": "F5.5 · AnswerComposer.compose",
+                "actor": "code",
+                "text": {
+                  "en": "Composed final answer · High confidence (4/4)",
+                  "fr": "Réponse composée · confiance Élevée (4/4)"
+                },
+                "micro_result": { "en": "High", "fr": "Élevée" },
+                "duration": { "en": "0.06 s", "fr": "0,06 s" },
+                "duration_ms": 60,
+                "detail_summary": {
+                  "en": "Deterministic confidence score computed from retrieval and verifier signals.",
+                  "fr": "Calcul déterministe du niveau de confiance à partir des signaux."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "seal_label": { "en": "Verified · 6/6", "fr": "Vérifiée · 6/6" },
+        "regenerated": false,
+        "short_answer": [
+          {
+            "text": {
+              "en": "[FAKE DEMONSTRATION DATA] Under the legislative provision currently in force, the duration applicable to ‹notion› is determined by formula ‹formule-v3› and cannot fall below threshold ‹seuil-v3› whenever ‹condition-A› is met",
+              "fr": "[DONNÉES DE DÉMONSTRATION FAKE] En vertu de la disposition législative en vigueur, la durée applicable à ‹notion› est déterminée par la formule ‹formule-v3› et ne saurait être inférieure au seuil de ‹seuil-v3› dès lors que ‹condition-A› est établie"
+            },
+            "claims": [
+              { "marker": 1, "art_id": "fake-art-1", "version_id": "fake-ver-1-v3", "rank": 2, "label": "Loi ‹n› · art. ‹n› (v3)" }
+            ]
+          },
+          {
+            "text": {
+              "en": "Technical calculation modalities operate at a rate of ‹coefficient› per completed whole period of ‹période› pursuant to the implementing decree",
+              "fr": "Les modalités techniques de décompte s'opèrent à raison de ‹coefficient› par période entière de ‹période› accomplie en application du texte réglementaire"
+            },
+            "claims": [
+              { "marker": 2, "art_id": "fake-art-2", "version_id": "fake-ver-2-v1", "rank": 3, "label": "Décret ‹n-decret› · art. ‹n› bis" }
+            ]
+          }
+        ],
+        "explanation": {
+          "callouts": [
+            {
+              "type": "version_recente",
+              "label": { "en": "Version history", "fr": "Historique des versions" },
+              "body": {
+                "en": "Article ‹n› was amended twice since its initial adoption (in 1993 and 2004). The answer above applies version v3 currently in force.",
+                "fr": "L'article ‹n› a fait l'objet de deux modifications depuis son adoption initiale (en 1993 puis en 2004). La réponse ci-dessus applique la version v3 actuellement en vigueur."
+              },
+              "action_label": { "en": "Compare versions →", "fr": "Voir le comparatif →" },
+              "action_tab": "comparatif",
+              "art_id": "fake-art-1"
+            }
+          ],
+          "sections": [
+            {
+              "heading": {
+                "en": "Statutory rule and minimum threshold",
+                "fr": "Principe législatif et seuil minimal"
+              },
+              "paragraphs": [
+                {
+                  "en": "The legal regime governing ‹notion› combines the legislative statute (Law ‹n›) and its implementing decree. Article ‹n› of Law ‹n› establishes that any contrary stipulation is null and void if threshold ‹seuil-v3› is not respected.",
+                  "fr": "Le régime juridique de ‹notion› repose sur l'articulation entre la norme législative et son texte d'application. L'article ‹n› de la Loi ‹n› pose le principe selon lequel toute stipulation contraire est de nul effet lorsque le seuil de ‹seuil-v3› n'est pas respecté."
+                },
+                {
+                  "en": "This provision replaced the earlier rules introduced by Ordinance ‹n-mod› of 12 March 1993.",
+                  "fr": "Ce dispositif a remplacé le régime antérieur issu de l'Ordonnance ‹n-mod› du 12 mars 1993."
+                }
+              ],
+              "quote": {
+                "rank": 2,
+                "before": "« Alinéa 1er. — Tout travailleur soumis au présent dispositif bénéficie des garanties prévues au titre de ‹notion› […]. Alinéa 2. — ",
+                "highlight": "La durée applicable à ‹notion› est déterminée par la formule ‹formule-v3› et ne peut être inférieure au seuil de ‹seuil-v3› lorsque ‹condition-A› est établie.",
+                "after": " »",
+                "attribution": {
+                  "text": "Loi ‹n›",
+                  "article": "art. ‹n›",
+                  "validity": { "en": "in force since 1 July 2004", "fr": "en vigueur depuis le 1er juillet 2004" },
+                  "page": "JO n° ‹n› · p. ‹n›",
+                  "art_id": "fake-art-1"
+                }
+              }
+            },
+            {
+              "heading": {
+                "en": "Implementing modalities and administrative circular",
+                "fr": "Modalités réglementaires et note administrative"
+              },
+              "paragraphs": [
+                {
+                  "en": "Decree ‹n-decret› specifies the calculation rate per whole period of ‹période›. In addition, Circular ‹n-circ› mentions an indicative assessment criterion, which remains an administrative interpretation rather than a binding rule.",
+                  "fr": "Le Décret ‹n-decret› précise la règle de calcul par période entière de ‹période›. Par ailleurs, la Circulaire ‹n-circ› mentionne un critère indicatif d'appréciation, lequel constitue une simple interprétation administrative."
+                }
+              ],
+              "table": {
+                "headers": {
+                  "en": ["TEXT", "NORM RANK", "LEGAL SCOPE", "VERIFIED STATUS"],
+                  "fr": ["TEXTE", "RANG DE NORME", "PORTÉE JURIDIQUE", "STATUT VÉRIFIÉ"]
+                },
+                "rows": [
+                  [
+                    "Loi ‹n› · art. ‹n›",
+                    { "en": "Rank 2 · Law (loi)", "fr": "Rang 2 · Loi" },
+                    { "en": "Sets formula ‹formule-v3› and threshold ‹seuil-v3›", "fr": "Fixe la formule ‹formule-v3› et le seuil ‹seuil-v3›" },
+                    { "status": "conforme", "label": { "en": "In force", "fr": "En vigueur" } }
+                  ],
+                  [
+                    "Décret ‹n-decret› · art. ‹n› bis",
+                    { "en": "Rank 3 · Decree (décret)", "fr": "Rang 3 · Décret" },
+                    { "en": "Specifies coefficient ‹coefficient› per ‹période›", "fr": "Précise le coefficient ‹coefficient› par ‹période›" },
+                    { "status": "conforme", "label": { "en": "In force", "fr": "En vigueur" } }
+                  ],
+                  [
+                    "Circulaire ‹n-circ› · art. ‹n›",
+                    { "en": "Rank 5 · Circular (circulaire)", "fr": "Rang 5 · Circulaire" },
+                    { "en": "Indicative criterion ‹critère› (non-binding)", "fr": "Critère indicatif ‹critère› (sans force obligatoire)" },
+                    { "status": "ignoree", "label": { "en": "Interpretation", "fr": "Interprétation" } }
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        "citations": [
+          {
+            "marker": 1,
+            "art_id": "fake-art-1",
+            "version_id": "fake-ver-1-v3",
+            "rank": 2,
+            "text_name": { "en": "Law (loi) ‹n› (FAKE)", "fr": "Loi ‹n› (FAKE)" },
+            "article_num": "art. ‹n›",
+            "version_badge": { "en": "from 1 July 2004 · in force", "fr": "version du 1er juillet 2004 · en vigueur" },
+            "supporting_sentence": "La durée applicable à ‹notion› est déterminée par la formule ‹formule-v3› et ne peut être inférieure au seuil de ‹seuil-v3›.",
+            "validated": true,
+            "validated_by": "‹team-member›",
+            "jo_ref": "JO n° ‹n› · p. ‹n›",
+            "is_circulaire": false
+          },
+          {
+            "marker": 2,
+            "art_id": "fake-art-2",
+            "version_id": "fake-ver-2-v1",
+            "rank": 3,
+            "text_name": { "en": "Decree (décret) ‹n-decret› (FAKE)", "fr": "Décret ‹n-decret› (FAKE)" },
+            "article_num": "art. ‹n› bis",
+            "version_badge": { "en": "from 15 January 1994 · in force", "fr": "version du 15 janvier 1994 · en vigueur" },
+            "supporting_sentence": "Le décompte s'opère à raison de ‹coefficient› par période entière de ‹période› accomplie.",
+            "validated": true,
+            "validated_by": "‹team-member›",
+            "jo_ref": "JO n° ‹n› · p. ‹n›",
+            "is_circulaire": false
+          },
+          {
+            "marker": 3,
+            "art_id": "fake-art-circ",
+            "version_id": "fake-ver-circ-v1",
+            "rank": 5,
+            "text_name": { "en": "Circular (circulaire) ‹n-circ› (FAKE)", "fr": "Circulaire ‹n-circ› (FAKE)" },
+            "article_num": "Note art. ‹n›",
+            "version_badge": { "en": "from 10 March 2006 · interpretation", "fr": "version du 10 mars 2006 · interprétation" },
+            "supporting_sentence": "L'administration invite les services à apprécier ‹notion› selon le critère indicatif ‹critère›.",
+            "validated": false,
+            "validated_by": null,
+            "jo_ref": "JO n° ‹n› · p. ‹n›",
+            "is_circulaire": true
+          }
+        ],
+        "confidence": {
+          "level": 4,
+          "label": { "en": "High", "fr": "Élevée" },
+          "capped": false,
+          "signals": [
+            {
+              "label": { "en": "Gap between top two passages", "fr": "Écart entre les deux meilleurs passages" },
+              "value": { "en": "clear (+0.18)", "fr": "net (+0,18)" }
+            },
+            {
+              "label": { "en": "Deterministic verification", "fr": "Vérification déterministe" },
+              "value": { "en": "passed on first attempt (6/6)", "fr": "réussie du premier coup (6/6)" }
+            },
+            {
+              "label": { "en": "Independent statutory or regulatory sources", "fr": "Sources indépendantes de rang législatif ou réglementaire" },
+              "value": { "en": "2 texts (Law + Decree)", "fr": "2 textes (Loi + Décret)" }
+            },
+            {
+              "label": { "en": "Circular as sole source", "fr": "Circulaire seule source" },
+              "value": { "en": "no (excluded from main holding)", "fr": "non (écartée du dispositif principal)" }
+            }
+          ],
+          "limits": [
+            {
+              "en": "This answer reflects the versions in force as of today (FAKE demonstration data).",
+              "fr": "Cette réponse porte sur les versions en vigueur à la date d'aujourd'hui (données de démonstration FAKE)."
+            },
+            {
+              "en": "Sectoral collective agreements may provide more favourable terms not included in the JORADP corpus.",
+              "fr": "Les conventions collectives de branche peuvent prévoir des règles plus favorables non incluses dans le corpus JORADP."
+            }
+          ]
+        },
+        "verifier_checks": [
+          {
+            "id": 1,
+            "name": { "en": "Article and version IDs exist in corpus", "fr": "Existence des identifiants d'articles et versions dans le corpus" },
+            "passed": true,
+            "evidence": { "en": "3/3 versions present (fake-ver-1-v3, fake-ver-2-v1, fake-ver-circ-v1)", "fr": "3/3 versions présentes (fake-ver-1-v3, fake-ver-2-v1, fake-ver-circ-v1)" }
+          },
+          {
+            "id": 2,
+            "name": { "en": "Temporal validity on retained date", "fr": "Validité temporelle à la date retenue" },
+            "passed": true,
+            "evidence": { "en": "3/3 versions have valid_to = NULL on retained date", "fr": "3/3 versions ont valid_to = NULL à la date retenue" }
+          },
+          {
+            "id": 3,
+            "name": { "en": "Verbatim accuracy of quoted excerpts", "fr": "Exactitude verbatim des extraits cités" },
+            "passed": true,
+            "evidence": { "en": "Exact substring match verified after whitespace normalisation", "fr": "Sous-chaîne exacte vérifiée après normalisation des espaces" }
+          },
+          {
+            "id": 4,
+            "name": { "en": "Traceability of every number and date", "fr": "Traçabilité des nombres et dates mentionnés" },
+            "passed": true,
+            "evidence": { "en": "All dates (1993, 1994, 2004) appear in cited metadata", "fr": "Toutes les dates (1993, 1994, 2004) figurent dans les métadonnées citées" }
+          },
+          {
+            "id": 5,
+            "name": { "en": "Every sentence covered by at least one claim", "fr": "Couverture de chaque phrase par au moins une affirmation" },
+            "passed": true,
+            "evidence": { "en": "2/2 short-answer sentences linked to markers [1] and [2]", "fr": "2/2 phrases de la réponse courte liées aux marqueurs [1] et [2]" }
+          },
+          {
+            "id": 6,
+            "name": { "en": "Newer version flagged when applicable", "fr": "Signalement d'une version plus récente si applicable" },
+            "passed": true,
+            "evidence": { "en": "Version v3 is already the latest; history noted", "fr": "Version v3 est déjà la plus récente ; historique signalé" }
+          }
+        ]
+      }
+    },
+    "turn-practical": {
+      "id": "turn-practical",
+      "title": { "en": "Calculation for ‹type› · seniority ‹n›", "fr": "Calcul pour ‹type› · ancienneté ‹n›" },
+      "user_prompt": {
+        "en": "For a ‹type› contract with ‹n› periods of seniority and termination initiated by ‹party›, what is the computed result?",
+        "fr": "Pour un contrat ‹type› avec une ancienneté de ‹n› périodes et une rupture à l'initiative de ‹partie›, quel est le résultat calculé ?"
+      },
+      "retained_date": { "en": "today", "fr": "aujourd'hui" },
+      "question_type": { "en": "practical case", "fr": "cas pratique" },
+      "time_ago": { "en": "2h ago", "fr": "il y a 2 h" },
+      "outcome": "calculated",
+      "work_log": {
+        "total_duration": { "en": "7.8 s", "fr": "7,8 s" },
+        "steps_count": 7,
+        "summary_dots": {
+          "en": "9 passages read · 2 rules · 6/6 checks · 1 retry",
+          "fr": "9 passages lus · 2 règles · 6/6 contrôles · 1 régénération"
+        },
+        "regenerations": 1,
+        "retry_notice": {
+          "en": "Verification failed: Check 4 (untraced intermediate number) · retrying 1/1",
+          "fr": "Vérification non concluante : Contrôle 4 (nombre intermédiaire non tracé) · réessai 1/1"
+        },
+        "failed_checks_on_first_try": [
+          {
+            "en": "Check 4: an intermediate number was not linked to the Python calculator tape",
+            "fr": "Contrôle 4 : un nombre intermédiaire n'était pas relié au ruban de calcul Python"
+          }
+        ],
+        "model_calls": 3,
+        "code_steps": 5,
+        "groups": [
+          {
+            "id": "g-comprendre",
+            "title": { "en": "Understand (Q0–Q1)", "fr": "Comprendre (Q0–Q1)" },
+            "summary": {
+              "en": "Practical case analysed · 3 facts extracted · date: today",
+              "fr": "Cas pratique analysé · 3 faits extraits · date : aujourd'hui"
+            },
+            "stages": [
+              {
+                "id": "Q0",
+                "code_tag": "F5.1 · QueryNormalizer.normalize",
+                "actor": "code",
+                "text": {
+                  "en": "Normalised question · parameters detected",
+                  "fr": "Question normalisée · paramètres détectés"
+                },
+                "micro_result": { "en": "practical case", "fr": "cas pratique" },
+                "duration": { "en": "0.03 s", "fr": "0,03 s" },
+                "duration_ms": 30,
+                "detail_summary": {
+                  "en": "Tokenised input and prepared structured extraction.",
+                  "fr": "Extraction des jetons et préparation de l'analyse."
+                }
+              },
+              {
+                "id": "Q1",
+                "code_tag": "F5.1 · QueryAnalyzer.analyze",
+                "actor": "model",
+                "text": {
+                  "en": "Analysed question · practical case · 3 facts extracted",
+                  "fr": "Question analysée · cas pratique · 3 faits extraits"
+                },
+                "micro_result": { "en": "3 facts", "fr": "3 faits" },
+                "duration": { "en": "1.25 s", "fr": "1,25 s" },
+                "duration_ms": 1250,
+                "detail_summary": {
+                  "en": "Structured facts extracted without guessing missing values.",
+                  "fr": "Faits structurés extraits sans inférence."
+                },
+                "q1_grid": {
+                  "in_scope": { "en": "Yes (computable practical case)", "fr": "Oui (cas pratique calculable)" },
+                  "difficulty": { "en": "Practical case with calculation", "fr": "Cas pratique avec calcul" },
+                  "as_of_date": { "en": "Today", "fr": "Aujourd'hui" },
+                  "facts": [
+                    { "en": "Contract type: ‹type›", "fr": "Type de contrat : ‹type›" },
+                    { "en": "Seniority: ‹n› periods", "fr": "Ancienneté : ‹n› périodes" },
+                    { "en": "Initiated by: ‹party›", "fr": "Initiative : ‹partie›" }
+                  ],
+                  "concepts": ["‹concept-calcul›", "‹concept-rupture›"]
+                }
+              }
+            ]
+          },
+          {
+            "id": "g-rechercher",
+            "title": { "en": "Retrieve (Q2–Q4)", "fr": "Rechercher (Q2–Q4)" },
+            "summary": {
+              "en": "6 passages retrieved · 2 eligible rule cards",
+              "fr": "6 passages trouvés · 2 fiches de règles éligibles"
+            },
+            "stages": [
+              {
+                "id": "Q3",
+                "code_tag": "F4.3 · HybridRetriever.run",
+                "actor": "code",
+                "text": {
+                  "en": "Searched hybrid index · 6 in-force passages",
+                  "fr": "Recherche hybride · 6 passages en vigueur"
+                },
+                "micro_result": { "en": "6 passages", "fr": "6 passages" },
+                "duration": { "en": "0.41 s", "fr": "0,41 s" },
+                "duration_ms": 410,
+                "detail_summary": {
+                  "en": "Retrieved passages from Law ‹n› and Decree ‹n-decret›.",
+                  "fr": "Passages de la Loi ‹n› et du Décret ‹n-decret› récupérés."
+                }
+              }
+            ]
+          },
+          {
+            "id": "g-calculer",
+            "title": { "en": "Compute (Q5)", "fr": "Calculer (Q5)" },
+            "summary": {
+              "en": "2 rules fired · deterministic Python tool executed",
+              "fr": "2 règles appliquées · outil Python déterministe exécuté"
+            },
+            "stages": [
+              {
+                "id": "Q5",
+                "code_tag": "F5.4 · RuleEngine.forward_chain",
+                "actor": "code",
+                "text": {
+                  "en": "Evaluated rules R-01 & R-02 · executed deterministic calculator",
+                  "fr": "Règles R-01 et R-02 appliquées · calcul déterministe exécuté"
+                },
+                "micro_result": { "en": "‹computed-result› ‹unit›", "fr": "‹résultat-calculé› ‹unité›" },
+                "duration": { "en": "0.05 s", "fr": "0,05 s" },
+                "duration_ms": 50,
+                "tool_call": {
+                  "name": "calculator.compute_entitlement",
+                  "inputs": "periods=‹n›, coeff=‹coefficient›, floor=‹seuil-v3›",
+                  "output": "‹computed-result› ‹unit› (FAKE)"
+                },
+                "detail_summary": {
+                  "en": "Forward-chaining over human-validated rule cards and Python arithmetic tool call.",
+                  "fr": "Chaînage avant sur fiches validées et exécution de l'outil Python."
+                }
+              }
+            ]
+          },
+          {
+            "id": "g-rediger",
+            "title": { "en": "Draft (Q6)", "fr": "Rédiger (Q6)" },
+            "summary": {
+              "en": "Drafted in 2 calls after verifier feedback",
+              "fr": "Rédaction en 2 appels après retour du vérificateur"
+            },
+            "stages": [
+              {
+                "id": "Q6",
+                "code_tag": "F5.2 · ClaimGenerator.generate",
+                "actor": "model",
+                "text": {
+                  "en": "Drafted answer (2 calls after fixing Check 4)",
+                  "fr": "Réponse rédigée (2 appels après correction du contrôle 4)"
+                },
+                "micro_result": { "en": "3 claims", "fr": "3 affirmations" },
+                "duration": { "en": "5.80 s", "fr": "5,80 s" },
+                "duration_ms": 5800,
+                "model_info": {
+                  "en": "Gateway: LLMGateway (X1) · Model: configured via LLM_MODEL · Calls: 2",
+                  "fr": "Passerelle : LLMGateway (X1) · Modèle : configuré via LLM_MODEL · Appels : 2"
+                },
+                "detail_summary": {
+                  "en": "Second draft aligned with exact outputs from the Python calculator tape.",
+                  "fr": "Seconde rédaction conforme aux sorties exactes de la calculatrice."
+                }
+              }
+            ]
+          },
+          {
+            "id": "g-verifier",
+            "title": { "en": "Verify & Compose (Q7–Q8)", "fr": "Vérifier et composer (Q7–Q8)" },
+            "summary": {
+              "en": "6 checks passed after 1 retry",
+              "fr": "6 contrôles réussis après 1 régénération"
+            },
+            "stages": [
+              {
+                "id": "Q7",
+                "code_tag": "F5.3 · AnswerVerifier.verify_all",
+                "actor": "code",
+                "status_variant": "retry_passed",
+                "text": {
+                  "en": "Verified citations and calculation · 6/6 (attempt 2/2)",
+                  "fr": "Citations et calculs vérifiés · 6/6 (essai 2/2)"
+                },
+                "micro_result": { "en": "6/6 (try 2)", "fr": "6/6 (essai 2)" },
+                "duration": { "en": "0.18 s", "fr": "0,18 s" },
+                "duration_ms": 180,
+                "detail_summary": {
+                  "en": "Exact match verified against the Python calculation tape.",
+                  "fr": "Correspondance exacte avec le ruban de calcul Python."
+                }
+              },
+              {
+                "id": "Q8",
+                "code_tag": "F5.5 · AnswerComposer.compose",
+                "actor": "code",
+                "text": {
+                  "en": "Composed final answer · Good confidence (3/4)",
+                  "fr": "Réponse composée · confiance Bonne (3/4)"
+                },
+                "micro_result": { "en": "Good", "fr": "Bonne" },
+                "duration": { "en": "0.08 s", "fr": "0,08 s" },
+                "duration_ms": 80,
+                "detail_summary": {
+                  "en": "Confidence set to 3/4 due to one regeneration retry.",
+                  "fr": "Niveau ajusté à 3/4 en raison d'une régénération."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "seal_label": { "en": "Verified · 6/6 (after 1 retry)", "fr": "Vérifiée · 6/6 (après 1 réessai)" },
+        "regenerated": true,
+        "result_tile": {
+          "value": { "en": "‹computed-result›", "fr": "‹résultat-calculé›" },
+          "unit": { "en": "‹unit› (FAKE)", "fr": "‹unité› (FAKE)" },
+          "caption": {
+            "en": "Computed by rule R-‹01› (higher norm wins) · Law ‹n› and Decree ‹n-decret›",
+            "fr": "Calculé par la règle R-‹01› (rang supérieur) · Loi ‹n› et Décret ‹n-decret›"
+          },
+          "art_id": "fake-art-1"
+        },
+        "derivation": {
+          "facts": [
+            {
+              "label": { "en": "Contract type", "fr": "Type de contrat" },
+              "value": "‹type›",
+              "source": { "en": "from your question", "fr": "issu de votre question" }
+            },
+            {
+              "label": { "en": "Completed seniority", "fr": "Ancienneté accomplie" },
+              "value": { "en": "‹n› periods", "fr": "‹n› périodes" },
+              "source": { "en": "from your question", "fr": "issu de votre question" }
+            },
+            {
+              "label": { "en": "Termination initiated by", "fr": "Initiative de la rupture" },
+              "value": { "en": "‹party›", "fr": "‹partie›" },
+              "source": { "en": "from your question", "fr": "issu de votre question" }
+            }
+          ],
+          "rules": [
+            {
+              "id": "R-01 (FAKE)",
+              "branch_label": {
+                "en": "Primary branch · Law (loi) ‹n› (Rank 2 — prevails)",
+                "fr": "Branche principale · Loi ‹n› (Rang 2 — l'emporte)"
+              },
+              "conditions": ["contract == ‹type›", "seniority >= ‹seuil›", "initiated_by == ‹party›"],
+              "conclusion": "statutory_floor = ‹formule-v3› (min ‹seuil-v3›)",
+              "art_label": "Loi ‹n› · art. ‹n›",
+              "version_badge": { "en": "v3 · in force", "fr": "v3 · en vigueur" },
+              "validated_by": "‹team-member›",
+              "winner": true
+            },
+            {
+              "id": "R-02 (FAKE)",
+              "branch_label": {
+                "en": "Implementing branch · Decree (décret) ‹n-decret› (Rank 3)",
+                "fr": "Branche d'application · Décret ‹n-decret› (Rang 3)"
+              },
+              "conditions": ["statutory_floor established", "whole_period == true"],
+              "conclusion": "result = ‹n› × ‹coefficient› = ‹computed-result› ‹unit›",
+              "art_label": "Décret ‹n-decret› · art. ‹n› bis",
+              "version_badge": { "en": "v1 · in force", "fr": "v1 · en vigueur" },
+              "validated_by": "‹team-member›",
+              "winner": false
+            }
+          ],
+          "unfired_rules": [
+            {
+              "id": "R-03 (FAKE)",
+              "reason": {
+                "en": "Condition not met: initiated_by != ‹other-party›",
+                "fr": "Condition non remplie : initiative != ‹autre-partie›"
+              }
+            }
+          ],
+          "calculator_tape": [
+            {
+              "step": { "en": "Input: number of periods", "fr": "Entrée : nombre de périodes" },
+              "op": "n",
+              "val": "‹n›"
+            },
+            {
+              "step": { "en": "Input: regulatory coefficient", "fr": "Entrée : coefficient réglementaire" },
+              "op": "× coeff",
+              "val": "‹coefficient›"
+            },
+            {
+              "step": { "en": "Intermediate product (Python code)", "fr": "Produit intermédiaire (code Python)" },
+              "op": "= n × coeff",
+              "val": { "en": "‹subtotal›", "fr": "‹sous-total›" }
+            },
+            {
+              "step": { "en": "Comparison against statutory minimum floor", "fr": "Comparaison au seuil minimal légal" },
+              "op": "max(‹subtotal›, ‹seuil-v3›)",
+              "val": { "en": "‹computed-result› ‹unit›", "fr": "‹résultat-calculé› ‹unité›" },
+              "bold": true
+            }
+          ]
+        },
+        "short_answer": [
+          {
+            "text": {
+              "en": "[FAKE SIMULATION] For a ‹type› contract with ‹n› periods of seniority, applying the statutory minimum floor together with the regulatory coefficient yields ‹computed-result› ‹unit›",
+              "fr": "[SIMULATION FAKE] Pour un contrat ‹type› comptant ‹n› périodes d'ancienneté, l'application combinée du seuil légal et du coefficient réglementaire aboutit à un résultat de ‹résultat-calculé› ‹unité›"
+            },
+            "claims": [
+              { "marker": 1, "art_id": "fake-art-1", "version_id": "fake-ver-1-v3", "rank": 2, "label": "Loi ‹n› · art. ‹n›" },
+              { "marker": 2, "art_id": "fake-art-2", "version_id": "fake-ver-2-v1", "rank": 3, "label": "Décret ‹n-decret› · art. ‹n› bis" }
+            ]
+          }
+        ],
+        "explanation": {
+          "callouts": [
+            {
+              "type": "conflit_normes",
+              "label": { "en": "Interaction of norms", "fr": "Articulation des règles" },
+              "body": {
+                "en": "Two rules apply: the legislative rule (Rank 2) sets the mandatory floor ‹seuil-v3›, while the implementing decree (Rank 3) determines the per-period product.",
+                "fr": "Deux règles se déclenchent : la règle législative (Rang 2) fixe le plancher impératif ‹seuil-v3›, tandis que le décret d'application (Rang 3) détermine le produit par période."
+              },
+              "action_label": { "en": "Open full proof →", "fr": "Ouvrir la preuve complète →" },
+              "action_tab": "preuve"
+            }
+          ],
+          "sections": [
+            {
+              "heading": {
+                "en": "Forward-chaining and verification details",
+                "fr": "Détail du chaînage et de la vérification"
+              },
+              "paragraphs": [
+                {
+                  "en": "In accordance with the separation of roles, facts were extracted from your question, while arithmetic was executed exclusively by the deterministic Python calculator (`F5.4`).",
+                  "fr": "Conformément au principe de séparation des rôles, les faits ont été extraits de votre question, mais l'opération arithmétique a été exécutée exclusivement par le module Python déterministe (`F5.4`)."
+                }
+              ]
+            }
+          ]
+        },
+        "citations": [
+          {
+            "marker": 1,
+            "art_id": "fake-art-1",
+            "version_id": "fake-ver-1-v3",
+            "rank": 2,
+            "text_name": { "en": "Law (loi) ‹n› (FAKE)", "fr": "Loi ‹n› (FAKE)" },
+            "article_num": "art. ‹n›",
+            "version_badge": { "en": "from 1 July 2004 · in force", "fr": "version du 1er juillet 2004 · en vigueur" },
+            "supporting_sentence": "La durée applicable à ‹notion› est déterminée par la formule ‹formule-v3› et ne peut être inférieure au seuil de ‹seuil-v3›.",
+            "validated": true,
+            "validated_by": "‹team-member›",
+            "jo_ref": "JO n° ‹n› · p. ‹n›",
+            "is_circulaire": false
+          },
+          {
+            "marker": 2,
+            "art_id": "fake-art-2",
+            "version_id": "fake-ver-2-v1",
+            "rank": 3,
+            "text_name": { "en": "Decree (décret) ‹n-decret› (FAKE)", "fr": "Décret ‹n-decret› (FAKE)" },
+            "article_num": "art. ‹n› bis",
+            "version_badge": { "en": "from 15 January 1994 · in force", "fr": "version du 15 janvier 1994 · en vigueur" },
+            "supporting_sentence": "Le décompte s'opère à raison de ‹coefficient› par période entière de ‹période› accomplie.",
+            "validated": true,
+            "validated_by": "‹team-member›",
+            "jo_ref": "JO n° ‹n› · p. ‹n›",
+            "is_circulaire": false
+          }
+        ],
+        "confidence": {
+          "level": 3,
+          "label": { "en": "Good", "fr": "Bonne" },
+          "capped": false,
+          "signals": [
+            {
+              "label": { "en": "Gap between top two passages", "fr": "Écart entre les deux meilleurs passages" },
+              "value": { "en": "clear (+0.15)", "fr": "net (+0,15)" }
+            },
+            {
+              "label": { "en": "Deterministic verification", "fr": "Vérification déterministe" },
+              "value": { "en": "passed after 1 retry (6/6)", "fr": "réussie après 1 régénération (6/6)" }
+            },
+            {
+              "label": { "en": "Validated rule cards", "fr": "Fiches de règles validées" },
+              "value": { "en": "2 human-validated cards", "fr": "2 fiches validées humainement" }
+            },
+            {
+              "label": { "en": "Circular involved", "fr": "Circulaire impliquée" },
+              "value": { "en": "no", "fr": "non" }
+            }
+          ],
+          "limits": [
+            {
+              "en": "This calculation relies solely on the facts stated in your question (FAKE demonstration data).",
+              "fr": "Ce calcul repose uniquement sur les faits déclarés dans votre question (données fictives FAKE)."
+            }
+          ]
+        },
+        "verifier_checks": [
+          { "id": 1, "name": { "en": "Article and version IDs exist", "fr": "Existence des identifiants d'articles et versions" }, "passed": true, "evidence": { "en": "2/2 versions present", "fr": "2/2 versions présentes" } },
+          { "id": 2, "name": { "en": "Temporal validity on retained date", "fr": "Validité temporelle à la date retenue" }, "passed": true, "evidence": { "en": "2/2 in force", "fr": "2/2 en vigueur" } },
+          { "id": 3, "name": { "en": "Verbatim accuracy of quoted excerpts", "fr": "Exactitude verbatim des extraits cités" }, "passed": true, "evidence": { "en": "Excerpts verified", "fr": "Extraits vérifiés" } },
+          { "id": 4, "name": { "en": "Traceability of numbers and dates", "fr": "Traçabilité des nombres et dates mentionnés" }, "passed": true, "evidence": { "en": "All numbers traced to Python calculator tape", "fr": "Tous les nombres proviennent du ruban de calcul Python" } },
+          { "id": 5, "name": { "en": "Every sentence covered by at least one claim", "fr": "Couverture de chaque phrase par au moins une affirmation" }, "passed": true, "evidence": { "en": "1/1 sentence covered", "fr": "1/1 phrase couverte" } },
+          { "id": 6, "name": { "en": "Newer version flagged when applicable", "fr": "Signalement d'une version plus récente si applicable" }, "passed": true, "evidence": { "en": "Current versions used", "fr": "Versions actuelles utilisées" } }
+        ]
+      }
+    },
+    "turn-dated": {
+      "id": "turn-dated",
+      "title": { "en": "Rule applicable to ‹notion› in 1993", "fr": "Règle applicable à ‹notion› en 1993" },
+      "user_prompt": {
+        "en": "What rule applied to ‹notion› in 1993 under ‹the text›?",
+        "fr": "Quelle était la règle applicable à ‹notion› en 1993 selon ‹le texte› ?"
+      },
+      "retained_date": { "en": "1993 · detected", "fr": "1993 · détectée" },
+      "question_type": { "en": "dated question", "fr": "question datée" },
+      "time_ago": { "en": "1d ago", "fr": "il y a 1 j" },
+      "outcome": "dated",
+      "work_log": {
+        "total_duration": { "en": "3.9 s", "fr": "3,9 s" },
+        "steps_count": 5,
+        "summary_dots": {
+          "en": "4 passages read · 1 text · 6/6 checks",
+          "fr": "4 passages lus · 1 texte · 6/6 contrôles"
+        },
+        "regenerations": 0,
+        "model_calls": 2,
+        "code_steps": 5,
+        "groups": [
+          {
+            "id": "g-comprendre",
+            "title": { "en": "Understand (Q0–Q1)", "fr": "Comprendre (Q0–Q1)" },
+            "summary": {
+              "en": "Question analysed · retained date: 1993 · 1 concept",
+              "fr": "Question analysée · date retenue : 1993 · 1 concept"
+            },
+            "stages": [
+              {
+                "id": "Q0",
+                "code_tag": "F5.1 · QueryNormalizer.normalize",
+                "actor": "code",
+                "text": {
+                  "en": "Normalised question · year detected: 1993",
+                  "fr": "Question normalisée · année détectée : 1993"
+                },
+                "micro_result": "1993-12-31",
+                "duration": { "en": "0.03 s", "fr": "0,03 s" },
+                "duration_ms": 30,
+                "detail_summary": {
+                  "en": "Detected explicit year 1993 in user question.",
+                  "fr": "Détection de l'année 1993 dans la question."
+                }
+              }
+            ]
+          },
+          {
+            "id": "g-rechercher",
+            "title": { "en": "Retrieve (Q2–Q4)", "fr": "Rechercher (Q2–Q4)" },
+            "summary": {
+              "en": "4 passages in force in 1993 · 1 newer version flagged",
+              "fr": "4 passages en vigueur en 1993 · 1 version plus récente signalée"
+            },
+            "stages": [
+              {
+                "id": "Q3",
+                "code_tag": "F3.3 · VersionManager.as_of",
+                "actor": "code",
+                "text": {
+                  "en": "Filtered versions as_of(1993) · selected version v2",
+                  "fr": "Filtrage temporel as_of(1993) · version v2 retenue"
+                },
+                "micro_result": "v2 (1993–2004)",
+                "duration": { "en": "0.22 s", "fr": "0,22 s" },
+                "duration_ms": 220,
+                "detail_summary": {
+                  "en": "Excluded v1 (replaced 12 March 1993) and v3 (adopted 1 July 2004).",
+                  "fr": "Exclusion de la version v1 (remplacée le 12 mars 1993) et de la version v3 (adoptée en 2004)."
+                }
+              }
+            ]
+          },
+          {
+            "id": "g-verifier",
+            "title": { "en": "Verify & Compose (Q7–Q8)", "fr": "Vérifier et composer (Q7–Q8)" },
+            "summary": {
+              "en": "6 checks passed (including newer-version notice)",
+              "fr": "6 contrôles réussis (dont mention de la version plus récente)"
+            },
+            "stages": [
+              {
+                "id": "Q7",
+                "code_tag": "F5.3 · AnswerVerifier.verify_all",
+                "actor": "code",
+                "text": {
+                  "en": "Verified Check 6: subsequent replacement (2004) explicitly stated",
+                  "fr": "Contrôle 6 validé : remplacement ultérieur (2004) mentionné"
+                },
+                "micro_result": { "en": "6/6 passed", "fr": "6/6 conformes" },
+                "duration": { "en": "0.10 s", "fr": "0,10 s" },
+                "duration_ms": 100,
+                "detail_summary": {
+                  "en": "Existence of newer version v3 is explicitly disclosed.",
+                  "fr": "La présence d'une version plus récente (v3) est explicitement signalée."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "seal_label": { "en": "Verified · 6/6", "fr": "Vérifiée · 6/6" },
+        "regenerated": false,
+        "short_answer": [
+          {
+            "text": {
+              "en": "[FAKE SIMULATION — STATE OF THE LAW IN 1993] On the reference date (after 12 March 1993), the duration applicable to ‹notion› was raised to ‹valeur-v2› whenever condition ‹condition-A› was met, subject to written notice",
+              "fr": "[SIMULATION FAKE — ÉTAT DU DROIT EN 1993] À la date de référence (après le 12 mars 1993), la durée applicable à ‹notion› était portée à ‹valeur-v2› dès lors que la condition ‹condition-A› était réunie, sous réserve d'une notification écrite"
+            },
+            "claims": [
+              { "marker": 1, "art_id": "fake-art-1", "version_id": "fake-ver-1-v2", "rank": 2, "label": "Loi ‹n› · art. ‹n› (v2 · 1993)" }
+            ]
+          }
+        ],
+        "explanation": {
+          "callouts": [
+            {
+              "type": "date_reference",
+              "label": { "en": "Reference date", "fr": "Date de référence" },
+              "body": {
+                "en": "Answer established as of 1993 (version v2 introduced by Ordinance ‹n-mod› of 12 March 1993).",
+                "fr": "Réponse établie à la date de 1993 (version v2 introduite par l'Ordonnance ‹n-mod› du 12 mars 1993)."
+              },
+              "action_label": { "en": "Open in Time Machine →", "fr": "Ouvrir dans le Time Machine →" },
+              "action_tab": "timemachine",
+              "art_id": "fake-art-1"
+            },
+            {
+              "type": "version_recente",
+              "label": { "en": "Newer version available", "fr": "Version plus récente" },
+              "body": {
+                "en": "A newer version exists: version v2 was replaced on 1 July 2004 by Law ‹n-mod-2› (version v3 currently in force).",
+                "fr": "Une version plus récente existe : cette version v2 a été remplacée le 1er juillet 2004 par la Loi ‹n-mod-2› (version v3 actuellement en vigueur)."
+              },
+              "action_label": { "en": "Compare versions →", "fr": "Voir le comparatif →" },
+              "action_tab": "comparatif",
+              "art_id": "fake-art-1"
+            }
+          ],
+          "sections": [
+            {
+              "heading": { "en": "Evolution of the text in 1993", "fr": "Évolution du texte en 1993" },
+              "paragraphs": [
+                {
+                  "en": "Until 11 March 1993, the initial version (v1) provided for ‹valeur-v1›. Ordinance ‹n-mod› substituted ‹valeur-v2› effective 12 March 1993.",
+                  "fr": "Jusqu'au 11 mars 1993, la version initiale (v1) prévoyait ‹valeur-v1›. L'Ordonnance ‹n-mod› a substitué la valeur ‹valeur-v2› à compter du 12 mars 1993."
+                }
+              ]
+            }
+          ]
+        },
+        "citations": [
+          {
+            "marker": 1,
+            "art_id": "fake-art-1",
+            "version_id": "fake-ver-1-v2",
+            "rank": 2,
+            "text_name": { "en": "Law (loi) ‹n› (FAKE)", "fr": "Loi ‹n› (FAKE)" },
+            "article_num": "art. ‹n›",
+            "version_badge": { "en": "from 12 March 1993 · replaced on 1 July 2004", "fr": "version du 12 mars 1993 · remplacée le 1er juillet 2004" },
+            "supporting_sentence": "La durée applicable à ‹notion› est portée à ‹valeur-v2› lorsque la condition ‹condition-A› est réunie.",
+            "validated": true,
+            "validated_by": "‹team-member›",
+            "jo_ref": "JO n° ‹n› · p. ‹n›",
+            "is_circulaire": false
+          }
+        ],
+        "confidence": {
+          "level": 4,
+          "label": { "en": "High", "fr": "Élevée" },
+          "capped": false,
+          "signals": [
+            {
+              "label": { "en": "Temporal resolution as_of", "fr": "Résolution temporelle as_of" },
+              "value": { "en": "exact (interval 1993-03-12 → 2004-06-30)", "fr": "exacte (intervalle 1993-03-12 → 2004-06-30)" }
+            },
+            {
+              "label": { "en": "Deterministic verification", "fr": "Vérification déterministe" },
+              "value": { "en": "passed on first attempt (6/6)", "fr": "réussie du premier coup (6/6)" }
+            }
+          ],
+          "limits": [
+            {
+              "en": "This answer describes a historical state of the law in 1993; the provision was replaced on 1 July 2004.",
+              "fr": "Cette réponse décrit un état historique du droit en 1993 ; la disposition a été remplacée le 1er juillet 2004."
+            }
+          ]
+        },
+        "verifier_checks": [
+          { "id": 1, "name": { "en": "Article and version IDs exist", "fr": "Existence des identifiants d'articles et versions" }, "passed": true, "evidence": { "en": "fake-ver-1-v2 present", "fr": "fake-ver-1-v2 présent" } },
+          { "id": 2, "name": { "en": "Temporal validity on retained date (1993)", "fr": "Validité temporelle à la date retenue (1993)" }, "passed": true, "evidence": "1993-03-12 <= 1993-12-31 <= 2004-06-30" },
+          { "id": 3, "name": { "en": "Verbatim accuracy of quoted excerpts", "fr": "Exactitude verbatim des extraits cités" }, "passed": true, "evidence": { "en": "v2 excerpt verified", "fr": "Extrait v2 conforme" } },
+          { "id": 4, "name": { "en": "Traceability of numbers and dates", "fr": "Traçabilité des nombres et dates mentionnés" }, "passed": true, "evidence": { "en": "Dates 12 March 1993 and 1 July 2004 traced", "fr": "Dates 12 mars 1993 et 1er juillet 2004 tracées" } },
+          { "id": 5, "name": { "en": "Every sentence covered by at least one claim", "fr": "Couverture de chaque phrase par au moins une affirmation" }, "passed": true, "evidence": { "en": "1/1 sentence covered", "fr": "1/1 phrase couverte" } },
+          { "id": 6, "name": { "en": "Newer version flagged when applicable", "fr": "Signalement d'une version plus récente si applicable" }, "passed": true, "evidence": { "en": "Version v3 of 1 July 2004 explicitly flagged", "fr": "Version v3 du 1er juillet 2004 explicitement signalée" } }
+        ]
+      }
+    },
+    "turn-circulaire": {
+      "id": "turn-circulaire",
+      "title": { "en": "Scope of circular ‹n-circ›", "fr": "Portée de la circulaire ‹n-circ›" },
+      "user_prompt": {
+        "en": "What does the administrative instruction specify regarding ‹interpreted-concept›?",
+        "fr": "Que précise l'instruction administrative au sujet de ‹notion-interprétée› ?"
+      },
+      "retained_date": { "en": "today", "fr": "aujourd'hui" },
+      "question_type": { "en": "direct question", "fr": "question directe" },
+      "time_ago": { "en": "3d ago", "fr": "il y a 3 j" },
+      "outcome": "answered",
+      "work_log": {
+        "total_duration": { "en": "3.4 s", "fr": "3,4 s" },
+        "steps_count": 5,
+        "summary_dots": {
+          "en": "2 passages read · 1 circular · 6/6 checks",
+          "fr": "2 passages lus · 1 circulaire · 6/6 contrôles"
+        },
+        "regenerations": 0,
+        "model_calls": 2,
+        "code_steps": 4,
+        "groups": [
+          {
+            "id": "g-rechercher",
+            "title": { "en": "Retrieve (Q2–Q4)", "fr": "Rechercher (Q2–Q4)" },
+            "summary": {
+              "en": "Only a circular (Rank 5) covers this specific point",
+              "fr": "Seule une circulaire (Rang 5) couvre ce point spécifique"
+            },
+            "stages": [
+              {
+                "id": "Q4",
+                "code_tag": "F4.5 · GraphExpander.expand_and_rank",
+                "actor": "code",
+                "text": {
+                  "en": "Norm rank notice: sole source is Rank 5 (Circular)",
+                  "fr": "Alerte rang de norme : source unique de rang 5 (Circulaire)"
+                },
+                "micro_result": { "en": "Cap active", "fr": "Plafond activé" },
+                "duration": { "en": "0.09 s", "fr": "0,09 s" },
+                "duration_ms": 90,
+                "detail_summary": {
+                  "en": "A circular is an administrative interpretation, never a binding rule of law.",
+                  "fr": "Une circulaire est une interprétation administrative, jamais une règle de droit."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "seal_label": { "en": "Verified · 6/6", "fr": "Vérifiée · 6/6" },
+        "regenerated": false,
+        "short_answer": [
+          {
+            "text": {
+              "en": "[FAKE SIMULATION] According to the administrative note, departments are invited to assess ‹notion› using the indicative criterion ‹critère›; however, this instruction is a mere administrative interpretation and creates no binding legal rule",
+              "fr": "[SIMULATION FAKE] Selon la note administrative, les services sont invités à apprécier ‹notion› d'après le critère indicatif ‹critère› ; toutefois, cette instruction constitue une simple interprétation de l'administration et ne crée aucune règle de droit opposable"
+            },
+            "claims": [
+              { "marker": 1, "art_id": "fake-art-circ", "version_id": "fake-ver-circ-v1", "rank": 5, "label": "Circulaire ‹n-circ› · Interprétation" }
+            ]
+          }
+        ],
+        "explanation": {
+          "callouts": [
+            {
+              "type": "interpretation",
+              "label": { "en": "Administrative interpretation (Rank 5)", "fr": "Interprétation de l'administration (Rang 5)" },
+              "body": {
+                "en": "This answer rests solely on a circular (circulaire). In the hierarchy of norms, a circular expresses administrative doctrine and cannot amend or replace a law or decree.",
+                "fr": "Cette réponse repose exclusivement sur une circulaire. Dans la hiérarchie des normes, une circulaire exprime la doctrine administrative mais ne saurait modifier ou remplacer une loi ou un décret."
+              }
+            }
+          ],
+          "sections": [
+            {
+              "heading": { "en": "Scope of the circular note", "fr": "Portée de la note circulaire" },
+              "paragraphs": [
+                {
+                  "en": "No article of law or decree in the corpus directly defines ‹critère›. Accordingly, the confidence level is deterministically capped (`F5.5`).",
+                  "fr": "Aucun article de loi ou de décret du corpus ne définit directement ‹critère›. En conséquence, le niveau de confiance est plafonné par règle déterministe (`F5.5`)."
+                }
+              ]
+            }
+          ]
+        },
+        "citations": [
+          {
+            "marker": 1,
+            "art_id": "fake-art-circ",
+            "version_id": "fake-ver-circ-v1",
+            "rank": 5,
+            "text_name": { "en": "Circular (circulaire) ‹n-circ› (FAKE)", "fr": "Circulaire ‹n-circ› (FAKE)" },
+            "article_num": "Note art. ‹n›",
+            "version_badge": { "en": "from 10 March 2006 · interpretation", "fr": "version du 10 mars 2006 · Interprétation" },
+            "supporting_sentence": "L'administration invite les services à apprécier ‹notion› selon le critère indicatif ‹critère›.",
+            "validated": false,
+            "validated_by": null,
+            "jo_ref": "JO n° ‹n› · p. ‹n›",
+            "is_circulaire": true
+          }
+        ],
+        "confidence": {
+          "level": 2,
+          "label": { "en": "Cautious", "fr": "Réservée" },
+          "capped": true,
+          "cap_reason": {
+            "en": "Capped (sole source: administrative circular)",
+            "fr": "Plafonnée (source unique : circulaire d'interprétation)"
+          },
+          "signals": [
+            {
+              "label": { "en": "Circular as primary source", "fr": "Circulaire impliquée comme source principale" },
+              "value": { "en": "yes → Cautious cap (2/4) applied", "fr": "oui → plafond Réservée (2/4) appliqué" }
+            },
+            {
+              "label": { "en": "Deterministic verification", "fr": "Vérification déterministe" },
+              "value": "6/6"
+            }
+          ],
+          "limits": [
+            {
+              "en": "A circular is an administrative interpretation, never a rule of law.",
+              "fr": "Une circulaire est une interprétation de l'administration, jamais une règle de droit."
+            }
+          ]
+        },
+        "verifier_checks": [
+          { "id": 1, "name": { "en": "IDs exist in corpus", "fr": "Existence des identifiants" }, "passed": true, "evidence": { "en": "1/1 present", "fr": "1/1 présent" } },
+          { "id": 2, "name": { "en": "Temporal validity", "fr": "Validité temporelle" }, "passed": true, "evidence": { "en": "In force", "fr": "En vigueur" } },
+          { "id": 3, "name": { "en": "Verbatim accuracy", "fr": "Exactitude verbatim" }, "passed": true, "evidence": { "en": "Verified", "fr": "Conforme" } },
+          { "id": 4, "name": { "en": "Traceability of numbers and dates", "fr": "Traçabilité des nombres et dates" }, "passed": true, "evidence": { "en": "Verified", "fr": "Conforme" } },
+          { "id": 5, "name": { "en": "Sentence coverage", "fr": "Couverture des phrases" }, "passed": true, "evidence": { "en": "Verified", "fr": "Conforme" } },
+          { "id": 6, "name": { "en": "Newer version check", "fr": "Signalement de version plus récente" }, "passed": true, "evidence": { "en": "Verified", "fr": "Conforme" } }
+        ]
+      }
+    },
+    "turn-clarify": {
+      "id": "turn-clarify",
+      "title": { "en": "Calculation of ‹notion› · missing fact", "fr": "Calcul de ‹notion› · fait manquant" },
+      "user_prompt": {
+        "en": "I want to compute the applicable entitlement for ‹notion› in my case.",
+        "fr": "Je souhaite calculer le droit applicable à ‹notion› pour mon cas."
+      },
+      "retained_date": { "en": "today", "fr": "aujourd'hui" },
+      "question_type": { "en": "practical case", "fr": "cas pratique" },
+      "time_ago": { "en": "4h ago", "fr": "il y a 4 h" },
+      "outcome": "clarifying",
+      "work_log": {
+        "total_duration": { "en": "1.4 s", "fr": "1,4 s" },
+        "steps_count": 2,
+        "summary_dots": {
+          "en": "analysis complete · 2 missing facts detected",
+          "fr": "analyse terminée · 2 faits manquants détectés"
+        },
+        "regenerations": 0,
+        "model_calls": 1,
+        "code_steps": 2,
+        "groups": [
+          {
+            "id": "g-comprendre",
+            "title": { "en": "Understand (Q0–Q1)", "fr": "Comprendre (Q0–Q1)" },
+            "summary": {
+              "en": "Incomplete practical case · engine abstains from guessing (E17)",
+              "fr": "Cas pratique incomplet · le moteur s'abstient de deviner (E17)"
+            },
+            "stages": [
+              {
+                "id": "Q1",
+                "code_tag": "F5.1 · QueryAnalyzer.check_required_facts",
+                "actor": "code",
+                "text": {
+                  "en": "Checked required facts for rule R-‹01› · missing parameters",
+                  "fr": "Vérification des faits requis pour la règle R-‹01› · paramètres manquants"
+                },
+                "micro_result": { "en": "awaiting input", "fr": "attente" },
+                "duration": { "en": "0.05 s", "fr": "0,05 s" },
+                "duration_ms": 50,
+                "detail_summary": {
+                  "en": "Rule card requires start date (or completed periods) and contract type.",
+                  "fr": "La fiche de règle exige la date d'entrée ou le nombre de périodes ainsi que le type de contrat."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "clarification": {
+        "missing_sentence": {
+          "en": "To compute this result, two facts are required: the start date (or number of periods) and the contract type.",
+          "fr": "Pour calculer, il me manque : la date d'entrée en fonction (ou le nombre de périodes) et la nature du contrat."
+        },
+        "fields": [
+          {
+            "id": "contract_type",
+            "label": { "en": "Contract type", "fr": "Nature du contrat" },
+            "type": "segmented",
+            "options": ["‹Contract type A›", "‹Contract type B›", "‹Other›"],
+            "default": "‹Contract type A›"
+          },
+          {
+            "id": "seniority",
+            "label": { "en": "Completed periods", "fr": "Nombre de périodes accomplies" },
+            "type": "number",
+            "placeholder": "e.g. ‹n›"
+          },
+          {
+            "id": "entry_date",
+            "label": { "en": "Start date", "fr": "Date d'entrée en fonction" },
+            "type": "date",
+            "default": "2022-01-15"
+          }
+        ],
+        "resolves_to_turn": "turn-practical"
+      }
+    },
+    "turn-refusal": {
+      "id": "turn-refusal",
+      "title": { "en": "Rule for ‹foreign-jurisdiction›", "fr": "Règle pour ‹juridiction-étrangère›" },
+      "user_prompt": {
+        "en": "What rule applies under ‹foreign-jurisdiction›?",
+        "fr": "Quelle est la règle applicable pour ‹juridiction-étrangère› ?"
+      },
+      "retained_date": { "en": "today", "fr": "aujourd'hui" },
+      "question_type": { "en": "out of scope", "fr": "hors périmètre" },
+      "time_ago": { "en": "5d ago", "fr": "il y a 5 j" },
+      "outcome": "refusal",
+      "work_log": {
+        "total_duration": { "en": "6.1 s", "fr": "6,1 s" },
+        "steps_count": 3,
+        "summary_dots": {
+          "en": "3 passages checked · score below threshold (0.31 < 0.58)",
+          "fr": "3 passages examinés · score sous le seuil (0,31 < 0,58)"
+        },
+        "regenerations": 0,
+        "model_calls": 1,
+        "code_steps": 3,
+        "groups": [
+          {
+            "id": "g-comprendre",
+            "title": { "en": "Understand & Check Scope (Q0–Q3)", "fr": "Comprendre et vérifier le périmètre (Q0–Q3)" },
+            "summary": {
+              "en": "Question analysed · out of scope or below retrieval threshold",
+              "fr": "Question analysée · hors périmètre ou score insuffisant"
+            },
+            "stages": [
+              {
+                "id": "Q1",
+                "code_tag": "F5.1 · QueryAnalyzer.analyze",
+                "actor": "model",
+                "text": {
+                  "en": "Analysed scope · jurisdiction or subject absent from corpus",
+                  "fr": "Analyse de périmètre · juridiction ou matière absente du corpus"
+                },
+                "micro_result": { "en": "out of scope", "fr": "hors périmètre" },
+                "duration": { "en": "1.10 s", "fr": "1,10 s" },
+                "duration_ms": 1100,
+                "detail_summary": {
+                  "en": "The corpus covers only Algerian labour law (Law 90-11 and related texts).",
+                  "fr": "Le corpus couvre uniquement la loi 90-11 et ses textes liés (droit algérien du travail)."
+                }
+              },
+              {
+                "id": "Q3",
+                "code_tag": "F5.6 · RefusalGuard.check_threshold",
+                "actor": "code",
+                "status_variant": "stopped",
+                "text": {
+                  "en": "Checked retrieval score (0.31) · below refusal threshold (0.58)",
+                  "fr": "Meilleur score de recherche (0,31) inférieur au seuil de refus (0,58)"
+                },
+                "micro_result": { "en": "refused", "fr": "abstention" },
+                "duration": { "en": "0.24 s", "fr": "0,24 s" },
+                "duration_ms": 240,
+                "detail_summary": {
+                  "en": "Deterministic refusal triggered.",
+                  "fr": "Abstention déterministe déclenchée."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "refusal": {
+        "reason_chip": { "en": "Out of scope", "fr": "Hors périmètre" },
+        "reason_options": [
+          { "en": "Out of scope", "fr": "Hors périmètre" },
+          { "en": "No sufficiently close passage", "fr": "Aucun passage assez proche" },
+          { "en": "Inconclusive verification", "fr": "Vérification non concluante" }
+        ],
+        "closest_articles": [
+          {
+            "art_id": "fake-art-1",
+            "rank": 2,
+            "text_name": { "en": "Law (loi) ‹n› (FAKE)", "fr": "Loi ‹n› (FAKE)" },
+            "article_num": "art. ‹n›",
+            "version_badge": { "en": "from 1 July 2004 · in force", "fr": "version du 1er juillet 2004 · en vigueur" },
+            "score": 0.31,
+            "threshold": 0.58,
+            "supporting_sentence": "Tout travailleur soumis au présent dispositif bénéficie des garanties prévues au titre de ‹notion›."
+          },
+          {
+            "art_id": "fake-art-2",
+            "rank": 3,
+            "text_name": { "en": "Decree (décret) ‹n-decret› (FAKE)", "fr": "Décret ‹n-decret› (FAKE)" },
+            "article_num": "art. ‹n› bis",
+            "version_badge": { "en": "from 15 January 1994 · in force", "fr": "version du 15 janvier 1994 · en vigueur" },
+            "score": 0.24,
+            "threshold": 0.58,
+            "supporting_sentence": "Pour l'application de l'article ‹n› de la loi ‹n›, sont prises en compte les périodes effectives."
+          },
+          {
+            "art_id": "fake-art-circ",
+            "rank": 5,
+            "text_name": { "en": "Circular (circulaire) ‹n-circ› (FAKE)", "fr": "Circulaire ‹n-circ› (FAKE)" },
+            "article_num": "Note art. ‹n›",
+            "version_badge": { "en": "from 10 March 2006 · interpretation", "fr": "version du 10 mars 2006 · Interprétation" },
+            "score": 0.19,
+            "threshold": 0.58,
+            "supporting_sentence": "L'administration invite les services à apprécier ‹notion› selon le critère indicatif ‹critère›."
+          }
+        ]
+      }
+    }
+  }
+}
