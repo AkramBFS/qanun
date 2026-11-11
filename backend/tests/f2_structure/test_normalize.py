@@ -136,3 +136,38 @@ def test_bare_markers_kept_when_strict_headers_lt_20() -> None:
     marker_removed = [r for r in removed if r.reason == "running_article_marker"]
     assert len(marker_removed) == 0
     assert any(line_item.text == "Art. 9" for line_item in lines)
+
+
+def test_split_header_merges_when_expected_next() -> None:
+    """A bare marker followed on the same page by '-Le ...' merges if it is the next number."""
+    pages = [
+        PageText(number=1, text="Art. 1 - Texte un\nSuite un"),
+        PageText(number=2, text="Art. 2\n-Le recours est limité\nSuite deux"),
+    ]
+    lines, _ = normalize_pages(pages)
+    assert "Art. 2 -Le recours est limité" in [x.text for x in lines]
+
+
+def test_split_header_not_merged_across_pages_with_bullet() -> None:
+    """A bare marker at the end of page 1 and '- bullet' at the start of page 2 stay apart."""
+    pages = [
+        PageText(number=1, text="Art. 1 - Texte un\nSuite un\nArt. 2"),
+        PageText(number=2, text="- puce de liste\nSuite"),
+    ]
+    lines, _ = normalize_pages(pages)
+    texts = [x.text for x in lines]
+    assert "Art. 2" in texts
+    assert "- puce de liste" in texts
+    assert not any(t.startswith("Art. 2 -") for t in texts)
+
+
+def test_split_header_not_merged_when_not_expected_next() -> None:
+    """A running guide word followed by '-Le' is not merged if its number is not the next one."""
+    pages = [
+        PageText(number=1, text="Art. 1 - Texte un\nSuite un"),
+        PageText(number=2, text="Art. 9\n-Le texte continue\nSuite"),
+    ]
+    lines, _ = normalize_pages(pages)
+    texts = [x.text for x in lines]
+    assert "Art. 9" in texts
+    assert "-Le texte continue" in texts

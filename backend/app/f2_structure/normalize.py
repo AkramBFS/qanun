@@ -13,6 +13,8 @@ from app.f2_structure.patterns import (
     BARE_MARKER_RE,
     HEADING_RE,
     PAGE_NUMBER_RES,
+    HeaderMatch,
+    match_article_header,
 )
 
 _LIGATURE_MAP = {
@@ -58,8 +60,31 @@ def _clean_line_characters(raw_text: str) -> str:
     return text
 
 
-def _rejoin_split_headers(lines: list[str]) -> list[str]:
-    """Rejoin an article header whose separator wrapped to the beginning of the next line."""
+def _is_expected_next(hm: HeaderMatch, last: tuple[int, int] | None) -> bool:
+    """Tell whether a header is the number right after the last header seen.
+
+    Inputs: hm parsed header; last = (base, sub) of the last strict header, or None.
+    Output: True for (base+1, no sub, no suffix) or (same base, sub+1, no suffix).
+    Example: last=(73, 0) accepts 73-1 and 74, but not 75.
+    """
+    if last is None or hm.suffix is not None:
+        return False
+    base, sub = last
+    if hm.sub is None:
+        return hm.base == base + 1
+    return hm.base == base and hm.sub == sub + 1
+
+
+def _rejoin_split_headers(
+    lines: list[str], last: tuple[int, int] | None
+) -> tuple[list[str], tuple[int, int] | None]:
+    """Rejoin a header whose separator wrapped to the start of the next line (same page).
+
+    Merges only if the merged line is a strict header AND is the expected next number.
+    Inputs: page lines; last = (base, sub) of the last strict header seen so far.
+    Outputs: (new lines, updated last).
+    Example: ["Art. 31", "-Le recours"] with last=(30, 0) -> ["Art. 31 -Le recours"].
+    """
     rejoined: list[str] = []
     skip_next = False
     for i, line in enumerate(lines):
@@ -68,14 +93,18 @@ def _rejoin_split_headers(lines: list[str]) -> list[str]:
             continue
         if i + 1 < len(lines) and ARTICLE_BARE_RE.match(line):
             nxt = lines[i + 1]
-            if re.match(r"^[-–—:.]\s*[A-Za-zÀ-ÖØ-öø-ÿ]", nxt):
-                merged = f"{line} {nxt}"
-                if ARTICLE_HEADER_RE.match(merged):
-                    rejoined.append(merged)
+            if re.match(r"^[-–—:.][A-Za-zÀ-ÖØ-öø-ÿ]", nxt):
+                hm = match_article_header(f"{line} {nxt}")
+                if hm and not hm.bare and _is_expected_next(hm, last):
+                    rejoined.append(f"{line} {nxt}")
+                    last = (hm.base, hm.sub or 0)
                     skip_next = True
                     continue
+        hm_here = match_article_header(line)
+        if hm_here and not hm_here.bare and hm_here.suffix is None:
+            last = (hm_here.base, hm_here.sub or 0)
         rejoined.append(line)
-    return rejoined
+    return rejoined, last
 
 
 def _clean_page_lines(page_text: str) -> list[str]:
@@ -98,7 +127,7 @@ def _clean_page_lines(page_text: str) -> list[str]:
         else:
             collapsed.append(line)
             prev_blank = False
-    return _rejoin_split_headers(collapsed)
+    return collapsed
 
 
 def _zone_key(text: str) -> str:
@@ -174,7 +203,11 @@ def normalize_pages(pages: list[PageText]) -> tuple[list[Line], list[RemovedLine
         >>> len(lines)
         1
     """
-    cleaned_per_page: list[list[str]] = [_clean_page_lines(p.text) for p in pages]
+    cleaned_per_page: list[list[str]] = []
+    last_header: tuple[int, int] | None = None
+    for p in pages:
+        page_lines, last_header = _rejoin_split_headers(_clean_page_lines(p.text), last_header)
+        cleaned_per_page.append(page_lines)
     zone_indices_per_page: list[set[int]] = []
     key_page_occurrences: dict[str, set[int]] = {}
 
