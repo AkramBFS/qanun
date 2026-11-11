@@ -55,6 +55,20 @@ This document records the architectural and engineering decisions for Jurideazor
   - *Hardcoding page numbers for text partitions*: Rejected because multi-text consolidation boundaries must be determined from textual evidence (`Article ler`).
   - *Treating sub-articles as string suffixes*: Rejected because sub-articles follow integer progression rules distinct from Latin suffixes (`bis`, `ter`).
 
+### D-006: Database schema and data-access architecture
+- **Status**: Accepted
+- **Context**: The initial ER diagram (`er.mmd`) was drafted before F2.1 segmentation and did not account for consolidated documents, multi-part article numbering, unknown `valid_from` timestamps, or multi-text PDFs (e.g. the Constitution excerpt preceding the law in Loi 90-11).
+- **Decision**: Adopt the relational schema defined in `backend/migrations/0001_initial.sql` with nine deviations from the preliminary ER diagram:
+  1. *`source_document` replaces `jo_issue`*: Consolidated texts, gazettes, and standalone instruments are represented generically via `kind IN ('jo_issue', 'consolidated_text', 'other')`.
+  2. *Multi-part article numbering*: `article` carries `base_number` (int), `sub_number` (int, for `73-1`), and `suffix` (text, for `bis`), with a check constraint `CHECK (NOT (sub_number IS NOT NULL AND suffix IS NOT NULL))`.
+  3. *Consolidated snapshot handling*: `article_version.valid_from` is nullable to represent unknown inception dates in consolidated snapshots. `legal_text` includes `is_consolidated` and `snapshot_not_before`.
+  4. *Stable human references*: `legal_text.ref_key` serves as a stable human key (e.g. `loi-90-11`), and tests/queries reference articles via `<ref_key>#<number>` (e.g. `loi-90-11#73-1`) rather than auto-incrementing surrogate IDs.
+  5. *Text relation status*: `text_relation` uses an explicit status enum (`'pending_review', 'validated', 'rejected'`) rather than a simple boolean flag.
+  6. *Stub texts*: `legal_text.is_stub` flags amending or cited instruments known only through citations until their full texts are ingested.
+  7. *Multi-text source partitioning*: The PDF corpus contains two distinct legal texts (`const-1989-art54` front matter and `loi-90-11` main law); each is stored as an independent `legal_text` record linked to the shared `source_document`.
+  8. *FTS5 full-text search*: Search index `article_fts` indexes `ref`, `number`, `title`, and `content`, synchronized via triggers.
+  9. *Structural hierarchy*: `structural_unit` supports up to 4 levels of nested headings (`level BETWEEN 1 AND 4`) with parent-child links.
+- **Consequences**: Exact representation of consolidated legal corpora, full idempotency in loaders, and deterministic auditability.
 
 ---
 
@@ -70,6 +84,10 @@ This document records the architectural and engineering decisions for Jurideazor
   - The professor will announce the real Gemini model identifier. Leave `LLM_MODEL` empty and `LLM_MODE=fake` until announced.
 - **P-005: UI language vs answer language (Open decision)**
   - **UI language vs answer language**: whether the backend should return generated answer prose in the user's selected UI language (`EN` / `FR`) while keeping cited excerpts in French, or always generate in French. For now, the UI supports both via bilingual fixture fields (`{ en, fr }`) and explicitly badges French legal source blocks with `"Source text · French"` / `"Texte source · français"`.
+- **P-006: Norm rank of décret législatif vs ordonnance**
+  - Norm rank of `decret_legislatif` vs `ordonnance` (Status: Pending, Lead to confirm whether `decret_legislatif` should share norm rank 2 with `ordonnance` and `loi` or be ranked separately).
+- **P-007: Policy for splitting consolidated snapshots into individual article versions**
+  - Policy for splitting consolidated snapshots into individual article versions when amending texts are added to the corpus (Status: Pending, Lead to confirm).
 
 ---
 
