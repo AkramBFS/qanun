@@ -1,0 +1,686 @@
+"""Data-access layer and query repository for SQLite."""
+
+import datetime
+import hashlib
+import json
+import re
+import sqlite3
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+REF_KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+ALLOWED_TABLES = frozenset(
+    {
+        "source",
+        "source_document",
+        "legal_text",
+        "structural_unit",
+        "article",
+        "article_version",
+        "text_relation",
+        "concept",
+        "concept_synonym",
+        "article_concept",
+        "rule_card",
+        "article_embedding",
+        "qa_test",
+        "qa_run",
+        "qa_result",
+        "llm_cache",
+        "fts_article",
+        "schema_migrations",
+    }
+)
+
+
+def _validate_date(date_str: str | None, field_name: str) -> None:
+    """Validate ISO-8601 YYYY-MM-DD date format."""
+    if date_str is not None:
+        try:
+            datetime.date.fromisoformat(date_str)
+        except ValueError as e:
+            raise ValueError(f"Invalid date format for '{field_name}': {date_str!r}") from e
+
+
+def _validate_ref_key(ref_key: str) -> None:
+    """Validate legal text ref_key pattern ^[a-z0-9][a-z0-9-]*$."""
+    if not REF_KEY_PATTERN.match(ref_key):
+        raise ValueError(f"Invalid ref_key '{ref_key}', must match ^[a-z0-9][a-z0-9-]*$")
+
+
+# @feature X2  content_hash - deterministic hash of normalized text
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def content_hash(text: str) -> str:
+    """Compute normalized SHA-256 hash over whitespace-normalized text.
+
+    Inputs:
+        text: Arbitrary text string.
+
+    Outputs:
+        Hexadecimal SHA-256 digest string.
+
+    Example:
+        >>> content_hash("a  b\\n c") == content_hash("a b c")
+        True
+    """
+    normalized = " ".join(text.split())
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+# @feature X2  get_or_create_source - retrieves or inserts official document source
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def get_or_create_source(
+    conn: sqlite3.Connection,
+    *,
+    name: str,
+    base_url: str | None = None,
+    licence: str | None = None,
+    robots_allowed: int | None = None,
+    notes: str | None = None,
+) -> int:
+    """Fetch existing source by name or insert a new record.
+
+    Inputs:
+        conn: Open SQLite connection.
+        name: Unique source name string.
+        base_url: Optional root URL.
+        licence: Optional licence description.
+        robots_allowed: 1 if allowed, 0 if forbidden, or None.
+        notes: Optional descriptive notes.
+
+    Outputs:
+        Integer primary key id of the source.
+
+    Example:
+        >>> src_id = get_or_create_source(conn, name="JORADP")
+        >>> isinstance(src_id, int)
+        True
+    """
+    row = conn.execute("SELECT id FROM source WHERE name = ?;", (name,)).fetchone()
+    if row is not None:
+        return int(row["id"])
+
+    cur = conn.execute(
+        "INSERT INTO source (name, base_url, licence, robots_allowed, notes) "
+        "VALUES (?, ?, ?, ?, ?);",
+        (name, base_url, licence, robots_allowed, notes),
+    )
+    return int(cur.lastrowid)
+
+
+# @feature X2  insert_source_document - inserts an ingested document file record
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def insert_source_document(
+    conn: sqlite3.Connection,
+    *,
+    source_id: int | None,
+    kind: str,
+    title: str | None,
+    language: str,
+    url: str | None,
+    local_path: str | Path | None,
+    sha256: str,
+    extraction_method: str,
+    page_count: int | None,
+    jo_year: int | None = None,
+    jo_number: str | None = None,
+) -> int:
+    """Insert a source document file record into source_document.
+
+    Inputs:
+        conn: Open SQLite connection.
+        source_id: Optional source foreign key.
+        kind: Document classification ('jo_issue', 'consolidated_text', 'other').
+        title: Document title or header.
+        language: Language code ('fr' or 'ar').
+        url: Source download URL.
+        local_path: Path on local disk.
+        sha256: Unique SHA-256 digest of original PDF file.
+        extraction_method: 'text_layer', 'ocr', or 'manual'.
+        page_count: Number of pages in source document.
+        jo_year: Optional gazette year.
+        jo_number: Optional gazette issue number.
+
+    Outputs:
+        Integer primary key id of the created document row.
+
+    Example:
+        >>> doc_id = insert_source_document(conn, source_id=1, kind="other", ...)
+    """
+    cur = conn.execute(
+        "INSERT INTO source_document (source_id, kind, title, jo_year, jo_number, "
+        "language, url, local_path, sha256, extraction_method, page_count) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+        (
+            source_id,
+            kind,
+            title,
+            jo_year,
+            jo_number,
+            language,
+            url,
+            str(local_path) if local_path is not None else None,
+            sha256,
+            extraction_method,
+            page_count,
+        ),
+    )
+    return int(cur.lastrowid)
+
+
+# @feature X2  find_source_document_by_sha - finds document id by SHA-256 digest
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def find_source_document_by_sha(conn: sqlite3.Connection, sha256: str) -> int | None:
+    """Look up a source_document primary key by its SHA-256 hash.
+
+    Inputs:
+        conn: Open SQLite connection.
+        sha256: SHA-256 hexadecimal string.
+
+    Outputs:
+        Integer document id if found, else None.
+
+    Example:
+        >>> doc_id = find_source_document_by_sha(conn, "abc...")
+    """
+    row = conn.execute("SELECT id FROM source_document WHERE sha256 = ?;", (sha256,)).fetchone()
+    return int(row["id"]) if row is not None else None
+
+
+# @feature X2  delete_source_document - deletes document and cascades related rows
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def delete_source_document(conn: sqlite3.Connection, source_document_id: int) -> None:
+    """Delete a source document and cascade-delete all child legal texts.
+
+    Inputs:
+        conn: Open SQLite connection.
+        source_document_id: Primary key id of document to remove.
+
+    Outputs:
+        None.
+
+    Example:
+        >>> delete_source_document(conn, 1)
+    """
+    conn.execute("DELETE FROM source_document WHERE id = ?;", (source_document_id,))
+
+
+# @feature X2  insert_legal_text - inserts legal text entity with metadata
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def insert_legal_text(
+    conn: sqlite3.Connection,
+    *,
+    ref_key: str,
+    kind: str,
+    norm_rank: int,
+    number: str | None = None,
+    date_signed: str | None = None,
+    title: str | None = None,
+    source_document_id: int | None = None,
+    is_consolidated: bool = False,
+    snapshot_not_before: str | None = None,
+    is_stub: bool = False,
+    preamble: str | None = None,
+    closing: str | None = None,
+    notes: str | None = None,
+    page_start: int | None = None,
+    page_end: int | None = None,
+) -> int:
+    """Insert a legal text record into legal_text.
+
+    Inputs:
+        conn: Open SQLite connection.
+        ref_key: Stable unique slug identifier matching ^[a-z0-9][a-z0-9-]*$.
+        kind: Classification ('loi', 'decret_executif', etc.).
+        norm_rank: Integer rank between 1 and 5.
+        number: Optional statutory identifier number.
+        date_signed: Optional enactment date in YYYY-MM-DD.
+        title: Descriptive title.
+        source_document_id: Foreign key to source_document.
+        is_consolidated: True if text incorporates subsequent amendments.
+        snapshot_not_before: Optional lower bound date of consolidation.
+        is_stub: True if text is a placeholder known only by reference.
+        preamble: Preceding introductory text.
+        closing: Enactment formula and signatures.
+        notes: Editorial notes.
+        page_start: First page number in source document.
+        page_end: Last page number in source document.
+
+    Outputs:
+        Integer primary key id of created legal_text.
+
+    Example:
+        >>> tid = insert_legal_text(conn, ref_key="loi-90-11", kind="loi", norm_rank=2)
+    """
+    _validate_ref_key(ref_key)
+    _validate_date(date_signed, "date_signed")
+    _validate_date(snapshot_not_before, "snapshot_not_before")
+
+    cur = conn.execute(
+        "INSERT INTO legal_text (ref_key, source_document_id, kind, number, "
+        "date_signed, title, norm_rank, is_consolidated, snapshot_not_before, "
+        "is_stub, preamble, closing, notes, page_start, page_end) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+        (
+            ref_key,
+            source_document_id,
+            kind,
+            number,
+            date_signed,
+            title,
+            norm_rank,
+            1 if is_consolidated else 0,
+            snapshot_not_before,
+            1 if is_stub else 0,
+            preamble,
+            closing,
+            notes,
+            page_start,
+            page_end,
+        ),
+    )
+    return int(cur.lastrowid)
+
+
+# @feature X2  find_legal_text_id - looks up legal text id by ref_key
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def find_legal_text_id(conn: sqlite3.Connection, ref_key: str) -> int | None:
+    """Find legal_text primary key id by its human-readable ref_key slug.
+
+    Inputs:
+        conn: Open SQLite connection.
+        ref_key: Slug identifier, e.g. 'loi-90-11'.
+
+    Outputs:
+        Integer id if found, else None.
+
+    Example:
+        >>> tid = find_legal_text_id(conn, "loi-90-11")
+    """
+    row = conn.execute("SELECT id FROM legal_text WHERE ref_key = ?;", (ref_key,)).fetchone()
+    return int(row["id"]) if row is not None else None
+
+
+# @feature X2  insert_structural_unit - inserts hierarchy unit like Titre or Chapitre
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def insert_structural_unit(
+    conn: sqlite3.Connection,
+    *,
+    legal_text_id: int,
+    parent_id: int | None,
+    level: int,
+    label: str,
+    order_idx: int,
+) -> int:
+    """Insert a structural heading node into structural_unit.
+
+    Inputs:
+        conn: Open SQLite connection.
+        legal_text_id: Parent legal text id.
+        parent_id: Optional parent structural unit id in tree.
+        level: Integer level (1 to 4).
+        label: Full heading title string.
+        order_idx: Document-order sequence index.
+
+    Outputs:
+        Integer primary key id of created structural unit.
+
+    Example:
+        >>> uid = insert_structural_unit(
+        ...     conn, legal_text_id=1, parent_id=None, level=1, label="TITRE I", order_idx=1
+        ... )
+    """
+    cur = conn.execute(
+        "INSERT INTO structural_unit (legal_text_id, parent_id, level, label, order_idx) "
+        "VALUES (?, ?, ?, ?, ?);",
+        (legal_text_id, parent_id, level, label, order_idx),
+    )
+    return int(cur.lastrowid)
+
+
+# @feature X2  insert_article - inserts article statutory identity
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def insert_article(
+    conn: sqlite3.Connection,
+    *,
+    legal_text_id: int,
+    unit_id: int | None,
+    number: str,
+    base_number: int,
+    sub_number: int | None,
+    suffix: str | None,
+    order_idx: int,
+) -> int:
+    """Insert an article statutory identity row into article.
+
+    Inputs:
+        conn: Open SQLite connection.
+        legal_text_id: Foreign key to legal_text.
+        unit_id: Optional foreign key to structural_unit.
+        number: Full article number string, e.g. '73-1' or '33 bis'.
+        base_number: Integer base number, e.g. 73.
+        sub_number: Optional integer sub-article number, e.g. 1.
+        suffix: Optional Latin suffix, e.g. 'bis'.
+        order_idx: Document-order sequence index.
+
+    Outputs:
+        Integer primary key id of created article.
+
+    Example:
+        >>> aid = insert_article(
+        ...     conn, legal_text_id=1, unit_id=None, number="1",
+        ...     base_number=1, sub_number=None, suffix=None, order_idx=1
+        ... )
+    """
+    cur = conn.execute(
+        "INSERT INTO article (legal_text_id, unit_id, number, base_number, "
+        "sub_number, suffix, order_idx) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?);",
+        (
+            legal_text_id,
+            unit_id,
+            number,
+            base_number,
+            sub_number,
+            suffix,
+            order_idx,
+        ),
+    )
+    return int(cur.lastrowid)
+
+
+# @feature X2  insert_article_version - inserts content snapshot of an article
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def insert_article_version(
+    conn: sqlite3.Connection,
+    *,
+    article_id: int,
+    content: str,
+    paragraphs: Sequence[str],
+    valid_from: str | None = None,
+    valid_to: str | None = None,
+    version_kind: str = "consolidated_snapshot",
+    introduced_by_text_id: int | None = None,
+    page_start: int | None = None,
+    page_end: int | None = None,
+    is_abrogated_marker: bool = False,
+    flags: Sequence[str] = (),
+) -> int:
+    """Insert an article text version into article_version.
+
+    Inputs:
+        conn: Open SQLite connection.
+        article_id: Foreign key to article identity.
+        content: Verbatim text of the article.
+        paragraphs: Sequence of alineas strings.
+        valid_from: Optional starting date in YYYY-MM-DD.
+        valid_to: Optional abrogation/superseded date in YYYY-MM-DD.
+        version_kind: 'original', 'amendment', or 'consolidated_snapshot'.
+        introduced_by_text_id: Optional amending text foreign key.
+        page_start: Starting page in source PDF.
+        page_end: Ending page in source PDF.
+        is_abrogated_marker: True if text marks article as abrogated.
+        flags: Sequence of warning or anomaly flags.
+
+    Outputs:
+        Integer primary key id of created article version.
+
+    Example:
+        >>> vid = insert_article_version(conn, article_id=1, content="...", paragraphs=["..."])
+    """
+    _validate_date(valid_from, "valid_from")
+    _validate_date(valid_to, "valid_to")
+
+    c_hash = content_hash(content)
+    p_json = json.dumps(list(paragraphs), ensure_ascii=False)
+    f_json = json.dumps(list(flags), ensure_ascii=False)
+
+    cur = conn.execute(
+        "INSERT INTO article_version (article_id, introduced_by_text_id, version_kind, "
+        "content, paragraphs_json, valid_from, valid_to, content_hash, "
+        "page_start, page_end, is_abrogated_marker, flags_json) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+        (
+            article_id,
+            introduced_by_text_id,
+            version_kind,
+            content,
+            p_json,
+            valid_from,
+            valid_to,
+            c_hash,
+            page_start,
+            page_end,
+            1 if is_abrogated_marker else 0,
+            f_json,
+        ),
+    )
+    return int(cur.lastrowid)
+
+
+# @feature X2  insert_text_relation - inserts cross-text modification or citation link
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def insert_text_relation(
+    conn: sqlite3.Connection,
+    *,
+    from_text_id: int,
+    relation_type: str,
+    to_text_id: int | None = None,
+    to_article_id: int | None = None,
+    effective_date: str | None = None,
+    evidence_snippet: str | None = None,
+    status: str = "proposed",
+) -> int:
+    """Insert a legal relationship edge into text_relation.
+
+    Inputs:
+        conn: Open SQLite connection.
+        from_text_id: Modifying or citing source legal_text id.
+        relation_type: 'modifies', 'abrogates', 'completes', 'applies', 'cites'.
+        to_text_id: Optional target legal_text id.
+        to_article_id: Optional target article id.
+        effective_date: Optional effective date in YYYY-MM-DD.
+        evidence_snippet: Excerpt from modifying text establishing relation.
+        status: Validation status ('proposed', 'validated', 'rejected', 'unresolved').
+
+    Outputs:
+        Integer primary key id of created relation edge.
+
+    Example:
+        >>> rid = insert_text_relation(conn, from_text_id=2, relation_type="modifies", to_text_id=1)
+    """
+    _validate_date(effective_date, "effective_date")
+
+    cur = conn.execute(
+        "INSERT INTO text_relation (from_text_id, to_text_id, to_article_id, "
+        "relation_type, effective_date, evidence_snippet, status) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?);",
+        (
+            from_text_id,
+            to_text_id,
+            to_article_id,
+            relation_type,
+            effective_date,
+            evidence_snippet,
+            status,
+        ),
+    )
+    return int(cur.lastrowid)
+
+
+# @feature X2  article_ref - formats canonical article reference string
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def article_ref(conn: sqlite3.Connection, article_id: int) -> str | None:
+    """Format canonical human-readable reference '<ref_key>#<number>'.
+
+    Inputs:
+        conn: Open SQLite connection.
+        article_id: Primary key id of article.
+
+    Outputs:
+        String reference like 'loi-90-11#73-1', or None if not found.
+
+    Example:
+        >>> ref = article_ref(conn, 1)
+        >>> ref
+        'loi-90-11#1'
+    """
+    row = conn.execute(
+        "SELECT lt.ref_key, a.number "
+        "FROM article a JOIN legal_text lt ON a.legal_text_id = lt.id "
+        "WHERE a.id = ?;",
+        (article_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return f"{row['ref_key']}#{row['number']}"
+
+
+# @feature X2  resolve_article_ref - resolves reference string to article id
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def resolve_article_ref(conn: sqlite3.Connection, ref: str) -> int | None:
+    """Resolve reference string '<ref_key>#<number>' to article primary key id.
+
+    Inputs:
+        conn: Open SQLite connection.
+        ref: Reference string with '#' separating ref_key and article number.
+
+    Outputs:
+        Integer article id if found, else None.
+
+    Example:
+        >>> aid = resolve_article_ref(conn, "loi-90-11#73-1")
+    """
+    ref_key, sep, number = ref.rpartition("#")
+    if not sep or not ref_key or not number:
+        return None
+
+    row = conn.execute(
+        "SELECT a.id "
+        "FROM article a JOIN legal_text lt ON a.legal_text_id = lt.id "
+        "WHERE lt.ref_key = ? AND a.number = ?;",
+        (ref_key, number),
+    ).fetchone()
+    return int(row["id"]) if row is not None else None
+
+
+# @feature X2  fetch_article_versions - fetches versions ordered by valid_from then id
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def fetch_article_versions(conn: sqlite3.Connection, article_id: int) -> list[dict[str, Any]]:
+    """Fetch all versions of an article ordered with NULL valid_from first.
+
+    Inputs:
+        conn: Open SQLite connection.
+        article_id: Target article primary key.
+
+    Outputs:
+        List of dictionaries representing version records.
+
+    Example:
+        >>> vers = fetch_article_versions(conn, 1)
+    """
+    rows = conn.execute(
+        "SELECT * FROM article_version "
+        "WHERE article_id = ? "
+        "ORDER BY (valid_from IS NOT NULL), valid_from ASC, id ASC;",
+        (article_id,),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+# @feature X2  count_rows - returns total row count for an allowlisted table
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def count_rows(conn: sqlite3.Connection, table: str) -> int:
+    """Count rows in a database table verified against allowlist.
+
+    Inputs:
+        conn: Open SQLite connection.
+        table: Table name to count.
+
+    Outputs:
+        Total integer row count.
+
+    Example:
+        >>> count = count_rows(conn, "article")
+    """
+    if table not in ALLOWED_TABLES:
+        raise ValueError(f"Table '{table}' is not in allowlist of schema tables")
+
+    cur = conn.execute(f"SELECT COUNT(*) FROM {table};")
+    return int(cur.fetchone()[0])
+
+
+def _build_heading_path(
+    unit_id: int | None,
+    unit_map: dict[int, tuple[int | None, str]],
+) -> str:
+    """Construct '/' separated path of structural unit labels from root to node."""
+    if unit_id is None or unit_id not in unit_map:
+        return ""
+    path: list[str] = []
+    curr: int | None = unit_id
+    seen: set[int] = set()
+    while curr is not None and curr in unit_map and curr not in seen:
+        seen.add(curr)
+        parent_id, label = unit_map[curr]
+        path.append(label)
+        curr = parent_id
+    path.reverse()
+    return " / ".join(path)
+
+
+# @feature X2  rebuild_fts - rebuilds FTS5 full-text search index from versions
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def rebuild_fts(conn: sqlite3.Connection) -> int:
+    """Rebuild fts_article index from article_version and structural_unit records.
+
+    Inputs:
+        conn: Open SQLite connection.
+
+    Outputs:
+        Total number of index entries inserted into fts_article.
+
+    Example:
+        >>> total = rebuild_fts(conn)
+    """
+    units = conn.execute("SELECT id, parent_id, label FROM structural_unit;").fetchall()
+    unit_map = {
+        int(u["id"]): (
+            int(u["parent_id"]) if u["parent_id"] is not None else None,
+            str(u["label"]),
+        )
+        for u in units
+    }
+
+    versions = conn.execute(
+        "SELECT av.id AS version_id, av.content, a.unit_id "
+        "FROM article_version av JOIN article a ON av.article_id = a.id "
+        "ORDER BY av.id;"
+    ).fetchall()
+
+    conn.execute("DELETE FROM fts_article;")
+    for row in versions:
+        headings = _build_heading_path(row["unit_id"], unit_map)
+        conn.execute(
+            "INSERT INTO fts_article (rowid, body, headings) VALUES (?, ?, ?);",
+            (row["version_id"], row["content"], headings),
+        )
+    return len(versions)
