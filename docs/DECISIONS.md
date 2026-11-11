@@ -57,18 +57,18 @@ This document records the architectural and engineering decisions for Jurideazor
 
 ### D-006: Database schema and data-access architecture
 - **Status**: Accepted
-- **Context**: The initial ER diagram (`er.mmd`) was drafted before F2.1 segmentation and did not account for consolidated documents, multi-part article numbering, unknown `valid_from` timestamps, or multi-text PDFs (e.g. the Constitution excerpt preceding the law in Loi 90-11).
-- **Decision**: Adopt the relational schema defined in `backend/migrations/0001_initial.sql` with nine deviations from the preliminary ER diagram:
-  1. *`source_document` replaces `jo_issue`*: Consolidated texts, gazettes, and standalone instruments are represented generically via `kind IN ('jo_issue', 'consolidated_text', 'other')`.
-  2. *Multi-part article numbering*: `article` carries `base_number` (int), `sub_number` (int, for `73-1`), and `suffix` (text, for `bis`), with a check constraint `CHECK (NOT (sub_number IS NOT NULL AND suffix IS NOT NULL))`.
-  3. *Consolidated snapshot handling*: `article_version.valid_from` is nullable to represent unknown inception dates in consolidated snapshots. `legal_text` includes `is_consolidated` and `snapshot_not_before`.
-  4. *Stable human references*: `legal_text.ref_key` serves as a stable human key (e.g. `loi-90-11`), and tests/queries reference articles via `<ref_key>#<number>` (e.g. `loi-90-11#73-1`) rather than auto-incrementing surrogate IDs.
-  5. *Text relation status*: `text_relation` uses an explicit status enum (`'pending_review', 'validated', 'rejected'`) rather than a simple boolean flag.
-  6. *Stub texts*: `legal_text.is_stub` flags amending or cited instruments known only through citations until their full texts are ingested.
-  7. *Multi-text source partitioning*: The PDF corpus contains two distinct legal texts (`const-1989-art54` front matter and `loi-90-11` main law); each is stored as an independent `legal_text` record linked to the shared `source_document`.
-  8. *FTS5 full-text search*: Search index `article_fts` indexes `ref`, `number`, `title`, and `content`, synchronized via triggers.
-  9. *Structural hierarchy*: `structural_unit` supports up to 4 levels of nested headings (`level BETWEEN 1 AND 4`) with parent-child links.
-- **Consequences**: Exact representation of consolidated legal corpora, full idempotency in loaders, and deterministic auditability.
+- **Context**: The preliminary ER diagram was drafted before F2.1 segmentation. The first loaded document is a consolidated PDF (not a Journal officiel issue) that contains two legal texts and amendments already applied. Schema source of truth: `backend/migrations/0001_initial.sql`.
+- **Decision**: Adopt `0001_initial.sql` with nine deviations from the preliminary ER diagram:
+  1. *`source_document` replaces `jo_issue`*: generic table with `kind IN ('jo_issue', 'consolidated_text', 'other')`.
+  2. *Article numbering*: `article` has `base_number` (integer), `sub_number` (integer, e.g. `73-1`), `suffix` (text, e.g. `bis`) and `order_idx`; a CHECK forbids `sub_number` and `suffix` together.
+  3. *Snapshot versions*: `article_version.valid_from` is nullable (start date unknown) and `version_kind` is `original`, `amendment` or `consolidated_snapshot`; `legal_text` has `is_consolidated` and `snapshot_not_before`. No date is invented.
+  4. *Stable references*: `legal_text.ref_key` is a unique human key (lowercase letters, digits, hyphens); an article is referred to as `<ref_key>#<article number>`; `qa_test` stores `expected_article_refs_json`, never row ids.
+  5. *Relation status*: `text_relation.status` replaces the boolean `validated`; allowed values are `'proposed'`, `'validated'`, `'rejected'`, `'unresolved'` (default `'proposed'`).
+  6. *Stub texts*: `legal_text.is_stub` marks amending texts known only by citation.
+  7. *Structural levels*: `structural_unit.level` is an integer between 1 and 4.
+  8. *Added tables and columns*: `llm_cache` (X1 cache) and `qa_test.split` (`'dev'` or `'heldout'`, default `'dev'`).
+  9. *Full-text index*: `fts_article` is a standalone FTS5 table (no `content=` option, no triggers) with columns `body` and `headings`, tokenizer `unicode61 remove_diacritics 2`; its rowid is `article_version.id`; it is refilled by `rebuild_fts`.
+- **Consequences**: Consolidated snapshots load without invented dates; tests cite articles by ref, which survives a database rebuild. Because the FTS table has no triggers, any change to article text must be followed by `rebuild_fts`.
 
 ---
 
