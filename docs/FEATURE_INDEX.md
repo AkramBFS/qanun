@@ -7,7 +7,7 @@ Regenerate using `python tools/run.py index` (do not edit manually).
 | :--- | :--- | :--- | :--- | :--- |
 | F1.1 | source registry and JO index | frontend/src/components/pages/AtelierPages.jsx:12 | frontend/tests/AtelierPages.test.jsx | npm run dev |
 | F1.2 | polite downloader | - | - | - |
-| F1.3 | PDF extraction (text or OCR) | backend/app/f1_collect/pdf_text.py:10<br>backend/app/f1_collect/pdf_text.py:33<br>backend/app/f1_collect/pdf_text.py:61 | backend/tests/f1_collect/test_pdf_text.py | make demo F=F2.1 |
+| F1.3 | PDF extraction (text or OCR) | backend/app/f1_collect/pdf_text.py:10<br>backend/app/f1_collect/pdf_text.py:33<br>backend/app/f1_collect/pdf_text.py:61<br>frontend/src/components/pane/WorkbenchTabs.jsx:789 | backend/tests/f1_collect/test_pdf_text.py<br>frontend/tests/WorkbenchTabs.test.jsx | make demo F=F2.1<br>npm run dev |
 | F1.4 | issue splitting | - | - | - |
 | F1.5 | relevance filter | - | - | - |
 | F2.1 | article segmentation | backend/app/common/models.py:6<br>backend/app/f2_structure/article_segmenter.py:39<br>backend/app/f2_structure/article_segmenter.py:68<br>backend/app/f2_structure/article_segmenter.py:123<br>backend/app/f2_structure/article_segmenter.py:362<br>backend/app/f2_structure/article_segmenter.py:521<br>backend/app/f2_structure/article_segmenter.py:672<br>backend/app/f2_structure/models.py:8<br>backend/app/f2_structure/models.py:33<br>backend/app/f2_structure/models.py:60<br>backend/app/f2_structure/models.py:87<br>backend/app/f2_structure/models.py:127<br>backend/app/f2_structure/normalize.py:29<br>backend/app/f2_structure/normalize.py:188<br>backend/app/f2_structure/patterns.py:145<br>backend/app/f2_structure/patterns.py:177<br>backend/app/f2_structure/report.py:166<br>backend/app/f2_structure/report.py:263<br>backend/app/f2_structure/report.py:290<br>backend/app/f2_structure/report.py:345 | backend/tests/f2_structure/test_normalize.py<br>backend/tests/f2_structure/test_select_headers.py<br>backend/tests/f2_structure/test_segment_lines.py<br>backend/tests/f2_structure/test_article_header.py<br>backend/tests/f2_structure/test_report.py | make demo F=F2.1 |
@@ -25,7 +25,7 @@ Regenerate using `python tools/run.py index` (do not edit manually).
 | F4.3 | RRF fusion | frontend/src/components/turn/TurnOutcomes.jsx:279 | frontend/tests/TurnOutcomes.test.jsx | npm run dev |
 | F4.4 | ontology expansion | - | - | - |
 | F4.5 | graph expansion and norm ranking | - | - | - |
-| F4.6 | retrieval evaluation | - | - | - |
+| F4.6 | retrieval evaluation | backend/app/f4_retrieval/f4_6_metrics.py:7<br>backend/app/f4_retrieval/f4_6_metrics.py:37<br>backend/app/f4_retrieval/f4_6_metrics.py:60<br>backend/app/f4_retrieval/f4_6_metrics.py:93<br>backend/app/f4_retrieval/f4_6_metrics.py:127<br>backend/app/f4_retrieval/f4_6_metrics.py:158 | backend/tests/f4_retrieval/test_metrics.py | make demo F=F4.6 |
 | F5.1 | query analysis | - | - | - |
 | F5.2 | generation | - | - | - |
 | F5.3 | verifier | frontend/src/components/pane/WorkbenchTabs.jsx:677 | frontend/tests/WorkbenchTabs.test.jsx | npm run dev |

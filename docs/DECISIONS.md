@@ -55,6 +55,12 @@ This document records the architectural and engineering decisions for Jurideazor
   - *Hardcoding page numbers for text partitions*: Rejected because multi-text consolidation boundaries must be determined from textual evidence (`Article ler`).
   - *Treating sub-articles as string suffixes*: Rejected because sub-articles follow integer progression rules distinct from Latin suffixes (`bis`, `ter`).
 
+### D-006: Recall@k and MRR definitions
+- **Status**: Accepted
+- **Context**: Retrieval evaluation (F4.6) needs unambiguous metric definitions across questions with single or multiple expected `article_version` IDs, as well as refusal and skipped questions.
+- **Decision**: Recall@k and MRR definitions. A question is a hit at k if at least one expected article_version id is in the top k. MRR uses 1/rank of the first expected id (0 if absent). Refusal and skipped questions are excluded. Reason: keeps the numbers honest.
+- **Consequences**: Retrieval scores reflect only answerable questions that were actually evaluated, without distortion from unanswerable refusal cases or unexecuted skipped cases.
+
 
 ---
 
