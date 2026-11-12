@@ -103,6 +103,20 @@ erDiagram
     int tokens_out
     datetime created_at
   }
+  LLM_CALL_LOG {
+    int id PK
+    datetime created_at
+    string task
+    string model
+    string mode
+    int cache_hit
+    int backend_calls
+    int tokens_in
+    int tokens_out
+    int latency_ms
+    string status
+    string error
+  }
   QA_RESULT {
     int id PK
     int run_id FK

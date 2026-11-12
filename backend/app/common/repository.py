@@ -29,6 +29,7 @@ ALLOWED_TABLES = frozenset(
         "qa_run",
         "qa_result",
         "llm_cache",
+        "llm_call_log",
         "fts_article",
         "schema_migrations",
     }
@@ -706,3 +707,180 @@ def rebuild_fts(conn: sqlite3.Connection) -> int:
             (row["version_id"], row["content"], headings),
         )
     return len(versions)
+
+
+# @feature X1  llm_cache_get - reads a cached raw model response by cache key
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X1
+def llm_cache_get(conn: sqlite3.Connection, cache_key: str) -> dict[str, Any] | None:
+    """Return the cached response row for a cache key, or None when absent.
+
+    Inputs:
+        conn: Open SQLite connection.
+        cache_key: sha256 hex cache key.
+
+    Outputs:
+        Dict with keys response, model, tokens_in, tokens_out; or None.
+
+    Example:
+        >>> llm_cache_get(conn, "unknown-key") is None
+        True
+    """
+    row = conn.execute(
+        "SELECT response, model, tokens_in, tokens_out FROM llm_cache WHERE cache_key = ?;",
+        (cache_key,),
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
+# @feature X1  llm_cache_put - stores or overwrites a cached raw model response
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X1
+def llm_cache_put(
+    conn: sqlite3.Connection,
+    *,
+    cache_key: str,
+    model: str,
+    prompt_hash: str,
+    response: str,
+    tokens_in: int | None,
+    tokens_out: int | None,
+) -> None:
+    """Insert a cache entry, replacing the existing entry with the same key.
+
+    Inputs:
+        conn: Open SQLite connection.
+        cache_key: sha256 hex cache key.
+        model: Model identifier that produced the response.
+        prompt_hash: sha256 of the prompt text alone.
+        response: Raw response text.
+        tokens_in: Prompt token count or None.
+        tokens_out: Response token count or None.
+
+    Outputs:
+        None.
+
+    Example:
+        >>> llm_cache_put(conn, cache_key="k", model="m", prompt_hash="h",
+        ...               response="r", tokens_in=1, tokens_out=1)
+    """
+    conn.execute(
+        "INSERT INTO llm_cache (cache_key, model, prompt_hash, response, tokens_in, tokens_out) "
+        "VALUES (?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(cache_key) DO UPDATE SET model = excluded.model, "
+        "prompt_hash = excluded.prompt_hash, response = excluded.response, "
+        "tokens_in = excluded.tokens_in, tokens_out = excluded.tokens_out, "
+        "created_at = datetime('now');",
+        (cache_key, model, prompt_hash, response, tokens_in, tokens_out),
+    )
+    conn.commit()
+
+
+# @feature X1  llm_call_log_insert - appends one gateway request to the call log
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X1
+def llm_call_log_insert(
+    conn: sqlite3.Connection,
+    *,
+    task: str,
+    model: str,
+    mode: str,
+    cache_hit: bool,
+    backend_calls: int,
+    tokens_in: int | None,
+    tokens_out: int | None,
+    latency_ms: int | None,
+    status: str,
+    error: str | None,
+) -> int:
+    """Insert one llm_call_log row and return its id.
+
+    Inputs:
+        conn: Open SQLite connection.
+        task: Task name of the request.
+        model: Model identifier.
+        mode: 'fake' or 'real'.
+        cache_hit: True when the answer came from the cache.
+        backend_calls: Number of real backend invocations for this request.
+        tokens_in: Summed prompt tokens or None.
+        tokens_out: Summed response tokens or None.
+        latency_ms: Elapsed milliseconds or None.
+        status: 'ok' or 'failed'.
+        error: Redacted error message or None.
+
+    Outputs:
+        Integer id of the new row.
+
+    Example:
+        >>> llm_call_log_insert(conn, task="t", model="m", mode="fake", cache_hit=False,
+        ...     backend_calls=1, tokens_in=None, tokens_out=None, latency_ms=0,
+        ...     status="ok", error=None)
+        1
+    """
+    cur = conn.execute(
+        "INSERT INTO llm_call_log (task, model, mode, cache_hit, backend_calls, tokens_in, "
+        "tokens_out, latency_ms, status, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+        (
+            task,
+            model,
+            mode,
+            1 if cache_hit else 0,
+            backend_calls,
+            tokens_in,
+            tokens_out,
+            latency_ms,
+            status,
+            error,
+        ),
+    )
+    conn.commit()
+    return int(cur.lastrowid)
+
+
+# @feature X1  llm_call_stats - aggregates the call log per mode and task
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X1
+def llm_call_stats(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Aggregate llm_call_log into one dict per (mode, task).
+
+    Inputs:
+        conn: Open SQLite connection.
+
+    Outputs:
+        List of dicts ordered by mode then task with keys mode, task, requests,
+        cache_hits, backend_calls, failures, tokens_in, tokens_out (NULL tokens count 0).
+
+    Example:
+        >>> llm_call_stats(conn)
+        []
+    """
+    rows = conn.execute(
+        "SELECT mode, task, COUNT(*) AS requests, SUM(cache_hit) AS cache_hits, "
+        "SUM(backend_calls) AS backend_calls, "
+        "SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failures, "
+        "SUM(COALESCE(tokens_in, 0)) AS tokens_in, SUM(COALESCE(tokens_out, 0)) AS tokens_out "
+        "FROM llm_call_log GROUP BY mode, task ORDER BY mode, task;"
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+# @feature X1  llm_real_call_total - total real backend calls (quota consumed)
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X1
+def llm_real_call_total(conn: sqlite3.Connection) -> int:
+    """Return the sum of backend_calls over rows logged in real mode.
+
+    Inputs:
+        conn: Open SQLite connection.
+
+    Outputs:
+        Integer total, 0 when there are no real rows.
+
+    Example:
+        >>> llm_real_call_total(conn)
+        0
+    """
+    row = conn.execute(
+        "SELECT COALESCE(SUM(backend_calls), 0) FROM llm_call_log WHERE mode = 'real';"
+    ).fetchone()
+    return int(row[0])

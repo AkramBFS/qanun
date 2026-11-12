@@ -22,6 +22,11 @@ from app.common.repository import (
     insert_source_document,
     insert_structural_unit,
     insert_text_relation,
+    llm_cache_get,
+    llm_cache_put,
+    llm_call_log_insert,
+    llm_call_stats,
+    llm_real_call_total,
     rebuild_fts,
     resolve_article_ref,
 )
@@ -433,3 +438,105 @@ def test_delete_document_removes_its_fts_rows_only(repo_db: sqlite3.Connection) 
     assert left == [v2]
     assert v1 not in left
     assert count_rows(repo_db, "article_version") == 1
+
+
+def _put(conn: sqlite3.Connection, key: str, response: str, tokens_in: int | None = 1) -> None:
+    """Store a FAKE cache entry."""
+    llm_cache_put(
+        conn,
+        cache_key=key,
+        model="fake-model",
+        prompt_hash="h",
+        response=response,
+        tokens_in=tokens_in,
+        tokens_out=2,
+    )
+
+
+def test_llm_cache_round_trip_and_overwrite(repo_db: sqlite3.Connection) -> None:
+    """Cache put/get round trip; a second put with the same key overwrites; unknown is None."""
+    assert llm_cache_get(repo_db, "unknown") is None
+    _put(repo_db, "k1", "first")
+    assert llm_cache_get(repo_db, "k1") == {
+        "response": "first",
+        "model": "fake-model",
+        "tokens_in": 1,
+        "tokens_out": 2,
+    }
+    _put(repo_db, "k1", "second", tokens_in=None)
+    got = llm_cache_get(repo_db, "k1")
+    assert got["response"] == "second"
+    assert got["tokens_in"] is None
+    assert count_rows(repo_db, "llm_cache") == 1
+
+
+def _log(
+    conn: sqlite3.Connection,
+    task: str,
+    mode: str,
+    *,
+    hit: bool,
+    calls: int,
+    tin: int | None,
+    tout: int | None,
+    status: str = "ok",
+) -> int:
+    """Insert one FAKE call-log row."""
+    return llm_call_log_insert(
+        conn,
+        task=task,
+        model="fake-model",
+        mode=mode,
+        cache_hit=hit,
+        backend_calls=calls,
+        tokens_in=tin,
+        tokens_out=tout,
+        latency_ms=5,
+        status=status,
+        error=None if status == "ok" else "boom",
+    )
+
+
+def test_llm_call_stats_aggregation(repo_db: sqlite3.Connection) -> None:
+    """Stats sum every column per (mode, task) and treat NULL tokens as 0."""
+    assert llm_call_stats(repo_db) == []
+    assert llm_real_call_total(repo_db) == 0
+    _log(repo_db, "alpha", "fake", hit=False, calls=1, tin=10, tout=20)
+    _log(repo_db, "alpha", "fake", hit=True, calls=0, tin=None, tout=None)
+    _log(repo_db, "beta", "fake", hit=False, calls=2, tin=5, tout=None, status="failed")
+    _log(repo_db, "alpha", "real", hit=False, calls=3, tin=7, tout=8)
+    _log(repo_db, "alpha", "real", hit=False, calls=1, tin=1, tout=1)
+
+    stats = llm_call_stats(repo_db)
+    assert [(s["mode"], s["task"]) for s in stats] == [
+        ("fake", "alpha"),
+        ("fake", "beta"),
+        ("real", "alpha"),
+    ]
+    assert stats[0] == {
+        "mode": "fake",
+        "task": "alpha",
+        "requests": 2,
+        "cache_hits": 1,
+        "backend_calls": 1,
+        "failures": 0,
+        "tokens_in": 10,
+        "tokens_out": 20,
+    }
+    assert stats[1]["failures"] == 1
+    assert stats[1]["backend_calls"] == 2
+    assert stats[1]["tokens_in"] == 5
+    assert stats[1]["tokens_out"] == 0
+    assert stats[2]["requests"] == 2
+    assert stats[2]["backend_calls"] == 4
+    assert stats[2]["tokens_in"] == 8
+    assert stats[2]["tokens_out"] == 9
+    assert llm_real_call_total(repo_db) == 4
+
+
+def test_llm_call_log_check_constraints(repo_db: sqlite3.Connection) -> None:
+    """CHECK constraints reject an unknown mode and an unknown status."""
+    with pytest.raises(sqlite3.IntegrityError):
+        _log(repo_db, "alpha", "bogus", hit=False, calls=1, tin=None, tout=None)
+    with pytest.raises(sqlite3.IntegrityError):
+        _log(repo_db, "alpha", "fake", hit=False, calls=1, tin=None, tout=None, status="bogus")
