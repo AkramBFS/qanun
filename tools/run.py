@@ -246,9 +246,23 @@ def cmd_eval(args: list[str]) -> int:
 
 
 def cmd_db_init(args: list[str]) -> int:
-    """Database schema initialization placeholder (X2)."""
-    print("Feature X2 (Database initialization) is not implemented yet.")
-    return 0
+    """Initialize database schema with migrations (X2)."""
+    py = str(get_venv_python())
+    cmd = [py, "-m", "app.common.migrate"]
+    cmd.extend(args)
+    return run_command(cmd)
+
+
+def cmd_db_load(args: list[str]) -> int:
+    """Load structured legal document into database (F2.1)."""
+    loader_file = REPO_ROOT / "backend" / "app" / "f2_structure" / "loader.py"
+    if not loader_file.is_file():
+        print("Feature F2.1 (Document loader) is not available yet.")
+        return 0
+    py = str(get_venv_python())
+    cmd = [py, "-m", "app.f2_structure.loader"]
+    cmd.extend(args)
+    return run_command(cmd)
 
 
 def cmd_audit_gray(args: list[str]) -> int:
@@ -270,6 +284,7 @@ COMMANDS = {
     "drill": cmd_drill,
     "eval": cmd_eval,
     "db-init": cmd_db_init,
+    "db-load": cmd_db_load,
     "audit-gray": cmd_audit_gray,
     "smoke": cmd_smoke,
 }

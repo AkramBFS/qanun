@@ -1,0 +1,48 @@
+{
+  "manifest_version": 1,
+  "source": {
+    "name": "WIPO Lex",
+    "base_url": null,
+    "licence": "unknown",
+    "robots_allowed": null,
+    "notes": "Consolidated text of loi 90-11. The page-2 header lists the amending texts."
+  },
+  "document": {
+    "kind": "consolidated_text",
+    "title": "Loi n° 90-11 du 21 avril 1990 relative aux relations de travail (consolidated text)",
+    "language": "fr",
+    "url": null,
+    "extraction_method": "text_layer"
+  },
+  "texts": {
+    "front": {
+      "ref_key": "constitution-1996-extract",
+      "kind": "constitution",
+      "number": null,
+      "date_signed": null,
+      "title": "Principales dispositions constitutionnelles relatives au droit du travail",
+      "norm_rank": 1,
+      "is_consolidated": false,
+      "snapshot_not_before": null,
+      "notes": "Page 1 of the PDF: extract introduced by a presidential decree printed as 'n° 96438 du 26 Rajab 1417 correspondant au 7 décembre 1996' (OCR text). Identification of the revision to be confirmed against the PDF."
+    },
+    "main": {
+      "ref_key": "loi-90-11",
+      "kind": "loi",
+      "number": "90-11",
+      "date_signed": "1990-04-21",
+      "title": "relative aux relations de travail",
+      "norm_rank": 2,
+      "is_consolidated": true,
+      "snapshot_not_before": "1997-01-11",
+      "notes": "Includes the effects of the amending texts listed in the page-2 header. The PDF states no consolidation date; snapshot_not_before is the latest amending date listed there."
+    }
+  },
+  "amended_by": [
+    {"ref_key": "loi-91-29", "kind": "loi", "number": "91-29", "date_signed": "1991-12-21", "norm_rank": 2, "evidence": "la loi n° 91-29 du 21 décembre 1991"},
+    {"ref_key": "decret-legislatif-94-03", "kind": "decret_legislatif", "number": "94-03", "date_signed": "1994-04-11", "norm_rank": 2, "evidence": "le décret législatif n° 94-03 du 11 avril 1994"},
+    {"ref_key": "ordonnance-96-21", "kind": "ordonnance", "number": "96-21", "date_signed": "1996-07-09", "norm_rank": 2, "evidence": "l’ordonnance n° 96-21 du 9 juillet 1996"},
+    {"ref_key": "ordonnance-97-02", "kind": "ordonnance", "number": "97-02", "date_signed": "1997-01-11", "norm_rank": 2, "evidence": "l’ordonnance n° 97-02 du 11 janvier 1997"},
+    {"ref_key": "ordonnance-97-03", "kind": "ordonnance", "number": "97-03", "date_signed": "1997-01-11", "norm_rank": 2, "evidence": "l’ordonnance n° 97-03 du 11 janvier 1997"}
+  ]
+}

@@ -15,7 +15,7 @@ npx @mermaid-js/mermaid-cli -i docs/diagrams/activity-s2-answer.mmd -o docs/diag
 
 ## Diagram Files
 
-- `er.mmd`: Entity-relationship data model
+- `er.mmd`: Entity-relationship data model (generated from schema migrations via `python tools/gen_er.py`; do not edit by hand).
 - `class-domain.mmd`: Core domain classes and dataclasses
 - `class-services.mmd`: Service layer interfaces
 - `activity-s1-ingestion.mmd`: JO ingestion activity diagram (Scenario S1)

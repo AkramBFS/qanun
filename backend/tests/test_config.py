@@ -1,10 +1,11 @@
 """Tests for Settings dataclass and configuration loader (Feature X3)."""
 
 from dataclasses import FrozenInstanceError
+from pathlib import Path
 
 import pytest
 
-from app.common.config import Settings, get_settings
+from app.common.config import Settings, get_settings, resolve_db_path
 
 
 def test_settings_defaults() -> None:
@@ -51,3 +52,18 @@ def test_get_settings_loader() -> None:
     settings = get_settings()
     assert isinstance(settings, Settings)
     assert settings.llm_mode in {"fake", "real"}
+
+
+def test_resolve_db_path() -> None:
+    """Verify relative and absolute DB path resolution."""
+    # Relative path
+    rel_settings = Settings(db_path="data/db/jurideazor.sqlite")
+    resolved_rel = resolve_db_path(rel_settings)
+    assert resolved_rel.is_absolute()
+    assert resolved_rel.name == "jurideazor.sqlite"
+
+    # Absolute path
+    abs_path = Path("/tmp/test.sqlite").resolve()
+    abs_settings = Settings(db_path=str(abs_path))
+    resolved_abs = resolve_db_path(abs_settings)
+    assert resolved_abs == abs_path

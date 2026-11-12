@@ -1,11 +1,10 @@
 """API route definitions for Jurideazor backend."""
 
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter
 
-from app.common.config import get_settings
+from app.common.config import get_settings, resolve_db_path
 
 router = APIRouter()
 
@@ -29,7 +28,7 @@ def health_check() -> dict[str, Any]:
         'ok'
     """
     settings = get_settings()
-    db_exists = Path(settings.db_path).is_file()
+    db_exists = resolve_db_path(settings).is_file()
     return {
         "status": "ok",
         "version": "0.1.0",

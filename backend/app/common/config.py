@@ -97,3 +97,28 @@ def get_settings() -> Settings:
         db_path=os.getenv("DB_PATH", "data/db/jurideazor.sqlite").strip(),
         env=os.getenv("ENV", "dev").strip(),
     )
+
+
+# @feature X3  resolve_db_path - resolves database path against repository root
+# @tests   backend/tests/test_config.py
+# @demo    make demo F=X3
+def resolve_db_path(settings: Settings) -> Path:
+    """Resolve database path against repository root for relative paths.
+
+    Inputs:
+        settings: Application Settings containing db_path.
+
+    Outputs:
+        Absolute Path resolved against repository root if relative.
+
+    Example:
+        >>> s = Settings(db_path="data/db/jurideazor.sqlite")
+        >>> p = resolve_db_path(s)
+        >>> p.is_absolute()
+        True
+    """
+    raw_path = Path(settings.db_path)
+    if raw_path.is_absolute():
+        return raw_path
+    repo_root = Path(__file__).resolve().parents[3]
+    return (repo_root / raw_path).resolve()
