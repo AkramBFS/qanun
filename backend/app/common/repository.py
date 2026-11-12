@@ -776,6 +776,12 @@ def llm_cache_put(
     conn.commit()
 
 
+_CALL_LOG_SQL = (
+    "INSERT INTO llm_call_log (task, model, mode, cache_hit, backend_calls, tokens_in, "
+    "tokens_out, latency_ms, status, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);"
+)
+
+
 # @feature X1  llm_call_log_insert - appends one gateway request to the call log
 # @tests   backend/tests/common/test_repository.py
 # @demo    make demo F=X1
@@ -793,46 +799,26 @@ def llm_call_log_insert(
     status: str,
     error: str | None,
 ) -> int:
-    """Insert one llm_call_log row and return its id.
+    """Insert one llm_call_log row and return its integer id.
 
-    Inputs:
-        conn: Open SQLite connection.
-        task: Task name of the request.
-        model: Model identifier.
-        mode: 'fake' or 'real'.
-        cache_hit: True when the answer came from the cache.
-        backend_calls: Number of real backend invocations for this request.
-        tokens_in: Summed prompt tokens or None.
-        tokens_out: Summed response tokens or None.
-        latency_ms: Elapsed milliseconds or None.
-        status: 'ok' or 'failed'.
-        error: Redacted error message or None.
-
-    Outputs:
-        Integer id of the new row.
-
-    Example:
-        >>> llm_call_log_insert(conn, task="t", model="m", mode="fake", cache_hit=False,
-        ...     backend_calls=1, tokens_in=None, tokens_out=None, latency_ms=0,
-        ...     status="ok", error=None)
-        1
+    Inputs: connection and request/token/status metadata (error must already be redacted).
+    Outputs: integer row id of the inserted call-log record.
+    Example: llm_call_log_insert(conn, task='t', model='m', mode='fake', cache_hit=False,
+        backend_calls=1, tokens_in=None, tokens_out=None, latency_ms=0, status='ok', error=None)
     """
-    cur = conn.execute(
-        "INSERT INTO llm_call_log (task, model, mode, cache_hit, backend_calls, tokens_in, "
-        "tokens_out, latency_ms, status, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
-        (
-            task,
-            model,
-            mode,
-            1 if cache_hit else 0,
-            backend_calls,
-            tokens_in,
-            tokens_out,
-            latency_ms,
-            status,
-            error,
-        ),
+    params = (
+        task,
+        model,
+        mode,
+        int(cache_hit),
+        backend_calls,
+        tokens_in,
+        tokens_out,
+        latency_ms,
+        status,
+        error,
     )
+    cur = conn.execute(_CALL_LOG_SQL, params)
     conn.commit()
     return int(cur.lastrowid)
 
