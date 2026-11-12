@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import sys
 from enum import Enum
 from types import SimpleNamespace
 from typing import Literal, Optional
@@ -16,7 +17,7 @@ from app.common.llm_backends import (
     _classify_error,
     example_from_schema,
 )
-from app.common.llm_types import BackendError, FakeResponseMissing, LLMRequest
+from app.common.llm_types import BackendError, FakeResponseMissing, LLMConfigError, LLMRequest
 
 
 class Simple(BaseModel):
@@ -360,3 +361,63 @@ def test_gemini_sdk_api_error_classification_offline() -> None:
     assert classified.code == 429
     err_400 = errors.APIError(400, {"error": {"message": "bad argument"}})
     assert _classify_error(err_400).kind == "client"
+
+
+class _FakeHttpError(Exception):
+    """Minimal duck-typed HTTP error for classifier tests."""
+
+    def __init__(self, code: int, msg: str, headers: dict[str, str] | None = None) -> None:
+        super().__init__(msg)
+        self.code = code
+        self.response = SimpleNamespace(status_code=code, headers=headers or {})
+
+
+def test_gemini_backend_text_config_and_client_codes() -> None:
+    """Text calls omit JSON schema fields; 429 without retry text and 401/404 classify."""
+    resp = SimpleNamespace(text="plain answer", usage_metadata=None)
+    client = _stub_client(resp)
+    backend = GeminiBackend("fake-key", "m", native_schema=True, client=client)
+    req = LLMRequest(
+        task="summary",
+        prompt="hello text",
+        system="sys-text",
+        temperature=0.2,
+        max_output_tokens=64,
+    )
+    raw = backend.complete(req, json_schema=None)
+    assert raw.text == "plain answer"
+    cfg = client.models.recorded[0]["config"]
+    assert cfg.system_instruction == "sys-text"
+    assert cfg.temperature == 0.2
+    assert cfg.max_output_tokens == 64
+    assert not hasattr(cfg, "response_mime_type")
+    assert not hasattr(cfg, "response_schema")
+
+    plain_429 = _classify_error(_FakeHttpError(429, "rate limit without duration"))
+    assert plain_429.kind == "rate_limit"
+    assert plain_429.retry_after_s is None
+    assert _classify_error(_FakeHttpError(401, "unauthorized")).kind == "client"
+    assert _classify_error(_FakeHttpError(404, "not found")).kind == "client"
+
+
+def test_classify_error_429_retry_in_message() -> None:
+    """_classify_error parses 'retry in 18.7s' out of a 429 error message."""
+    classified = _classify_error(_FakeHttpError(429, "Quota exceeded; please retry in 18.7s"))
+    assert classified.kind == "rate_limit"
+    assert classified.code == 429
+    assert classified.retry_after_s == pytest.approx(18.7)
+
+
+def test_classify_error_408_is_network_timeout() -> None:
+    """HTTP 408 Request Timeout classifies as retryable 'network' rather than 'client'."""
+    classified = _classify_error(_FakeHttpError(408, "request timeout"))
+    assert classified.kind == "network"
+    assert classified.code == 408
+
+
+def test_gemini_backend_missing_sdk_raises_config_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Initializing GeminiBackend without google-genai raises LLMConfigError with install hint."""
+    monkeypatch.setitem(sys.modules, "google.genai", None)
+    monkeypatch.setitem(sys.modules, "google.genai.types", None)
+    with pytest.raises(LLMConfigError, match="google-genai"):
+        GeminiBackend("fake-key", "m")

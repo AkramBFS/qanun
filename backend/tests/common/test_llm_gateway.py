@@ -286,6 +286,10 @@ def test_generate_json_repair_then_cache_replay(db_path: Path) -> None:
     assert second.backend_calls == 0
     assert len(backend.calls) == 2
 
+    with closing(connect(db_path)) as conn:
+        cache_count = conn.execute("SELECT COUNT(*) FROM llm_cache").fetchone()[0]
+    assert cache_count == 2
+
 
 def test_generate_json_repair_failure_logs_without_prompt(db_path: Path) -> None:
     """Two invalid JSON replies raise InvalidModelOutput, log failed row and leak no prompt."""
