@@ -72,6 +72,18 @@ This document records the architectural and engineering decisions for Jurideazor
 
 ---
 
+### D-007: Centralized LLM gateway architecture and failure policy
+- **Status**: Accepted
+- **Context**: Feature X1 requires a single choke point for generative model calls across pipeline stages while enforcing offline CI, strict rate/retry budgets, prompt versioning, SQLite caching/logging, and JSON validation without orchestration frameworks.
+- **Decision**: Implement `LLMGateway` (`app.common.llm_gateway`) over pluggable synchronous `LLMBackend` implementations (`FakeBackend`, `FlakyBackend`, lazy `GeminiBackend`), backed by versioned `prompts/<name>.v<N>.txt` templates and SQLite `llm_cache` + `llm_call_log` (`0002_llm_call_log.sql`). Rejected alternatives:
+  1. *LangChain / LlamaIndex / LiteLLM orchestration wrappers* — forbidden by repository rules and obscures retry, cache and repair behaviour during oral defence.
+  2. *Calling `google.genai` directly inside Q1/Q6 pipeline stages* — fragments rate limiting, caching, logging and fake-mode substitution.
+  3. *Storing prompts as inline Python f-strings or accepting unvalidated JSON* — breaks prompt versioning in cache keys and violates deterministic schema guarantees.
+  4. *Switching models or opening extra accounts on 429 quota exhaustion* — violates course rules; raise `QuotaExhausted` referencing the teacher instead.
+- **Consequences**: All tests and CI run offline (`LLM_MODE=fake`) without importing `google.genai`; every real call is metered, cached, redacted, and capped to explicit retries and one JSON repair attempt.
+
+---
+
 ## Pending Decisions
 
 - **P-001: Effective-date rule for amendments**

@@ -5,12 +5,14 @@ validation with one repair call, a call log and in-memory call counters.
 Nothing here imports the model SDK; the real adapter is built lazily by make_gateway.
 """
 
+import argparse
 import hashlib
 import json
 import logging
 import random
 import re
 import sqlite3
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -28,6 +30,7 @@ from app.common.llm_types import (
     BackendUnavailable,
     InvalidModelOutput,
     LLMConfigError,
+    LLMError,
     LLMRequest,
     LLMResult,
     QuotaExhausted,
@@ -37,6 +40,8 @@ from app.common.repository import (
     llm_cache_get,
     llm_cache_put,
     llm_call_log_insert,
+    llm_call_stats,
+    llm_real_call_total,
 )
 
 _logger = logging.getLogger("jurideazor.llm")
@@ -615,3 +620,89 @@ def reset_gateway() -> None:
     global _gateway
     with _gateway_lock:
         _gateway = None
+
+
+def _cli_parser() -> argparse.ArgumentParser:
+    """Build the CLI parser for llm-ping and llm-stats."""
+    parser = argparse.ArgumentParser(description="Jurideazor LLM gateway CLI (Feature X1).")
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("ping", "stats"):
+        cmd = sub.add_parser(name)
+        cmd.add_argument("--db", type=Path, default=None, help="Path to SQLite database file.")
+    return parser
+
+
+def _cmd_stats(db_arg: Path | None) -> int:
+    """Print cumulative call-log stats from SQLite."""
+    db_file = Path(db_arg) if db_arg is not None else resolve_db_path(get_settings())
+    conn: sqlite3.Connection | None = None
+    try:
+        conn = connect(db_file)
+        total_real = llm_real_call_total(conn)
+        rows = llm_call_stats(conn)
+    except sqlite3.OperationalError as exc:
+        print(
+            f"Cannot read LLM call stats ({exc}): run python tools/run.py db-init",
+            file=sys.stderr,
+        )
+        return 2
+    finally:
+        if conn is not None:
+            conn.close()
+    print(f"Real backend calls total: {total_real}")
+    if not rows:
+        print("No LLM calls recorded yet.")
+        return 0
+    for row in rows:
+        print(
+            f"mode={row['mode']} task={row['task']} requests={row['requests']} "
+            f"hits={row['cache_hits']} calls={row['backend_calls']} "
+            f"failures={row['failures']} in={row['tokens_in']} out={row['tokens_out']}"
+        )
+    return 0
+
+
+def _cmd_ping(db_arg: Path | None) -> int:
+    """Send one tiny prompt in real mode; refuse when LLM_MODE is not real."""
+    settings = get_settings()
+    if settings.llm_mode != "real":
+        print(
+            f"Refusing llm-ping: LLM_MODE is {settings.llm_mode!r}; "
+            "real ping requires LLM_MODE=real with GEMINI_API_KEY and LLM_MODEL.",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        gw = make_gateway(settings, db_path=db_arg)
+        result = gw.generate_text(LLMRequest(task="ping", prompt="Reply with ok."))
+    except LLMConfigError as exc:
+        print(f"Configuration error: {exc}", file=sys.stderr)
+        return 2
+    except LLMError as exc:
+        print(f"Ping failed: {exc}", file=sys.stderr)
+        return 1
+    print(
+        f"Pong from {result.model} (cached={result.cached}, "
+        f"latency_ms={result.latency_ms}): {result.text.strip()[:80]}"
+    )
+    return 0
+
+
+# @feature X1  main - CLI entrypoint for llm-ping and llm-stats
+# @tests   backend/tests/common/test_llm_gateway.py
+# @demo    make demo F=X1
+def main(argv: list[str] | None = None) -> int:
+    """CLI entrypoint for 'ping' and 'stats' subcommands.
+
+    Inputs: argv list (defaults to sys.argv[1:]).
+    Outputs: process exit code (0 on success, 2 on refusal or missing setup).
+    Example: main(['stats'])
+    """
+    args = _cli_parser().parse_args(argv if argv is not None else sys.argv[1:])
+    if args.command == "stats":
+        return _cmd_stats(args.db)
+    return _cmd_ping(args.db)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

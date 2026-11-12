@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ from app.common.llm_gateway import (
     RateLimiter,
     compute_cache_key,
     get_gateway,
+    main,
     make_gateway,
     reset_gateway,
 )
@@ -199,7 +201,7 @@ def test_text_miss_hit_log_and_stats(db_path: Path) -> None:
         "tokens_in": 1,
         "tokens_out": 1,
     }
-    with connect(db_path) as conn:
+    with closing(connect(db_path)) as conn:
         rows = conn.execute(
             "SELECT cache_hit, backend_calls, status, error FROM llm_call_log ORDER BY id"
         ).fetchall()
@@ -303,7 +305,7 @@ def test_generate_json_repair_failure_logs_without_prompt(db_path: Path) -> None
     assert exc_info.value.raw_text == "still-bad-2"
     assert secret_prompt not in str(exc_info.value)
 
-    with connect(db_path) as conn:
+    with closing(connect(db_path)) as conn:
         row = conn.execute("SELECT status, backend_calls, error FROM llm_call_log").fetchone()
     assert (row["status"], row["backend_calls"]) == ("failed", 2)
     assert secret_prompt not in (row["error"] or "")
@@ -439,7 +441,7 @@ def test_secret_redaction_in_log_and_db(db_path: Path, caplog: pytest.LogCapture
     with pytest.raises(BackendError):
         gw.generate_text(LLMRequest(task="t", prompt="PROMPT_SHOULD_NOT_LOG"))
 
-    with connect(db_path) as conn:
+    with closing(connect(db_path)) as conn:
         err_text = conn.execute("SELECT error FROM llm_call_log").fetchone()["error"]
     assert "[REDACTED]" in err_text
     assert secret not in err_text
@@ -496,7 +498,7 @@ def test_concurrency_40_requests_and_no_sdk_import(db_path: Path) -> None:
             fut.result()
 
     assert gw.stats()["requests"] == 40
-    with connect(db_path) as conn:
+    with closing(connect(db_path)) as conn:
         count = conn.execute("SELECT COUNT(*) FROM llm_call_log").fetchone()[0]
     assert count == 40
 
@@ -516,3 +518,48 @@ def test_concurrency_40_requests_and_no_sdk_import(db_path: Path) -> None:
         check=False,
     )
     assert proc.returncode == 0, proc.stderr
+
+
+def test_cli_stats_and_ping_behavior(
+    db_path: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """CLI stats reports DB totals and CLI ping refuses unless LLM_MODE=real."""
+    assert main(["stats", "--db", str(db_path)]) == 0
+    assert "No LLM calls recorded yet." in capsys.readouterr().out
+
+    LLMGateway(FakeBackend({"ping": "ok"}), db_path=db_path).generate_text(
+        LLMRequest(task="ping", prompt="hello")
+    )
+    assert main(["stats", "--db", str(db_path)]) == 0
+    out = capsys.readouterr().out
+    assert "Real backend calls total: 0" in out
+    assert "mode=fake task=ping requests=1" in out
+
+    missing_db = tmp_path / "missing.sqlite"
+    assert main(["stats", "--db", str(missing_db)]) == 2
+    assert "db-init" in capsys.readouterr().err
+
+    monkeypatch.setattr("app.common.llm_gateway.get_settings", lambda: Settings(llm_mode="fake"))
+    assert main(["ping", "--db", str(db_path)]) == 2
+    assert "Refusing llm-ping" in capsys.readouterr().err
+
+    monkeypatch.setattr(
+        "app.common.llm_gateway.get_settings",
+        lambda: Settings(llm_mode="real", env="dev", gemini_api_key=None, llm_model=""),
+    )
+    assert main(["ping", "--db", str(db_path)]) == 2
+    assert "Configuration error:" in capsys.readouterr().err
+
+    monkeypatch.setattr(
+        "app.common.llm_gateway.get_settings",
+        lambda: Settings(llm_mode="real", env="dev", gemini_api_key="k", llm_model="m"),
+    )
+    monkeypatch.setattr(
+        "app.common.llm_gateway.make_gateway",
+        lambda settings, db_path=None: LLMGateway(FakeBackend({"ping": "pong"}), db_path=db_path),
+    )
+    assert main(["ping", "--db", str(db_path)]) == 0
+    assert "Pong from fake-model" in capsys.readouterr().out

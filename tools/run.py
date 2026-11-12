@@ -271,6 +271,18 @@ def cmd_audit_gray(args: list[str]) -> int:
     return run_command([py, str(REPO_ROOT / "tools" / "audit_gray.py"), *args])
 
 
+def cmd_llm_ping(args: list[str]) -> int:
+    """Ping configured real LLM backend via gateway CLI (X1)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.common.llm_gateway", "ping", *args])
+
+
+def cmd_llm_stats(args: list[str]) -> int:
+    """Print LLM gateway call statistics from SQLite (X1)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.common.llm_gateway", "stats", *args])
+
+
 COMMANDS = {
     "setup": cmd_setup,
     "dev-backend": cmd_dev_backend,
@@ -286,6 +298,8 @@ COMMANDS = {
     "db-init": cmd_db_init,
     "db-load": cmd_db_load,
     "audit-gray": cmd_audit_gray,
+    "llm-ping": cmd_llm_ping,
+    "llm-stats": cmd_llm_stats,
     "smoke": cmd_smoke,
 }
 
