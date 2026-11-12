@@ -3,12 +3,19 @@
 import datetime
 import json
 from enum import Enum
+from types import SimpleNamespace
 from typing import Literal, Optional
 
 import pytest
 from pydantic import BaseModel, Field
 
-from app.common.llm_backends import FakeBackend, FlakyBackend, example_from_schema
+from app.common.llm_backends import (
+    FakeBackend,
+    FlakyBackend,
+    GeminiBackend,
+    _classify_error,
+    example_from_schema,
+)
 from app.common.llm_types import BackendError, FakeResponseMissing, LLMRequest
 
 
@@ -264,3 +271,92 @@ def test_flaky_raises_in_order_then_delegates() -> None:
     assert flaky.complete(_req(), json_schema=None).text == "ok"
     assert flaky.calls_made == 3
     assert len(inner.calls) == 1
+
+
+class _StubModels:
+    """Fake SDK client.models object recording generate_content kwargs."""
+
+    def __init__(self, outcome: object) -> None:
+        self.outcome = outcome
+        self.recorded: list[dict[str, object]] = []
+
+    def generate_content(self, *, model: str, contents: str, config: object) -> object:
+        """Record call and either return outcome or raise it."""
+        self.recorded.append({"model": model, "contents": contents, "config": config})
+        if isinstance(self.outcome, Exception):
+            raise self.outcome
+        return self.outcome
+
+
+def _stub_client(outcome: object) -> SimpleNamespace:
+    return SimpleNamespace(models=_StubModels(outcome))
+
+
+def test_gemini_backend_stub_text_usage_and_schema() -> None:
+    """GeminiBackend forwards parameters, handles usage metadata and toggles native_schema."""
+    resp = SimpleNamespace(
+        text="answer text",
+        usage_metadata=SimpleNamespace(prompt_token_count=12, candidates_token_count=5),
+    )
+    client = _stub_client(resp)
+    backend = GeminiBackend("fake-key", "m", native_schema=True, client=client)
+    assert (backend.mode, backend.model) == ("real", "m")
+
+    req = LLMRequest(
+        task="qa", prompt="question", system="sys", temperature=0.3, max_output_tokens=99
+    )
+    raw = backend.complete(req, json_schema=Outer)
+    assert (raw.text, raw.tokens_in, raw.tokens_out) == ("answer text", 12, 5)
+    call = client.models.recorded[0]
+    assert (call["model"], call["contents"]) == ("m", "question")
+    cfg = call["config"]
+    assert cfg.system_instruction == "sys"
+    assert cfg.temperature == 0.3
+    assert cfg.max_output_tokens == 99
+    assert cfg.response_mime_type == "application/json"
+    assert cfg.response_schema is Outer
+
+    client_no_schema = _stub_client(SimpleNamespace(text='{"ok": true}', usage_metadata=None))
+    backend_off = GeminiBackend("fake-key", "m", native_schema=False, client=client_no_schema)
+    raw2 = backend_off.complete(_req(), json_schema=Outer)
+    assert (raw2.tokens_in, raw2.tokens_out) == (None, None)
+    assert not hasattr(client_no_schema.models.recorded[0]["config"], "response_schema")
+
+
+def test_gemini_backend_empty_response_and_error_mapping() -> None:
+    """Empty responses become 'empty'; stub SDK and network errors map to expected kinds."""
+    empty_backend = GeminiBackend("k", "m", client=_stub_client(SimpleNamespace(text="  ")))
+    with pytest.raises(BackendError) as empty_exc:
+        empty_backend.complete(_req(), json_schema=None)
+    assert empty_exc.value.kind == "empty"
+
+    class _FakeHttpError(Exception):
+        def __init__(self, code: int, msg: str, headers: dict[str, str] | None = None) -> None:
+            super().__init__(msg)
+            self.code = code
+            self.response = SimpleNamespace(status_code=code, headers=headers or {})
+
+    for err, expected_kind, expected_code, expected_retry in [
+        (_FakeHttpError(429, "limit", {"Retry-After": "12"}), "rate_limit", 429, 12.0),
+        (_FakeHttpError(503, "down"), "server", 503, None),
+        (_FakeHttpError(400, "bad"), "client", 400, None),
+        (TimeoutError("timed out"), "network", None, None),
+        (ConnectionError("reset"), "network", None, None),
+        (RuntimeError("unexpected"), "unknown", None, None),
+    ]:
+        with pytest.raises(BackendError) as exc_info:
+            GeminiBackend("k", "m", client=_stub_client(err)).complete(_req(), json_schema=None)
+        assert exc_info.value.kind == expected_kind
+        assert exc_info.value.code == expected_code
+        assert exc_info.value.retry_after_s == expected_retry
+
+
+def test_gemini_sdk_api_error_classification_offline() -> None:
+    """Real SDK APIError objects classify cleanly without making any network call."""
+    errors = pytest.importorskip("google.genai.errors")
+    err_429 = errors.APIError(429, {"error": {"message": "quota exceeded"}})
+    classified = _classify_error(err_429)
+    assert classified.kind == "rate_limit"
+    assert classified.code == 429
+    err_400 = errors.APIError(400, {"error": {"message": "bad argument"}})
+    assert _classify_error(err_400).kind == "client"

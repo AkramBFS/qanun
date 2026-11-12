@@ -5,10 +5,12 @@ inside GeminiBackend.__init__ and nowhere else.
 """
 
 import hashlib
+import importlib
 import json
 import math
 import threading
 from collections.abc import Callable, Mapping
+from types import SimpleNamespace
 from typing import Any, Protocol
 
 from pydantic import BaseModel
@@ -256,3 +258,133 @@ class FlakyBackend:
         if index < len(self._failures):
             raise self._failures[index]
         return self._inner.complete(request, json_schema=json_schema)
+
+
+def _error_code(exc: Exception) -> int | None:
+    """Extract an integer HTTP status code from a duck-typed SDK or HTTP error."""
+    for candidate in (
+        getattr(exc, "code", None),
+        getattr(exc, "status_code", None),
+        getattr(getattr(exc, "response", None), "status_code", None),
+    ):
+        if isinstance(candidate, int):
+            return candidate
+        if isinstance(candidate, str) and candidate.isdigit():
+            return int(candidate)
+    return None
+
+
+def _retry_after_seconds(exc: Exception) -> float | None:
+    """Extract Retry-After seconds from error attributes or HTTP response headers."""
+    for attr in ("retry_after_s", "retry_after"):
+        val = getattr(exc, attr, None)
+        if isinstance(val, (int, float)) and val > 0:
+            return float(val)
+    headers = getattr(getattr(exc, "response", None), "headers", None)
+    if isinstance(headers, Mapping):
+        for key, raw in headers.items():
+            if str(key).lower() == "retry-after":
+                try:
+                    parsed = float(raw)
+                    return parsed if parsed > 0 else None
+                except (TypeError, ValueError):
+                    return None
+    return None
+
+
+def _classify_error(exc: Exception) -> BackendError:
+    """Map an arbitrary SDK or network error to a typed BackendError."""
+    if isinstance(exc, BackendError):
+        return exc
+    code = _error_code(exc)
+    retry_after = _retry_after_seconds(exc)
+    msg = str(exc) or type(exc).__name__
+    if code == 429:
+        kind = "rate_limit"
+    elif code is not None and 500 <= code < 600:
+        kind = "server"
+    elif code is not None and 400 <= code < 500:
+        kind = "client"
+    elif isinstance(exc, (TimeoutError, ConnectionError)):
+        kind = "network"
+    else:
+        kind = "unknown"
+    return BackendError(kind, msg, code=code, retry_after_s=retry_after)
+
+
+def _extract_usage(response: Any) -> tuple[int | None, int | None]:
+    """Read (tokens_in, tokens_out) from response.usage_metadata when present."""
+    usage = getattr(response, "usage_metadata", None)
+    if usage is None:
+        return None, None
+    tokens_in = getattr(usage, "prompt_token_count", None)
+    tokens_out = getattr(usage, "candidates_token_count", None)
+    return (
+        int(tokens_in) if isinstance(tokens_in, int) else None,
+        int(tokens_out) if isinstance(tokens_out, int) else None,
+    )
+
+
+# @feature X1  GeminiBackend - lazy Google GenAI SDK adapter
+# @tests   backend/tests/common/test_llm_backends.py
+# @demo    make demo F=X1
+class GeminiBackend:
+    """Adapter around the Google GenAI SDK loaded lazily in __init__.
+
+    Inputs: api_key, model name, native_schema flag, timeout_s, and optional stub client.
+    Attributes: mode 'real', model.
+    Example: GeminiBackend('fake-key', 'model-x', client=stub_client).mode -> 'real'
+    """
+
+    mode = "real"
+
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        *,
+        native_schema: bool = True,
+        timeout_s: float = 60.0,
+        client: Any | None = None,
+    ) -> None:
+        self.model = model
+        self._native_schema = native_schema
+        self._config_cls: Any = SimpleNamespace
+        if client is not None:
+            self._client = client
+            return
+        genai = importlib.import_module("google.genai")
+        types = importlib.import_module("google.genai.types")
+        self._config_cls = types.GenerateContentConfig
+        http_opts = types.HttpOptions(timeout=max(1, int(timeout_s * 1000)))
+        self._client = genai.Client(api_key=api_key, http_options=http_opts)
+
+    def _build_config(self, request: LLMRequest, json_schema: type[BaseModel] | None) -> Any:
+        """Build GenerateContentConfig (or attribute stub) from request parameters."""
+        cfg: dict[str, Any] = {"temperature": request.temperature}
+        if request.system is not None:
+            cfg["system_instruction"] = request.system
+        if request.max_output_tokens is not None:
+            cfg["max_output_tokens"] = request.max_output_tokens
+        if self._native_schema and json_schema is not None:
+            cfg["response_mime_type"] = "application/json"
+            cfg["response_schema"] = json_schema
+        return self._config_cls(**cfg)
+
+    # @feature X1  GeminiBackend.complete - call Gemini models.generate_content
+    # @tests   backend/tests/common/test_llm_backends.py
+    # @demo    make demo F=X1
+    def complete(self, request: LLMRequest, *, json_schema: type[BaseModel] | None) -> RawResponse:
+        """Execute one Gemini generate_content call and map errors cleanly."""
+        config = self._build_config(request, json_schema)
+        try:
+            response = self._client.models.generate_content(
+                model=self.model, contents=request.prompt, config=config
+            )
+        except Exception as exc:
+            raise _classify_error(exc) from exc
+        text = getattr(response, "text", None) or ""
+        if not text.strip():
+            raise BackendError("empty", "Gemini returned an empty response.")
+        tokens_in, tokens_out = _extract_usage(response)
+        return RawResponse(text=text, tokens_in=tokens_in, tokens_out=tokens_out)
