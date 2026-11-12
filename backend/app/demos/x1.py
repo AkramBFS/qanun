@@ -34,12 +34,8 @@ class _DemoClock:
         self.t += seconds
 
 
-def _run_demo(root: Path) -> None:
-    """Execute the 6 demo steps inside a disposable directory."""
-    db_path = root / "demo_x1.sqlite"
-    db_init(db_path)
-    print(f"1) Initialized temp SQLite database: {db_path.name}")
-
+def _demo_prompt_and_cache(root: Path, db_path: Path) -> LLMGateway:
+    """Steps 2-4: prompt loading, text caching, JSON repair, and zero-call replay."""
     prompts_dir = root / "prompts"
     prompts_dir.mkdir()
     (prompts_dir / "demo_check.v1.txt").write_text(
@@ -67,9 +63,16 @@ def _run_demo(root: Path) -> None:
         f"cached=({r1.cached}, {r2.cached})"
     )
 
-    jr = gw.generate_json(LLMRequest(task="demo_json", prompt="Check status"), _DemoAnswer)
+    json_req = LLMRequest(task="demo_json", prompt="Check status")
+    jr = gw.generate_json(json_req, _DemoAnswer)
     print(f"4) JSON repair: backend_calls={jr.backend_calls}, parsed={jr.parsed}")
+    replay = gw.generate_json(json_req, _DemoAnswer)
+    print(f"   replay: backend_calls={replay.backend_calls}, cached={replay.cached}")
+    return gw
 
+
+def _demo_retry_and_stats(db_path: Path, gw: LLMGateway) -> None:
+    """Steps 5-6: retry backoff demonstration and DB statistics output."""
     clock = _DemoClock()
     flaky = FlakyBackend(
         FakeBackend({"demo_retry": "Recovered after rate limits"}),
@@ -94,8 +97,14 @@ def main() -> int:
     """Run offline 6-step demonstration of the LLM gateway and clean up temp storage."""
     print("=== [Jurideazor] Feature X1 Demo: LLM Gateway ===")
     with tempfile.TemporaryDirectory() as tmp_dir:
-        _run_demo(Path(tmp_dir))
+        root = Path(tmp_dir)
+        db_path = root / "demo_x1.sqlite"
+        db_init(db_path)
+        print(f"1) Initialized temp SQLite database: {db_path.name}")
+        gw = _demo_prompt_and_cache(root, db_path)
+        _demo_retry_and_stats(db_path, gw)
     print("Temporary demo DB removed cleanly.")
+    print("X1 demo finished")
     return 0
 
 
