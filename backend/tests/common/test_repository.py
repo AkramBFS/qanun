@@ -388,3 +388,48 @@ def test_delete_document_never_deletes_non_stub(repo_db: sqlite3.Connection) -> 
     delete_source_document(repo_db, doc_id)
 
     assert find_legal_text_id(repo_db, "loi-fake-orphan") == keep_id
+
+
+def _mk_doc_with_version(conn: sqlite3.Connection, sha: str, ref_key: str, text: str) -> int:
+    """Insert a FAKE document with one text, article and version; return the version id."""
+    doc_id = insert_source_document(
+        conn,
+        source_id=None,
+        kind="consolidated_text",
+        title="FAKE",
+        language="fr",
+        url=None,
+        local_path=None,
+        sha256=sha,
+        extraction_method="text_layer",
+        page_count=1,
+    )
+    lt_id = insert_legal_text(
+        conn, ref_key=ref_key, kind="loi", norm_rank=2, source_document_id=doc_id
+    )
+    art_id = insert_article(
+        conn,
+        legal_text_id=lt_id,
+        unit_id=None,
+        number="1",
+        base_number=1,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    return insert_article_version(conn, article_id=art_id, content=text, paragraphs=[text])
+
+
+def test_delete_document_removes_its_fts_rows_only(repo_db: sqlite3.Connection) -> None:
+    """Deleting a document removes the FTS rows of its versions and keeps other rows."""
+    v1 = _mk_doc_with_version(repo_db, "sha_fts_1", "loi-fake-one", "alpha bravo")
+    v2 = _mk_doc_with_version(repo_db, "sha_fts_2", "loi-fake-two", "charlie delta")
+    rebuild_fts(repo_db)
+    assert count_rows(repo_db, "fts_article") == 2
+
+    delete_source_document(repo_db, find_source_document_by_sha(repo_db, "sha_fts_1"))
+
+    left = [r[0] for r in repo_db.execute("SELECT rowid FROM fts_article ORDER BY rowid")]
+    assert left == [v2]
+    assert v1 not in left
+    assert count_rows(repo_db, "article_version") == 1

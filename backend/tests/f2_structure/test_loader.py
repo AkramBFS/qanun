@@ -459,6 +459,7 @@ def test_report_inserted_counts_replace_load(tmp_path: Path) -> None:
         )
         assert second.inserted["source"] == 0
         assert second.inserted["article"] == first.inserted["article"]
+        assert second.inserted["fts_article"] == first.inserted["fts_article"]
         # (d) a replace-load ends with identical row counts per table
         assert _all_counts(conn) == counts_first
     finally:

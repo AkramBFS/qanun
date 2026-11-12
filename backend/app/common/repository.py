@@ -209,6 +209,17 @@ def delete_source_document(conn: sqlite3.Connection, source_document_id: int) ->
     Example:
         >>> delete_source_document(conn, 1)
     """
+    # The FTS table is standalone (no triggers): remove its rows first, while the
+    # joins from the document down to the article versions still exist.
+    conn.execute(
+        "DELETE FROM fts_article WHERE rowid IN ("
+        "  SELECT av.id FROM article_version av "
+        "  JOIN article a ON a.id = av.article_id "
+        "  JOIN legal_text lt ON lt.id = a.legal_text_id "
+        "  WHERE lt.source_document_id = ?"
+        ");",
+        (source_document_id,),
+    )
     conn.execute("DELETE FROM source_document WHERE id = ?;", (source_document_id,))
     # Only unreferenced stubs may go: is_stub = 1, no source document, and no
     # relation, abrogation or version introduction points at them.
