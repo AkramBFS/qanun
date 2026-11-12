@@ -25,7 +25,7 @@ from app.common.repository import (
     insert_text_relation,
     rebuild_fts,
 )
-from app.f2_structure.manifest import Manifest, load_manifest
+from app.f2_structure.manifest import Manifest, TextMeta, load_manifest
 from app.f2_structure.models import DocumentSegmentation, SegmentationResult
 
 
@@ -223,6 +223,182 @@ def _table_counts(conn: sqlite3.Connection) -> dict[str, int]:
     return {tbl: count_rows(conn, tbl) for tbl in sorted(ALLOWED_TABLES)}
 
 
+def _validate_and_replace(
+    conn: sqlite3.Connection,
+    doc: DocumentSegmentation,
+    manifest: Manifest,
+    pdf_sha256: str,
+    replace: bool,
+) -> None:
+    """Check manifest against document, then refuse or delete an already loaded copy."""
+    problems = validate_manifest_against_document(manifest, doc)
+    if problems:
+        raise ManifestMismatch("; ".join(problems))
+
+    existing_doc_id = find_source_document_by_sha(conn, pdf_sha256)
+    if existing_doc_id is not None:
+        if not replace:
+            raise AlreadyLoaded(f"Document with SHA-256 {pdf_sha256} is already loaded")
+        delete_source_document(conn, existing_doc_id)
+
+
+def _insert_source_and_document(
+    conn: sqlite3.Connection,
+    doc: DocumentSegmentation,
+    manifest: Manifest,
+    pdf_sha256: str,
+    pdf_path: str,
+) -> int:
+    """Insert (or reuse) the source row and insert the source_document row; return its id."""
+    robots = None
+    if manifest.source.robots_allowed is not None:
+        robots = 1 if manifest.source.robots_allowed else 0
+    src_id = get_or_create_source(
+        conn,
+        name=manifest.source.name,
+        base_url=manifest.source.base_url,
+        licence=manifest.source.licence,
+        robots_allowed=robots,
+        notes=manifest.source.notes,
+    )
+
+    n_pages = (doc.front.n_pages if doc.front else 0) + doc.main.n_pages
+    return insert_source_document(
+        conn,
+        source_id=src_id,
+        kind=manifest.document.kind,
+        title=manifest.document.title,
+        language=manifest.document.language,
+        url=manifest.document.url,
+        local_path=pdf_path,
+        sha256=pdf_sha256,
+        extraction_method=manifest.document.extraction_method,
+        page_count=n_pages,
+    )
+
+
+def _insert_articles(
+    conn: sqlite3.Connection,
+    legal_text_id: int,
+    unit_res: SegmentationResult,
+    tree: dict[int | None, list[tuple[int, str]]],
+) -> None:
+    """Insert every article draft of one unit, each with its single snapshot version."""
+    for order_idx, draft in enumerate(unit_res.articles, start=1):
+        unit_id = _resolve_unit_id(draft.number, draft.heading_path, tree)
+        aid = insert_article(
+            conn,
+            legal_text_id=legal_text_id,
+            unit_id=unit_id,
+            number=draft.number,
+            base_number=draft.base_number,
+            sub_number=draft.sub_number,
+            suffix=draft.suffix,
+            order_idx=order_idx,
+        )
+
+        insert_article_version(
+            conn,
+            article_id=aid,
+            content=draft.content,
+            paragraphs=draft.paragraphs,
+            valid_from=None,
+            valid_to=None,
+            version_kind="consolidated_snapshot",
+            introduced_by_text_id=None,
+            page_start=draft.page_start,
+            page_end=draft.page_end,
+            is_abrogated_marker=draft.is_abrogated_marker,
+            flags=draft.flags,
+        )
+
+
+def _insert_unit(
+    conn: sqlite3.Connection,
+    meta: TextMeta,
+    unit_res: SegmentationResult,
+    source_doc_id: int,
+) -> int:
+    """Insert the legal text, structural units and articles of one unit; return text id."""
+    articles = unit_res.articles
+    lt_id = insert_legal_text(
+        conn,
+        ref_key=meta.ref_key,
+        kind=meta.kind,
+        norm_rank=meta.norm_rank,
+        number=meta.number,
+        date_signed=meta.date_signed,
+        title=meta.title,
+        source_document_id=source_doc_id,
+        is_consolidated=meta.is_consolidated,
+        snapshot_not_before=meta.snapshot_not_before,
+        is_stub=False,
+        preamble=unit_res.preamble,
+        closing=unit_res.closing,
+        notes=meta.notes,
+        page_start=min((a.page_start for a in articles), default=None),
+        page_end=max((a.page_end for a in articles), default=None),
+    )
+    tree, _n_headings = _load_unit_headings(conn, lt_id, unit_res)
+    _insert_articles(conn, lt_id, unit_res, tree)
+    return lt_id
+
+
+def _insert_units(
+    conn: sqlite3.Connection,
+    doc: DocumentSegmentation,
+    manifest: Manifest,
+    source_doc_id: int,
+) -> dict[str, int]:
+    """Insert the front unit (if both document and manifest have one) then main."""
+    units_to_load = []
+    if doc.front is not None and "front" in manifest.texts:
+        units_to_load.append(("front", doc.front))
+    units_to_load.append(("main", doc.main))
+
+    legal_text_ids: dict[str, int] = {}
+    for unit_key, unit_res in units_to_load:
+        legal_text_ids[unit_key] = _insert_unit(
+            conn, manifest.texts[unit_key], unit_res, source_doc_id
+        )
+    return legal_text_ids
+
+
+def _insert_stubs_and_relations(
+    conn: sqlite3.Connection,
+    manifest: Manifest,
+    main_id: int,
+) -> list[str]:
+    """Create missing stub texts for amending laws and link each to main; return new refs."""
+    stubs_created: list[str] = []
+    for amd in manifest.amended_by:
+        stub_id = find_legal_text_id(conn, amd.ref_key)
+        if stub_id is None:
+            stub_id = insert_legal_text(
+                conn,
+                ref_key=amd.ref_key,
+                kind=amd.kind,
+                norm_rank=amd.norm_rank,
+                number=amd.number,
+                date_signed=amd.date_signed,
+                title=None,
+                source_document_id=None,
+                is_stub=True,
+            )
+            stubs_created.append(amd.ref_key)
+
+        insert_text_relation(
+            conn,
+            from_text_id=stub_id,
+            to_text_id=main_id,
+            relation_type="modifies",
+            effective_date=None,
+            evidence_snippet=amd.evidence,
+            status="proposed",
+        )
+    return stubs_created
+
+
 # @feature F2.1  load_document - loads parsed segmentation and manifest into database
 # @tests   backend/tests/f2_structure/test_loader.py
 # @demo    make demo F=X2
@@ -235,167 +411,27 @@ def load_document(
     pdf_path: str,
     replace: bool = False,
 ) -> LoadReport:
-    """Load structured legal document and manifest into database within a transaction.
+    """Load a segmented document and its manifest into the database in one transaction.
 
-    Inputs:
-        conn: Open SQLite connection.
-        doc: DocumentSegmentation containing parsed statutory units.
-        manifest: Validated corpus Manifest model.
-        pdf_sha256: SHA-256 hash string of original PDF file.
-        pdf_path: Local path string to the PDF file.
-        replace: If True, replaces previously loaded document with same SHA-256.
-
-    Outputs:
-        LoadReport detailing created records and row counts.
-
-    Example:
-        >>> report = load_document(conn, doc, manifest, pdf_sha256="...", pdf_path="...")
-        >>> isinstance(report, LoadReport)
-        True
+    Inputs: open connection, segmentation, manifest, PDF sha256 and path, replace flag.
+    Outputs: LoadReport with ids, inserted row counts per table, stubs and warnings.
+    Example: report = load_document(conn, doc, manifest, pdf_sha256="...", pdf_path="...")
     """
-    problems = validate_manifest_against_document(manifest, doc)
-    if problems:
-        raise ManifestMismatch("; ".join(problems))
-
-    existing_doc_id = find_source_document_by_sha(conn, pdf_sha256)
-    if existing_doc_id is not None:
-        if not replace:
-            raise AlreadyLoaded(f"Document with SHA-256 {pdf_sha256} is already loaded")
-        delete_source_document(conn, existing_doc_id)
+    _validate_and_replace(conn, doc, manifest, pdf_sha256, replace)
 
     warnings: list[str] = []
     if "front" in manifest.texts and doc.front is None:
         warnings.append("Manifest contains 'front' text but document has no front unit")
 
-    legal_text_ids: dict[str, int] = {}
-    stubs_created: list[str] = []
     counts_before = _table_counts(conn)
-
     with conn:
-        # Source and document
-        robots = None
-        if manifest.source.robots_allowed is not None:
-            robots = 1 if manifest.source.robots_allowed else 0
-        src_id = get_or_create_source(
-            conn,
-            name=manifest.source.name,
-            base_url=manifest.source.base_url,
-            licence=manifest.source.licence,
-            robots_allowed=robots,
-            notes=manifest.source.notes,
-        )
-
-        n_pages = (doc.front.n_pages if doc.front else 0) + doc.main.n_pages
-        source_doc_id = insert_source_document(
-            conn,
-            source_id=src_id,
-            kind=manifest.document.kind,
-            title=manifest.document.title,
-            language=manifest.document.language,
-            url=manifest.document.url,
-            local_path=pdf_path,
-            sha256=pdf_sha256,
-            extraction_method=manifest.document.extraction_method,
-            page_count=n_pages,
-        )
-
-        # Units: front then main
-        units_to_load = []
-        if doc.front is not None and "front" in manifest.texts:
-            units_to_load.append(("front", doc.front))
-        units_to_load.append(("main", doc.main))
-
-        for unit_key, unit_res in units_to_load:
-            meta = manifest.texts[unit_key]
-            articles = unit_res.articles
-            p_start = min((a.page_start for a in articles), default=None)
-            p_end = max((a.page_end for a in articles), default=None)
-
-            lt_id = insert_legal_text(
-                conn,
-                ref_key=meta.ref_key,
-                kind=meta.kind,
-                norm_rank=meta.norm_rank,
-                number=meta.number,
-                date_signed=meta.date_signed,
-                title=meta.title,
-                source_document_id=source_doc_id,
-                is_consolidated=meta.is_consolidated,
-                snapshot_not_before=meta.snapshot_not_before,
-                is_stub=False,
-                preamble=unit_res.preamble,
-                closing=unit_res.closing,
-                notes=meta.notes,
-                page_start=p_start,
-                page_end=p_end,
-            )
-            legal_text_ids[unit_key] = lt_id
-
-            # Headings
-            tree, n_headings = _load_unit_headings(conn, lt_id, unit_res)
-
-            # Articles
-            for order_idx, draft in enumerate(articles, start=1):
-                unit_id = _resolve_unit_id(draft.number, draft.heading_path, tree)
-                aid = insert_article(
-                    conn,
-                    legal_text_id=lt_id,
-                    unit_id=unit_id,
-                    number=draft.number,
-                    base_number=draft.base_number,
-                    sub_number=draft.sub_number,
-                    suffix=draft.suffix,
-                    order_idx=order_idx,
-                )
-
-                insert_article_version(
-                    conn,
-                    article_id=aid,
-                    content=draft.content,
-                    paragraphs=draft.paragraphs,
-                    valid_from=None,
-                    valid_to=None,
-                    version_kind="consolidated_snapshot",
-                    introduced_by_text_id=None,
-                    page_start=draft.page_start,
-                    page_end=draft.page_end,
-                    is_abrogated_marker=draft.is_abrogated_marker,
-                    flags=draft.flags,
-                )
-
-        # Amending texts stubs and relations
-        main_id = legal_text_ids["main"]
-        for amd in manifest.amended_by:
-            stub_id = find_legal_text_id(conn, amd.ref_key)
-            if stub_id is None:
-                stub_id = insert_legal_text(
-                    conn,
-                    ref_key=amd.ref_key,
-                    kind=amd.kind,
-                    norm_rank=amd.norm_rank,
-                    number=amd.number,
-                    date_signed=amd.date_signed,
-                    title=None,
-                    source_document_id=None,
-                    is_stub=True,
-                )
-                stubs_created.append(amd.ref_key)
-
-            insert_text_relation(
-                conn,
-                from_text_id=stub_id,
-                to_text_id=main_id,
-                relation_type="modifies",
-                effective_date=None,
-                evidence_snippet=amd.evidence,
-                status="proposed",
-            )
-
+        source_doc_id = _insert_source_and_document(conn, doc, manifest, pdf_sha256, pdf_path)
+        legal_text_ids = _insert_units(conn, doc, manifest, source_doc_id)
+        stubs_created = _insert_stubs_and_relations(conn, manifest, legal_text_ids["main"])
         rebuild_fts(conn)
 
     counts_after = _table_counts(conn)
     inserted_counts = {tbl: counts_after[tbl] - counts_before[tbl] for tbl in counts_after}
-
     return LoadReport(
         source_document_id=source_doc_id,
         legal_text_ids=legal_text_ids,
