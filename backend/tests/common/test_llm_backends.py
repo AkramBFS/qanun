@@ -2,9 +2,9 @@
 
 import datetime
 import json
+import re
 import sys
 from enum import Enum
-from types import SimpleNamespace
 from typing import Literal, Optional
 
 import pytest
@@ -13,8 +13,10 @@ from pydantic import BaseModel, Field
 from app.common.llm_backends import (
     FakeBackend,
     FlakyBackend,
-    GeminiBackend,
-    _classify_error,
+    GroqBackend,
+    _classify_exception,
+    _classify_http,
+    _parse_wait_seconds,
     example_from_schema,
 )
 from app.common.llm_types import BackendError, FakeResponseMissing, LLMConfigError, LLMRequest
@@ -274,150 +276,299 @@ def test_flaky_raises_in_order_then_delegates() -> None:
     assert len(inner.calls) == 1
 
 
-class _StubModels:
-    """Fake SDK client.models object recording generate_content kwargs."""
+def test_fake_mode_argument_and_cache_options() -> None:
+    """FakeBackend can report mode 'real'; fake and flaky backends have no cache options."""
+    assert FakeBackend().mode == "fake"
+    assert FakeBackend(mode="real").mode == "real"
+    assert FakeBackend().cache_options() == {}
+    assert FlakyBackend(FakeBackend(), []).cache_options() == {}
+
+
+# --------------------------------------------------------------------------- Groq adapter
+FAKE_KEY = "gsk" + "_" + "FakeKeyForTests0123456789"
+URL = "https://api.groq.com/openai/v1/chat/completions"
+
+
+class _Resp:
+    """Minimal requests-like response."""
+
+    def __init__(
+        self,
+        status: int = 200,
+        body: object = None,
+        headers: dict[str, str] | None = None,
+        text: str | None = None,
+    ) -> None:
+        self.status_code = status
+        self.headers = headers or {}
+        self._body = body
+        self.text = text if text is not None else json.dumps(body)
+
+    def json(self) -> object:
+        """Return the body, or decode the text (raises ValueError when invalid)."""
+        return self._body if self._body is not None else json.loads(self.text)
+
+
+class _Post:
+    """Stub http_post recording its arguments and returning or raising an outcome."""
 
     def __init__(self, outcome: object) -> None:
         self.outcome = outcome
-        self.recorded: list[dict[str, object]] = []
+        self.calls: list[tuple[str, dict[str, object]]] = []
 
-    def generate_content(self, *, model: str, contents: str, config: object) -> object:
-        """Record call and either return outcome or raise it."""
-        self.recorded.append({"model": model, "contents": contents, "config": config})
+    def __call__(self, url: str, **kwargs: object) -> object:
+        self.calls.append((url, kwargs))
         if isinstance(self.outcome, Exception):
             raise self.outcome
         return self.outcome
 
 
-def _stub_client(outcome: object) -> SimpleNamespace:
-    return SimpleNamespace(models=_StubModels(outcome))
+def _ok(text: str = "answer", finish: str = "stop", usage: object = "default") -> _Resp:
+    """Build a successful chat completion response."""
+    body: dict[str, object] = {
+        "choices": [{"message": {"content": text}, "finish_reason": finish}],
+    }
+    if usage == "default":
+        body["usage"] = {"prompt_tokens": 12, "completion_tokens": 5}
+    elif usage is not None:
+        body["usage"] = usage
+    return _Resp(200, body)
 
 
-def test_gemini_backend_stub_text_usage_and_schema() -> None:
-    """GeminiBackend forwards parameters, handles usage metadata and toggles native_schema."""
-    resp = SimpleNamespace(
-        text="answer text",
-        usage_metadata=SimpleNamespace(prompt_token_count=12, candidates_token_count=5),
-    )
-    client = _stub_client(resp)
-    backend = GeminiBackend("fake-key", "m", native_schema=True, client=client)
+def _groq(post: _Post, **kwargs: object) -> GroqBackend:
+    return GroqBackend(FAKE_KEY, "m", http_post=post, **kwargs)
+
+
+def test_groq_text_request_shape() -> None:
+    """A text request posts the documented URL, headers, timeout and payload."""
+    post = _Post(_ok())
+    backend = _groq(post, timeout_s=33.0)
     assert (backend.mode, backend.model) == ("real", "m")
+    request = LLMRequest(task="t", prompt="question", temperature=0.3, max_output_tokens=99)
+    raw = backend.complete(request, json_schema=None)
+    assert (raw.text, raw.tokens_in, raw.tokens_out) == ("answer", 12, 5)
+    assert len(post.calls) == 1
+    url, kwargs = post.calls[0]
+    assert url == URL
+    assert kwargs["headers"] == {
+        "Authorization": "Bearer " + FAKE_KEY,
+        "Content-Type": "application/json",
+    }
+    assert kwargs["timeout"] == 33.0
+    assert kwargs["json"] == {
+        "model": "m",
+        "messages": [{"role": "user", "content": "question"}],
+        "temperature": 0.3,
+        "max_completion_tokens": 99,
+        "reasoning_effort": "low",
+        "include_reasoning": False,
+    }
 
-    req = LLMRequest(
-        task="qa", prompt="question", system="sys", temperature=0.3, max_output_tokens=99
-    )
-    raw = backend.complete(req, json_schema=Outer)
-    assert (raw.text, raw.tokens_in, raw.tokens_out) == ("answer text", 12, 5)
-    call = client.models.recorded[0]
-    assert (call["model"], call["contents"]) == ("m", "question")
-    cfg = call["config"]
-    assert cfg.system_instruction == "sys"
-    assert cfg.temperature == 0.3
-    assert cfg.max_output_tokens == 99
-    assert cfg.response_mime_type == "application/json"
-    assert cfg.response_schema is Outer
 
-    client_no_schema = _stub_client(SimpleNamespace(text='{"ok": true}', usage_metadata=None))
-    backend_off = GeminiBackend("fake-key", "m", native_schema=False, client=client_no_schema)
-    raw2 = backend_off.complete(_req(), json_schema=Outer)
-    assert (raw2.tokens_in, raw2.tokens_out) == (None, None)
-    assert not hasattr(client_no_schema.models.recorded[0]["config"], "response_schema")
+def test_groq_system_message_and_missing_max_tokens() -> None:
+    """The system message appears only when given; max_completion_tokens only when set."""
+    post = _Post(_ok())
+    backend = _groq(post, reasoning_effort="high")
+    backend.complete(LLMRequest(task="t", prompt="q", system="be brief"), json_schema=None)
+    payload = post.calls[0][1]["json"]
+    assert payload["messages"][0] == {"role": "system", "content": "be brief"}
+    assert payload["messages"][1] == {"role": "user", "content": "q"}
+    assert "max_completion_tokens" not in payload
+    assert "response_format" not in payload
+    assert payload["reasoning_effort"] == "high"
 
 
-def test_gemini_backend_empty_response_and_error_mapping() -> None:
-    """Empty responses become 'empty'; stub SDK and network errors map to expected kinds."""
-    empty_backend = GeminiBackend("k", "m", client=_stub_client(SimpleNamespace(text="  ")))
-    with pytest.raises(BackendError) as empty_exc:
-        empty_backend.complete(_req(), json_schema=None)
-    assert empty_exc.value.kind == "empty"
+def test_groq_json_request_with_native_schema() -> None:
+    """json_schema mode: strict False, the schema, and system text with both parts."""
+    post = _Post(_ok('{"inner": {"v": 1}, "label": "x"}'))
+    backend = _groq(post, native_schema=True)
+    request = LLMRequest(task="t", prompt="q", system="CALLER-SYSTEM")
+    backend.complete(request, json_schema=Outer)
+    payload = post.calls[0][1]["json"]
+    assert payload["response_format"] == {
+        "type": "json_schema",
+        "json_schema": {"name": "Outer", "strict": False, "schema": Outer.model_json_schema()},
+    }
+    system = payload["messages"][0]["content"]
+    assert system.startswith("CALLER-SYSTEM")
+    assert "Return only a JSON object that conforms to this JSON Schema" in system
+    assert json.dumps(Outer.model_json_schema(), ensure_ascii=False) in system
 
-    class _FakeHttpError(Exception):
-        def __init__(self, code: int, msg: str, headers: dict[str, str] | None = None) -> None:
-            super().__init__(msg)
-            self.code = code
-            self.response = SimpleNamespace(status_code=code, headers=headers or {})
 
-    for err, expected_kind, expected_code, expected_retry in [
-        (_FakeHttpError(429, "limit", {"Retry-After": "12"}), "rate_limit", 429, 12.0),
-        (_FakeHttpError(503, "down"), "server", 503, None),
-        (_FakeHttpError(400, "bad"), "client", 400, None),
-        (TimeoutError("timed out"), "network", None, None),
-        (ConnectionError("reset"), "network", None, None),
-        (RuntimeError("unexpected"), "unknown", None, None),
+def test_groq_json_request_with_json_object_mode() -> None:
+    """json_object mode carries no schema in response_format but keeps it in the system text."""
+    post = _Post(_ok("{}"))
+    backend = _groq(post, native_schema=False)
+    backend.complete(LLMRequest(task="t", prompt="q", system="CALLER-SYSTEM"), json_schema=Outer)
+    payload = post.calls[0][1]["json"]
+    assert payload["response_format"] == {"type": "json_object"}
+    system = payload["messages"][0]["content"]
+    assert "CALLER-SYSTEM" in system
+    assert json.dumps(Outer.model_json_schema(), ensure_ascii=False) in system
+
+
+def test_groq_schema_name_is_reduced() -> None:
+    """The schema name keeps only letters, digits, underscore and dash (64 characters max)."""
+    odd = type("Odd.Name!" + "x" * 80, (BaseModel,), {"__annotations__": {"a": int}})
+    post = _Post(_ok("{}"))
+    _groq(post).complete(_req(), json_schema=odd)
+    name = post.calls[0][1]["json"]["response_format"]["json_schema"]["name"]
+    assert re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name)
+    assert name.startswith("OddNamexxx")
+
+
+def test_groq_tokens_none_when_usage_missing() -> None:
+    """Missing usage, or missing fields inside it, give None token counts."""
+    raw = _groq(_Post(_ok(usage=None))).complete(_req(), json_schema=None)
+    assert (raw.tokens_in, raw.tokens_out) == (None, None)
+    raw = _groq(_Post(_ok(usage={"prompt_tokens": 7}))).complete(_req(), json_schema=None)
+    assert (raw.tokens_in, raw.tokens_out) == (7, None)
+
+
+def test_groq_empty_content_and_length_hint() -> None:
+    """Empty content is 'empty'; finish_reason length adds how to raise the budget."""
+    with pytest.raises(BackendError) as plain:
+        _groq(_Post(_ok("  "))).complete(_req(), json_schema=None)
+    assert plain.value.kind == "empty"
+    assert "LLM_MAX_COMPLETION_TOKENS" not in str(plain.value)
+    with pytest.raises(BackendError) as length:
+        _groq(_Post(_ok("", finish="length"))).complete(_req(), json_schema=None)
+    assert length.value.kind == "empty"
+    assert "LLM_MAX_COMPLETION_TOKENS" in str(length.value)
+    assert "LLM_REASONING_EFFORT" in str(length.value)
+    null_content = _Resp(200, {"choices": [{"message": {"content": None}}]})
+    with pytest.raises(BackendError) as none:
+        _groq(_Post(null_content)).complete(_req(), json_schema=None)
+    assert none.value.kind == "empty"
+
+
+def test_groq_bad_success_bodies_are_server_errors() -> None:
+    """A 200 body that is not JSON, or has no choices, is a 'server' error."""
+    for response in (_Resp(200, None, text="<html>oops</html>"), _Resp(200, {"choices": []})):
+        with pytest.raises(BackendError) as exc_info:
+            _groq(_Post(response)).complete(_req(), json_schema=None)
+        assert exc_info.value.kind == "server"
+
+
+def test_groq_http_error_goes_through_classifier() -> None:
+    """A 4xx or 5xx reply is classified, with code and redaction."""
+    body = {"error": {"message": "bad key " + FAKE_KEY}}
+    with pytest.raises(BackendError) as exc_info:
+        _groq(_Post(_Resp(401, body))).complete(_req(), json_schema=None)
+    assert (exc_info.value.kind, exc_info.value.code) == ("client", 401)
+    assert FAKE_KEY not in str(exc_info.value)
+
+
+def test_groq_exceptions_are_classified_by_name() -> None:
+    """Timeouts and connection errors are 'network'; anything else is 'unknown'."""
+
+    class ReadTimeoutThing(Exception):
+        pass
+
+    class MyConnectionError(ConnectionError):
+        pass
+
+    for exc, kind in [
+        (ReadTimeoutThing("slow"), "network"),
+        (MyConnectionError("reset"), "network"),
+        (TimeoutError("timed out"), "network"),
+        (RuntimeError("weird " + FAKE_KEY), "unknown"),
     ]:
         with pytest.raises(BackendError) as exc_info:
-            GeminiBackend("k", "m", client=_stub_client(err)).complete(_req(), json_schema=None)
-        assert exc_info.value.kind == expected_kind
-        assert exc_info.value.code == expected_code
-        assert exc_info.value.retry_after_s == expected_retry
+            _groq(_Post(exc)).complete(_req(), json_schema=None)
+        assert exc_info.value.kind == kind
+        assert FAKE_KEY not in str(exc_info.value)
+    assert _classify_exception(ValueError("v"), "").kind == "unknown"
 
 
-def test_gemini_sdk_api_error_classification_offline() -> None:
-    """Real SDK APIError objects classify cleanly without making any network call."""
-    errors = pytest.importorskip("google.genai.errors")
-    err_429 = errors.APIError(429, {"error": {"message": "quota exceeded"}})
-    classified = _classify_error(err_429)
-    assert classified.kind == "rate_limit"
-    assert classified.code == 429
-    err_400 = errors.APIError(400, {"error": {"message": "bad argument"}})
-    assert _classify_error(err_400).kind == "client"
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Please try again in 7.54s.", 7.54),
+        ("try again in 1m5.2s", 65.2),
+        ("TRY AGAIN IN 450MS", 0.45),
+        ("in 2m0s", 120.0),
+        ("no wait here", None),
+        ("", None),
+    ],
+)
+def test_parse_wait_seconds(text: str, expected: float | None) -> None:
+    """Waits in seconds, minutes plus seconds, and milliseconds are understood."""
+    result = _parse_wait_seconds(text)
+    if expected is None:
+        assert result is None
+    else:
+        assert result == pytest.approx(expected)
 
 
-class _FakeHttpError(Exception):
-    """Minimal duck-typed HTTP error for classifier tests."""
-
-    def __init__(self, code: int, msg: str, headers: dict[str, str] | None = None) -> None:
-        super().__init__(msg)
-        self.code = code
-        self.response = SimpleNamespace(status_code=code, headers=headers or {})
+def _msg(text: str) -> str:
+    return json.dumps({"error": {"message": text}})
 
 
-def test_gemini_backend_text_config_and_client_codes() -> None:
-    """Text calls omit JSON schema fields; 429 without retry text and 401/404 classify."""
-    resp = SimpleNamespace(text="plain answer", usage_metadata=None)
-    client = _stub_client(resp)
-    backend = GeminiBackend("fake-key", "m", native_schema=True, client=client)
-    req = LLMRequest(
-        task="summary",
-        prompt="hello text",
-        system="sys-text",
-        temperature=0.2,
-        max_output_tokens=64,
+@pytest.mark.parametrize(
+    ("status", "headers", "body", "kind", "retry"),
+    [
+        (429, {"Retry-After": "7"}, _msg("slow down"), "rate_limit", 7.0),
+        (429, {"retry-after": "3"}, _msg("try again in 9s"), "rate_limit", 3.0),
+        (429, {}, _msg("Please try again in 7.54s"), "rate_limit", 7.54),
+        (429, {}, _msg("Please try again in 1m5.2s"), "rate_limit", 65.2),
+        (429, {}, _msg("Please try again in 450ms"), "rate_limit", 0.45),
+        (429, {}, _msg("limit reached"), "rate_limit", None),
+        (429, {}, _msg("Rate limit on tokens per day (TPD): Limit 200000"), "quota_daily", None),
+        (429, {}, _msg("Limit on requests per day (RPD) reached"), "quota_daily", None),
+        (413, {}, _msg("too large"), "client", None),
+        (408, {}, _msg("timeout"), "server", None),
+        (500, {}, "plain text body", "server", None),
+        (502, {}, _msg("bad gateway"), "server", None),
+        (503, {}, _msg("unavailable"), "server", None),
+        (400, {}, _msg("bad"), "client", None),
+        (401, {}, _msg("no"), "client", None),
+        (403, {}, _msg("no"), "client", None),
+        (404, {}, _msg("none"), "client", None),
+        (422, {}, _msg("unprocessable"), "client", None),
+        (302, {}, "moved", "unknown", None),
+    ],
+)
+def test_classify_http_matrix(
+    status: int, headers: dict[str, str], body: str, kind: str, retry: float | None
+) -> None:
+    """Every status maps to the documented kind, code and wait."""
+    err = _classify_http(status, headers, body, FAKE_KEY)
+    assert err.kind == kind
+    assert err.code == status
+    assert str(err).startswith(f"HTTP {status}: ")
+    if retry is None:
+        assert err.retry_after_s is None
+    else:
+        assert err.retry_after_s == pytest.approx(retry)
+
+
+def test_classify_http_redacts_key_and_truncates() -> None:
+    """The key is replaced by [REDACTED] and the text is cut to 500 characters."""
+    err = _classify_http(400, {}, _msg("key " + FAKE_KEY + " is bad"), FAKE_KEY)
+    assert FAKE_KEY not in str(err)
+    assert "[REDACTED]" in str(err)
+    long_err = _classify_http(500, {}, "x" * 2000, FAKE_KEY)
+    assert len(str(long_err)) == 500
+
+
+def test_groq_without_requests_raises_config_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without the requests package GroqBackend refuses and shows the install command."""
+    monkeypatch.setitem(sys.modules, "requests", None)
+    with pytest.raises(LLMConfigError, match="python -m pip install -r backend/requirements.txt"):
+        GroqBackend(FAKE_KEY, "m")
+
+
+def test_groq_cache_options() -> None:
+    """cache_options reports the three settings that change the answer."""
+    backend = GroqBackend(FAKE_KEY, "m", http_post=_Post(_ok()), reasoning_effort="medium")
+    assert backend.cache_options() == {
+        "reasoning_effort": "medium",
+        "native_schema": True,
+        "include_reasoning": False,
+    }
+    off = GroqBackend(
+        FAKE_KEY, "m", http_post=_Post(_ok()), native_schema=False, include_reasoning=True
     )
-    raw = backend.complete(req, json_schema=None)
-    assert raw.text == "plain answer"
-    cfg = client.models.recorded[0]["config"]
-    assert cfg.system_instruction == "sys-text"
-    assert cfg.temperature == 0.2
-    assert cfg.max_output_tokens == 64
-    assert not hasattr(cfg, "response_mime_type")
-    assert not hasattr(cfg, "response_schema")
-
-    plain_429 = _classify_error(_FakeHttpError(429, "rate limit without duration"))
-    assert plain_429.kind == "rate_limit"
-    assert plain_429.retry_after_s is None
-    assert _classify_error(_FakeHttpError(401, "unauthorized")).kind == "client"
-    assert _classify_error(_FakeHttpError(404, "not found")).kind == "client"
-
-
-def test_classify_error_429_retry_in_message() -> None:
-    """_classify_error parses 'retry in 18.7s' out of a 429 error message."""
-    classified = _classify_error(_FakeHttpError(429, "Quota exceeded; please retry in 18.7s"))
-    assert classified.kind == "rate_limit"
-    assert classified.code == 429
-    assert classified.retry_after_s == pytest.approx(18.7)
-
-
-def test_classify_error_408_is_network_timeout() -> None:
-    """HTTP 408 Request Timeout classifies as retryable 'network' rather than 'client'."""
-    classified = _classify_error(_FakeHttpError(408, "request timeout"))
-    assert classified.kind == "network"
-    assert classified.code == 408
-
-
-def test_gemini_backend_missing_sdk_raises_config_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Initializing GeminiBackend without google-genai raises LLMConfigError with install hint."""
-    monkeypatch.setitem(sys.modules, "google.genai", None)
-    monkeypatch.setitem(sys.modules, "google.genai.types", None)
-    with pytest.raises(LLMConfigError, match="google-genai"):
-        GeminiBackend("fake-key", "m")
+    assert off.cache_options()["native_schema"] is False
+    assert off.cache_options()["include_reasoning"] is True

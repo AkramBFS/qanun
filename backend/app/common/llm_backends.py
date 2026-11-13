@@ -1,16 +1,16 @@
-"""Model backends for the LLM gateway: protocol, fake, flaky (Feature X1).
+"""Model backends for the LLM gateway: protocol, fake, flaky and Groq (Feature X1).
 
-The real Gemini adapter is added in the same module; the SDK is imported lazily
-inside GeminiBackend.__init__ and nowhere else.
+The real adapter talks to the Groq OpenAI-compatible HTTP API with `requests`, which is
+imported lazily inside GroqBackend.__init__ and nowhere else.
 """
 
 import hashlib
 import importlib
 import json
 import math
+import re
 import threading
 from collections.abc import Callable, Mapping
-from types import SimpleNamespace
 from typing import Any, Protocol
 
 from pydantic import BaseModel
@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from app.common.llm_types import (
     BackendError,
     FakeResponseMissing,
+    LLMConfigError,
     LLMRequest,
     RawResponse,
 )
@@ -285,80 +286,112 @@ class FlakyBackend:
         return self._inner.complete(request, json_schema=json_schema)
 
 
-def _error_code(exc: Exception) -> int | None:
-    """Extract an integer HTTP status code from a duck-typed SDK or HTTP error."""
-    for candidate in (
-        getattr(exc, "code", None),
-        getattr(exc, "status_code", None),
-        getattr(getattr(exc, "response", None), "status_code", None),
-    ):
-        if isinstance(candidate, int):
-            return candidate
-        if isinstance(candidate, str) and candidate.isdigit():
-            return int(candidate)
+_WAIT_RE = re.compile(
+    r"\bin\s+(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m(?!s))?(\d+(?:\.\d+)?)(ms|s)\b",
+    re.IGNORECASE,
+)
+_DAILY_RE = re.compile(r"per day|\bTPD\b|\bRPD\b", re.IGNORECASE)
+
+
+def _parse_wait_seconds(text: str) -> float | None:
+    """Read a wait such as 'in 7.54s', 'in 1m5.2s' or 'in 450ms' from a message.
+
+    Inputs: provider error text. Outputs: seconds as a float, or None when absent.
+    Example: _parse_wait_seconds("Please try again in 1m5.2s") -> 65.2
+    """
+    match = _WAIT_RE.search(text)
+    if match is None:
+        return None
+    hours, minutes, number, unit = match.groups()
+    value = float(number) / 1000.0 if unit.lower() == "ms" else float(number)
+    return value + 60.0 * float(minutes or 0) + 3600.0 * float(hours or 0)
+
+
+def _error_message(body_text: str) -> str:
+    """Return error.message of a JSON error body, else the raw body text."""
+    try:
+        data = json.loads(body_text)
+    except ValueError:
+        return body_text
+    error = data.get("error") if isinstance(data, dict) else None
+    if isinstance(error, dict) and isinstance(error.get("message"), str):
+        return error["message"]
+    return body_text
+
+
+def _header_seconds(headers: Mapping[str, Any] | None, name: str) -> float | None:
+    """Read a header (case-insensitive) as positive float seconds, else None."""
+    for key, raw in (headers or {}).items():
+        if str(key).lower() == name:
+            try:
+                value = float(raw)
+            except (TypeError, ValueError):
+                return None
+            return value if value > 0 else None
     return None
 
 
-def _retry_after_seconds(exc: Exception) -> float | None:
-    """Extract Retry-After seconds from error attributes or HTTP response headers."""
-    for attr in ("retry_after_s", "retry_after"):
-        val = getattr(exc, attr, None)
-        if isinstance(val, (int, float)) and val > 0:
-            return float(val)
-    headers = getattr(getattr(exc, "response", None), "headers", None)
-    if isinstance(headers, Mapping):
-        for key, raw in headers.items():
-            if str(key).lower() == "retry-after":
-                try:
-                    parsed = float(raw)
-                    return parsed if parsed > 0 else None
-                except (TypeError, ValueError):
-                    return None
-    return None
+def _redact(text: str, api_key: str) -> str:
+    """Replace the API key by [REDACTED] (nothing to do for an empty key)."""
+    return text.replace(api_key, "[REDACTED]") if api_key else text
 
 
-def _classify_error(exc: Exception) -> BackendError:
-    """Map an arbitrary SDK or network error to a typed BackendError."""
-    if isinstance(exc, BackendError):
-        return exc
-    code = _error_code(exc)
-    retry_after = _retry_after_seconds(exc)
-    msg = str(exc) or type(exc).__name__
-    if code == 429:
-        kind = "rate_limit"
-    elif code is not None and 500 <= code < 600:
-        kind = "server"
-    elif code is not None and 400 <= code < 500:
-        kind = "client"
-    elif isinstance(exc, (TimeoutError, ConnectionError)):
-        kind = "network"
-    else:
-        kind = "unknown"
-    return BackendError(kind, msg, code=code, retry_after_s=retry_after)
+def _classify_http(
+    status: int, headers: Mapping[str, Any] | None, body_text: str, api_key: str
+) -> BackendError:
+    """Map an HTTP error status to a typed BackendError (key redacted, 500 characters max).
+
+    Rules in order: 429 mentioning a daily limit is 'quota_daily'; other 429 is
+    'rate_limit' (wait from the retry-after header, else from the message); 408 and 5xx
+    are 'server'; any other 4xx is 'client'; anything else is 'unknown'.
+    Example: _classify_http(503, {}, 'down', 'k').kind -> 'server'
+    """
+    message = _error_message(body_text)
+    text = _redact(f"HTTP {status}: {message}", api_key)[:500]
+    if status == 429:
+        if _DAILY_RE.search(message):
+            return BackendError("quota_daily", text, code=status)
+        wait = _header_seconds(headers, "retry-after") or _parse_wait_seconds(message)
+        return BackendError("rate_limit", text, code=status, retry_after_s=wait)
+    if status == 408 or 500 <= status <= 599:
+        return BackendError("server", text, code=status)
+    if 400 <= status <= 499:
+        return BackendError("client", text, code=status)
+    return BackendError("unknown", text, code=status)
 
 
-def _extract_usage(response: Any) -> tuple[int | None, int | None]:
-    """Read (tokens_in, tokens_out) from response.usage_metadata when present."""
-    usage = getattr(response, "usage_metadata", None)
-    if usage is None:
-        return None, None
-    tokens_in = getattr(usage, "prompt_token_count", None)
-    tokens_out = getattr(usage, "candidates_token_count", None)
-    return (
-        int(tokens_in) if isinstance(tokens_in, int) else None,
-        int(tokens_out) if isinstance(tokens_out, int) else None,
-    )
+def _classify_exception(exc: Exception, api_key: str) -> BackendError:
+    """Map an exception raised by the HTTP call to 'network' or 'unknown' (key redacted)."""
+    name = type(exc).__name__
+    text = _redact(str(exc) or name, api_key)[:500]
+    network = isinstance(exc, (TimeoutError, ConnectionError))
+    if network or "Timeout" in name or "Connect" in name:
+        return BackendError("network", text)
+    return BackendError("unknown", text)
 
 
-# @feature X1  GeminiBackend - lazy Google GenAI SDK adapter
+_JSON_SENTENCE = (
+    "Return only a JSON object that conforms to this JSON Schema, "
+    "with no markdown and no code fence: "
+)
+_LENGTH_HINT = (
+    " The model used its whole token budget before writing the answer: "
+    "raise LLM_MAX_COMPLETION_TOKENS or lower LLM_REASONING_EFFORT."
+)
+
+
+# @feature X1  GroqBackend - HTTP adapter for the Groq OpenAI-compatible chat API
 # @tests   backend/tests/common/test_llm_backends.py
 # @demo    make demo F=X1
-class GeminiBackend:
-    """Adapter around the Google GenAI SDK loaded lazily in __init__.
+class GroqBackend:
+    """Real backend for openai/gpt-oss-120b served by Groq (one POST per call).
 
-    Inputs: api_key, model name, native_schema flag, timeout_s, and optional stub client.
+    Inputs: api_key (personal, gsk_...), model, reasoning_effort, native_schema (ask for a
+        json_schema response format, else json_object), timeout_s, http_post (a
+        requests.post-like callable; default is requests.post, imported lazily),
+        base_url, include_reasoning.
     Attributes: mode 'real', model.
-    Example: GeminiBackend('fake-key', 'model-x', client=stub_client).mode -> 'real'
+    Example: GroqBackend('k', 'm', http_post=stub_post).mode -> 'real'
     """
 
     mode = "real"
@@ -368,48 +401,130 @@ class GeminiBackend:
         api_key: str,
         model: str,
         *,
+        reasoning_effort: str = "low",
         native_schema: bool = True,
         timeout_s: float = 60.0,
-        client: Any | None = None,
+        http_post: Callable[..., Any] | None = None,
+        base_url: str = "https://api.groq.com/openai/v1",
+        include_reasoning: bool = False,
     ) -> None:
         self.model = model
+        self._api_key = api_key
+        self._reasoning_effort = reasoning_effort
         self._native_schema = native_schema
-        self._config_cls: Any = SimpleNamespace
-        if client is not None:
-            self._client = client
-            return
-        genai = importlib.import_module("google.genai")
-        types = importlib.import_module("google.genai.types")
-        self._config_cls = types.GenerateContentConfig
-        http_opts = types.HttpOptions(timeout=max(1, int(timeout_s * 1000)))
-        self._client = genai.Client(api_key=api_key, http_options=http_opts)
+        self._timeout_s = timeout_s
+        self._base_url = base_url
+        self._include_reasoning = include_reasoning
+        if http_post is None:
+            try:
+                http_post = importlib.import_module("requests").post
+            except ImportError as exc:
+                raise LLMConfigError(
+                    "requests is not installed; "
+                    "run: python -m pip install -r backend/requirements.txt"
+                ) from exc
+        self._post = http_post
 
-    def _build_config(self, request: LLMRequest, json_schema: type[BaseModel] | None) -> Any:
-        """Build GenerateContentConfig (or attribute stub) from request parameters."""
-        cfg: dict[str, Any] = {"temperature": request.temperature}
-        if request.system is not None:
-            cfg["system_instruction"] = request.system
+    # @feature X1  GroqBackend.cache_options - backend settings that change the answer
+    # @tests   backend/tests/common/test_llm_backends.py
+    # @demo    make demo F=X1
+    def cache_options(self) -> dict[str, Any]:
+        """Return reasoning_effort, native_schema and include_reasoning (part of the key)."""
+        return {
+            "reasoning_effort": self._reasoning_effort,
+            "native_schema": self._native_schema,
+            "include_reasoning": self._include_reasoning,
+        }
+
+    def _messages(
+        self, request: LLMRequest, json_schema: type[BaseModel] | None
+    ) -> list[dict[str, str]]:
+        """Build the system message (when not empty) and the user message."""
+        system = request.system or ""
+        if json_schema is not None:
+            schema_text = json.dumps(json_schema.model_json_schema(), ensure_ascii=False)
+            sentence = _JSON_SENTENCE + schema_text
+            system = f"{system}\n\n{sentence}" if system else sentence
+        messages = [{"role": "system", "content": system}] if system else []
+        messages.append({"role": "user", "content": request.prompt})
+        return messages
+
+    def _response_format(self, json_schema: type[BaseModel]) -> dict[str, Any]:
+        """Return the json_schema (best effort, strict False) or json_object format."""
+        if not self._native_schema:
+            return {"type": "json_object"}
+        name = re.sub(r"[^A-Za-z0-9_-]", "", json_schema.__name__)[:64] or "schema"
+        return {
+            "type": "json_schema",
+            "json_schema": {
+                "name": name,
+                "strict": False,
+                "schema": json_schema.model_json_schema(),
+            },
+        }
+
+    def _payload(self, request: LLMRequest, json_schema: type[BaseModel] | None) -> dict[str, Any]:
+        """Build the JSON body of the chat completion request."""
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": self._messages(request, json_schema),
+            "temperature": request.temperature,
+            "reasoning_effort": self._reasoning_effort,
+            "include_reasoning": self._include_reasoning,
+        }
         if request.max_output_tokens is not None:
-            cfg["max_output_tokens"] = request.max_output_tokens
-        if self._native_schema and json_schema is not None:
-            cfg["response_mime_type"] = "application/json"
-            cfg["response_schema"] = json_schema
-        return self._config_cls(**cfg)
+            payload["max_completion_tokens"] = request.max_output_tokens
+        if json_schema is not None:
+            payload["response_format"] = self._response_format(json_schema)
+        return payload
 
-    # @feature X1  GeminiBackend.complete - call Gemini models.generate_content
+    def _read_body(self, response: Any) -> dict[str, Any]:
+        """Return the decoded JSON body of a 2xx reply or raise BackendError('server')."""
+        try:
+            body = response.json()
+        except ValueError:
+            raise BackendError("server", "Groq returned a body that is not valid JSON.") from None
+        if not isinstance(body, dict) or not body.get("choices"):
+            raise BackendError("server", "Groq returned a reply without choices.")
+        return body
+
+    def _to_raw(self, body: dict[str, Any]) -> RawResponse:
+        """Extract text and token counts; raise BackendError('empty') for an empty answer."""
+        choice = body["choices"][0]
+        text = (choice.get("message") or {}).get("content") or ""
+        if not text.strip():
+            hint = _LENGTH_HINT if choice.get("finish_reason") == "length" else ""
+            raise BackendError("empty", "Groq returned an empty answer." + hint)
+        usage = body.get("usage") or {}
+        tokens_in, tokens_out = usage.get("prompt_tokens"), usage.get("completion_tokens")
+        return RawResponse(
+            text=text,
+            tokens_in=tokens_in if isinstance(tokens_in, int) else None,
+            tokens_out=tokens_out if isinstance(tokens_out, int) else None,
+        )
+
+    # @feature X1  GroqBackend.complete - one POST to /chat/completions
     # @tests   backend/tests/common/test_llm_backends.py
     # @demo    make demo F=X1
     def complete(self, request: LLMRequest, *, json_schema: type[BaseModel] | None) -> RawResponse:
-        """Execute one Gemini generate_content call and map errors cleanly."""
-        config = self._build_config(request, json_schema)
+        """Send ONE chat completion request and return the text with token counts.
+
+        Raises BackendError of kind rate_limit, quota_daily, server, network, client,
+        empty or unknown. The API key never appears in a message.
+        Example: backend.complete(LLMRequest(task='t', prompt='p'), json_schema=None).text
+        """
+        headers = {"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"}
         try:
-            response = self._client.models.generate_content(
-                model=self.model, contents=request.prompt, config=config
+            response = self._post(
+                self._base_url + "/chat/completions",
+                headers=headers,
+                json=self._payload(request, json_schema),
+                timeout=self._timeout_s,
             )
         except Exception as exc:
-            raise _classify_error(exc) from exc
-        text = getattr(response, "text", None) or ""
-        if not text.strip():
-            raise BackendError("empty", "Gemini returned an empty response.")
-        tokens_in, tokens_out = _extract_usage(response)
-        return RawResponse(text=text, tokens_in=tokens_in, tokens_out=tokens_out)
+            raise _classify_exception(exc, self._api_key) from exc
+        if response.status_code >= 400:
+            raise _classify_http(
+                response.status_code, response.headers, response.text, self._api_key
+            )
+        return self._to_raw(self._read_body(response))
