@@ -438,7 +438,7 @@ def test_rate_limiter_spacing_and_cache_hit_bypass(db_path: Path) -> None:
 def test_secret_redaction_in_log_and_db(db_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """Configured secrets are replaced with [REDACTED] in call_log and never logged."""
     caplog.set_level(logging.INFO, logger="jurideazor.llm")
-    secret = "AIzaFAKE_SECRET_TOKEN_12345"
+    secret = "gsk" + "_" + "FAKE_SECRET_TOKEN_12345"
     backend = FlakyBackend(FakeBackend(), [BackendError("client", f"invalid key {secret}")])
     gw = LLMGateway(backend, db_path=db_path, secrets=(secret,))
 
@@ -460,17 +460,17 @@ def test_factory_safety_checks_and_singleton(db_path: Path, tmp_path: Path) -> N
 
     with pytest.raises(LLMConfigError):
         make_gateway(
-            Settings(llm_mode="real", env="dev", gemini_api_key=None, llm_model="m"),
+            Settings(llm_mode="real", env="dev", groq_api_key=None, llm_model="m"),
             db_path=db_path,
         )
     with pytest.raises(LLMConfigError):
         make_gateway(
-            Settings(llm_mode="real", env="test", gemini_api_key="k", llm_model="m"),
+            Settings(llm_mode="real", env="test", groq_api_key="k", llm_model="m"),
             db_path=db_path,
         )
     with pytest.raises(LLMConfigError):
         make_gateway(
-            Settings(llm_mode="real", env="dev", gemini_api_key="k", llm_model=""),
+            Settings(llm_mode="real", env="dev", groq_api_key="k", llm_model=""),
             db_path=db_path,
         )
 
@@ -552,14 +552,14 @@ def test_cli_stats_and_ping_behavior(
 
     monkeypatch.setattr(
         "app.common.llm_gateway.get_settings",
-        lambda: Settings(llm_mode="real", env="dev", gemini_api_key=None, llm_model=""),
+        lambda: Settings(llm_mode="real", env="dev", groq_api_key=None, llm_model=""),
     )
     assert main(["ping", "--db", str(db_path)]) == 2
     assert "Configuration error:" in capsys.readouterr().err
 
     monkeypatch.setattr(
         "app.common.llm_gateway.get_settings",
-        lambda: Settings(llm_mode="real", env="dev", gemini_api_key="k", llm_model="m"),
+        lambda: Settings(llm_mode="real", env="dev", groq_api_key="k", llm_model="m"),
     )
     monkeypatch.setattr(
         "app.common.llm_gateway.make_gateway",

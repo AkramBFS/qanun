@@ -23,7 +23,7 @@ class LLMConfigError(LLMError):
 
     Inputs: a message telling the user what to fix.
     Outputs: an exception.
-    Example: raise LLMConfigError("put GEMINI_API_KEY in .env")
+    Example: raise LLMConfigError("put GROQ_API_KEY in .env")
     """
 
 

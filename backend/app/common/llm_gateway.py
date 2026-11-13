@@ -543,15 +543,15 @@ def _build_backend(settings: Settings) -> LLMBackend:
         return FakeBackend()
     if settings.env == "test":
         raise LLMConfigError("Real model calls are forbidden in the test environment (ENV=test).")
-    if not settings.gemini_api_key or not settings.llm_model:
+    if not settings.groq_api_key or not settings.llm_model:
         raise LLMConfigError(
-            "Real mode needs GEMINI_API_KEY and LLM_MODEL: put them in .env "
+            "Real mode needs GROQ_API_KEY and LLM_MODEL: put them in .env "
             "(the model name is announced by the teacher)."
         )
     from app.common.llm_backends import GeminiBackend
 
     return GeminiBackend(
-        settings.gemini_api_key,
+        settings.groq_api_key,
         settings.llm_model,
         native_schema=settings.llm_native_schema,
         timeout_s=settings.llm_timeout_s,
@@ -582,7 +582,7 @@ def make_gateway(
     params: dict[str, Any] = {
         "min_interval_s": settings.llm_min_interval_s,
         "max_retries": settings.llm_max_retries,
-        "secrets": (settings.gemini_api_key,) if settings.gemini_api_key else (),
+        "secrets": (settings.groq_api_key,) if settings.groq_api_key else (),
     }
     params.update(overrides)
     return LLMGateway(chosen, db_path=database, **params)
@@ -668,7 +668,7 @@ def _cmd_ping(db_arg: Path | None) -> int:
     if settings.llm_mode != "real":
         print(
             f"Refusing llm-ping: LLM_MODE is {settings.llm_mode!r}; "
-            "real ping requires LLM_MODE=real with GEMINI_API_KEY and LLM_MODEL.",
+            "real ping requires LLM_MODE=real with GROQ_API_KEY and LLM_MODEL.",
             file=sys.stderr,
         )
         return 2

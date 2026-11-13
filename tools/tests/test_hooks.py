@@ -91,3 +91,20 @@ def test_forbid_secrets_api_key(tmp_path: Path) -> None:
     secret_file.write_text(f"KEY = '{fake_key}'\n", encoding="utf-8")
     errors = check_file(str(secret_file))
     assert any("Google API key pattern" in e for e in errors)
+
+
+def test_forbid_secrets_groq_key_rejected(tmp_path: Path) -> None:
+    """A file holding a Groq-style key is rejected (key built by concatenation)."""
+    secret_file = tmp_path / "leaked_groq.txt"
+    fake_key = "gsk" + "_" + "0" * 40
+    secret_file.write_text(f"KEY = '{fake_key}'\n", encoding="utf-8")
+    errors = check_file(str(secret_file))
+    assert any("Groq API key pattern" in e for e in errors)
+
+
+def test_forbid_secrets_short_gsk_text_accepted(tmp_path: Path) -> None:
+    """A short gsk_ text is not a key and is accepted; .env is still rejected."""
+    harmless = tmp_path / "harmless.txt"
+    harmless.write_text("example: gsk_short\n", encoding="utf-8")
+    assert check_file(str(harmless)) == []
+    assert any(".env must never be committed" in e for e in check_file(".env"))

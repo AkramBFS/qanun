@@ -7,6 +7,7 @@ from pathlib import Path
 
 # Constructed to avoid matching the regex pattern definition itself
 GEMINI_KEY_PATTERN = re.compile(r"AIza" + r"[A-Za-z0-9_-]{35}")
+GROQ_KEY_PATTERN = re.compile(r"gsk" + r"_[A-Za-z0-9]{20,}")
 FORBIDDEN_EXTENSIONS = {".sqlite", ".sqlite3", ".db"}
 
 
@@ -44,6 +45,10 @@ def check_file(file_path_str: str) -> list[str]:
             if GEMINI_KEY_PATTERN.search(content):
                 errors.append(
                     f"Secret detected in '{file_path_str}': contains Google API key pattern (AIza...)."
+                )
+            if GROQ_KEY_PATTERN.search(content):
+                errors.append(
+                    f"Secret detected in '{file_path_str}': contains Groq API key pattern (gsk_...)."
                 )
         except OSError:
             pass
