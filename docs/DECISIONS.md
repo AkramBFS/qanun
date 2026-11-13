@@ -84,6 +84,22 @@ This document records the architectural and engineering decisions for Jurideazor
 
 ---
 
+### D-008: Common model is Groq openai/gpt-oss-120b
+- **Status**: Accepted (supersedes the Gemini statements of D-007 and the CDC)
+- **Context**: The course replaced Gemini with `openai/gpt-oss-120b` served via Groq's OpenAI-compatible HTTP API under strict per-account free-tier quotas (30 requests/minute, 1,000 requests/day, ~8,000 tokens/minute, 200,000 tokens/day, and prompts kept under ~4,000 tokens).
+- **Decision**: Rework Feature X1 (`app.common.llm_gateway`, `llm_backends`, `llm_budget`, `config`, `repository`) around Groq as follows:
+  1. *HTTP adapter with `requests` (no SDK)*: `GroqBackend` calls `/chat/completions` directly via lazily imported `requests.post`; no provider SDK is installed because the API is standard HTTP JSON and `LLM_MODE=fake` imports zero HTTP libraries.
+  2. *`json_schema` best-effort mode with `LLM_NATIVE_SCHEMA` fallback*: structured requests send `response_format={"type": "json_schema", "json_schema": {"name": ..., "strict": False, "schema": ...}}` by default and include the schema instruction in the system message, falling back to `{"type": "json_object"}` when `LLM_NATIVE_SCHEMA=0`.
+  3. *Reasoning effort `low` and completion cap*: default `LLM_REASONING_EFFORT=low` (`include_reasoning=False`) and `LLM_MAX_COMPLETION_TOKENS=1500` because reasoning tokens count against both completion length and the 8,000 TPM / 200,000 TPD limits.
+  4. *Local daily and per-minute budgets with safety margins*: `BudgetLimiter` enforces `LLM_MIN_INTERVAL_S=2.5` (30 RPM margin) and sliding-window `LLM_TPM_LIMIT=7000` (8,000 TPM margin), settling with actual reported tokens; the gateway daily guard enforces `LLM_DAILY_REQUESTS=900` (1,000 RPD margin) and `LLM_DAILY_TOKENS=180000` (200,000 TPD margin) over 24 hours of `llm_call_log`, logging one warning at 80%.
+  5. *`PromptTooLarge` enforced in all modes*: `estimate_tokens(system + prompt + schema)` above `LLM_MAX_PROMPT_TOKENS` (4,000) fails fast in both `fake` and `real` modes so oversized prompts are caught offline in CI.
+  6. *Cache key v2 with backend options*: `_canonical_payload` (`v: 2`) incorporates `backend.cache_options()` and the resolved effective `max_output_tokens`.
+  7. *Shared cache export and import*: `llm-cache-export` and `llm-cache-import` exchange public-text `llm_cache` entries as sorted, deterministic LF JSON Lines (`data/llm_cache/llm_cache.jsonl`) using insert-if-absent semantics. *Rejected alternatives*: sharing personal `gsk_` API keys across teammates (forbidden by security and course rules), or sharing a single binary SQLite database file in Git (causes merge conflicts and leaks local state).
+  8. *`quota_daily` is terminal*: a 429 response indicating a daily limit (`per day`, `TPD`, `RPD`) maps to `BackendError('quota_daily')` and immediately raises `QuotaExhausted` with no sleep or retry; non-daily 429s retry at most `LLM_MAX_RETRIES` (default 2, max 3). Never switch model or provider.
+- **Consequences**: Automated tests and CI remain 100% offline with zero network calls; real-mode spending is bounded per minute and per day per personal key; team members reuse real answers safely via Git-tracked JSON Lines.
+
+---
+
 ## Pending Decisions
 
 - **P-001: Effective-date rule for amendments**
