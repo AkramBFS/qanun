@@ -25,7 +25,7 @@ Regenerate using `python tools/run.py index` (do not edit manually).
 | F4.3 | RRF fusion | frontend/src/components/turn/TurnOutcomes.jsx:279 | frontend/tests/TurnOutcomes.test.jsx | npm run dev |
 | F4.4 | ontology expansion | - | - | - |
 | F4.5 | graph expansion and norm ranking | - | - | - |
-| F4.6 | retrieval evaluation | - | - | - |
+| F4.6 | retrieval evaluation | backend/app/f4_retrieval/f4_6_metrics.py:7<br>backend/app/f4_retrieval/f4_6_metrics.py:37<br>backend/app/f4_retrieval/f4_6_metrics.py:60<br>backend/app/f4_retrieval/f4_6_metrics.py:93<br>backend/app/f4_retrieval/f4_6_metrics.py:127<br>backend/app/f4_retrieval/f4_6_metrics.py:158 | backend/tests/f4_retrieval/test_metrics.py | make demo F=F4.6 |
 | F5.1 | query analysis | - | - | - |
 | F5.2 | generation | - | - | - |
 | F5.3 | verifier | frontend/src/components/pane/WorkbenchTabs.jsx:677 | frontend/tests/WorkbenchTabs.test.jsx | npm run dev |
