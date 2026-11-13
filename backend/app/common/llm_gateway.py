@@ -24,7 +24,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.common.config import Settings, get_settings, resolve_db_path
 from app.common.db import connect
-from app.common.llm_backends import FakeBackend, LLMBackend
+from app.common.llm_backends import FakeBackend, GroqBackend, LLMBackend
 from app.common.llm_budget import BudgetLimiter, estimate_tokens
 from app.common.llm_types import (
     BackendError,
@@ -613,21 +613,21 @@ class LLMGateway:
 
 
 def _build_backend(settings: Settings) -> LLMBackend:
-    """Return FakeBackend in fake mode, or build the real adapter after safety checks."""
+    """Return FakeBackend in fake mode, or build the Groq adapter after safety checks."""
     if settings.llm_mode != "real":
         return FakeBackend()
     if settings.env == "test":
         raise LLMConfigError("Real model calls are forbidden in the test environment (ENV=test).")
     if not settings.groq_api_key or not settings.llm_model:
         raise LLMConfigError(
-            "Real mode needs GROQ_API_KEY and LLM_MODEL: put them in .env "
-            "(the model name is announced by the teacher)."
+            "Real mode needs GROQ_API_KEY and LLM_MODEL: put GROQ_API_KEY in .env "
+            "(your personal key, starting with gsk_); the model is openai/gpt-oss-120b, "
+            "announced by the course."
         )
-    from app.common.llm_backends import GeminiBackend
-
-    return GeminiBackend(
+    return GroqBackend(
         settings.groq_api_key,
         settings.llm_model,
+        reasoning_effort=settings.llm_reasoning_effort,
         native_schema=settings.llm_native_schema,
         timeout_s=settings.llm_timeout_s,
     )
@@ -657,6 +657,11 @@ def make_gateway(
     params: dict[str, Any] = {
         "min_interval_s": settings.llm_min_interval_s,
         "max_retries": settings.llm_max_retries,
+        "tpm_limit": settings.llm_tpm_limit,
+        "daily_requests": settings.llm_daily_requests,
+        "daily_tokens": settings.llm_daily_tokens,
+        "max_prompt_tokens": settings.llm_max_prompt_tokens,
+        "default_max_output_tokens": settings.llm_max_completion_tokens,
         "secrets": (settings.groq_api_key,) if settings.groq_api_key else (),
     }
     params.update(overrides)

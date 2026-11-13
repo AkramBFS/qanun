@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.common.config import Settings
 from app.common.db import connect
-from app.common.llm_backends import FakeBackend, FlakyBackend
+from app.common.llm_backends import FakeBackend, FlakyBackend, GroqBackend
 from app.common.llm_budget import BudgetLimiter
 from app.common.llm_gateway import (
     LLMGateway,
@@ -453,7 +453,7 @@ def test_factory_safety_checks_and_singleton(db_path: Path, tmp_path: Path) -> N
     gw = make_gateway(Settings(), db_path=db_path)
     assert gw.generate_text(LLMRequest(task="t", prompt="hi")).text.startswith("[FAKE:t]")
 
-    with pytest.raises(LLMConfigError):
+    with pytest.raises(LLMConfigError, match="GROQ_API_KEY"):
         make_gateway(
             Settings(llm_mode="real", env="dev", groq_api_key=None, llm_model="m"),
             db_path=db_path,
@@ -484,7 +484,7 @@ def test_factory_safety_checks_and_singleton(db_path: Path, tmp_path: Path) -> N
 
 
 def test_concurrency_40_requests_and_no_sdk_import(db_path: Path) -> None:
-    """Eight threads running 5 requests each produce 40 call_log rows; SDK stays unimported."""
+    """Eight threads running 5 requests each produce 40 call_log rows; requests stays unimported."""
     gw = LLMGateway(FakeBackend(), db_path=db_path, tpm_limit=100000)
 
     def _worker(tid: int) -> None:
@@ -507,7 +507,7 @@ def test_concurrency_40_requests_and_no_sdk_import(db_path: Path) -> None:
         "from app.common.config import Settings; "
         "from app.common.llm_gateway import make_gateway; "
         "make_gateway(Settings(), db_path=Path('unused.sqlite')); "
-        "assert 'google.genai' not in sys.modules"
+        "assert 'requests' not in sys.modules"
     )
     proc = subprocess.run(
         [sys.executable, "-c", code],
@@ -787,3 +787,46 @@ def test_repair_prompt_is_truncated(db_path: Path) -> None:
     assert "TAILPREV" not in repair
     assert "A" * 4000 in repair
     assert "B" * 2000 in repair
+
+
+def test_real_mode_factory_builds_groq_gateway(db_path: Path) -> None:
+    """Real settings give a GroqBackend and pass every limit from the settings."""
+    fake_key = "gsk" + "_" + "FakeKeyForFactory0123456"
+    settings = Settings(
+        llm_mode="real",
+        env="dev",
+        groq_api_key=fake_key,
+        llm_model="openai/gpt-oss-120b",
+        llm_min_interval_s=3.0,
+        llm_max_retries=1,
+        llm_tpm_limit=5000,
+        llm_daily_requests=50,
+        llm_daily_tokens=20000,
+        llm_max_prompt_tokens=900,
+        llm_max_completion_tokens=321,
+        llm_reasoning_effort="high",
+        llm_native_schema=False,
+    )
+    gw = make_gateway(settings, db_path=db_path)
+    backend = gw._backend
+    assert isinstance(backend, GroqBackend)
+    assert (backend.mode, backend.model) == ("real", "openai/gpt-oss-120b")
+    assert backend.cache_options() == {
+        "reasoning_effort": "high",
+        "native_schema": False,
+        "include_reasoning": False,
+    }
+    assert gw._max_retries == 1
+    assert gw._limits.daily_requests == 50
+    assert gw._limits.daily_tokens == 20000
+    assert gw._limits.max_prompt_tokens == 900
+    assert gw._limits.default_max_output_tokens == 321
+    assert gw._secrets == (fake_key,)
+
+
+def test_real_mode_factory_rejects_empty_model(db_path: Path) -> None:
+    """An empty model name is refused in real mode."""
+    with pytest.raises(LLMConfigError):
+        make_gateway(
+            Settings(llm_mode="real", env="dev", groq_api_key="k", llm_model=""), db_path=db_path
+        )
