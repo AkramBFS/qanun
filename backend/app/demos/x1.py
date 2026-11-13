@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from app.common.db import connect
 from app.common.llm_backends import FakeBackend, FlakyBackend
 from app.common.llm_gateway import LLMGateway
-from app.common.llm_types import BackendError, LLMRequest
+from app.common.llm_types import BackendError, LLMRequest, PromptTooLarge
 from app.common.migrate import db_init
 from app.common.prompts import load_prompt, prompt_label, render_prompt
 from app.common.repository import llm_call_stats
@@ -93,8 +93,18 @@ def _demo_retry_and_stats(db_path: Path, gw: LLMGateway) -> None:
     print(f"   DB llm_call_stats rows ({len(rows)}): {rows}")
 
 
+def _demo_prompt_too_large(db_path: Path) -> None:
+    """Step 7: show PromptTooLarge guard on an oversized FAKE prompt."""
+    gw_size = LLMGateway(FakeBackend(), db_path=db_path)
+    long_prompt = "FAKE " * 3000
+    try:
+        gw_size.generate_text(LLMRequest(task="demo_large", prompt=long_prompt))
+    except PromptTooLarge as exc:
+        print(f"7) PromptTooLarge guard: {str(exc)[:90]}...")
+
+
 def main() -> int:
-    """Run offline 6-step demonstration of the LLM gateway and clean up temp storage."""
+    """Run offline 7-step demonstration of the LLM gateway and clean up temp storage."""
     print("=== [Jurideazor] Feature X1 Demo: LLM Gateway ===")
     with tempfile.TemporaryDirectory() as tmp_dir:
         root = Path(tmp_dir)
@@ -103,6 +113,7 @@ def main() -> int:
         print(f"1) Initialized temp SQLite database: {db_path.name}")
         gw = _demo_prompt_and_cache(root, db_path)
         _demo_retry_and_stats(db_path, gw)
+        _demo_prompt_too_large(db_path)
     print("Temporary demo DB removed cleanly.")
     print("X1 demo finished")
     return 0
