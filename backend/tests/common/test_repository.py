@@ -22,11 +22,14 @@ from app.common.repository import (
     insert_source_document,
     insert_structural_unit,
     insert_text_relation,
+    llm_cache_all,
     llm_cache_get,
+    llm_cache_insert_if_absent,
     llm_cache_put,
     llm_call_log_insert,
     llm_call_stats,
     llm_real_call_total,
+    llm_usage_since,
     rebuild_fts,
     resolve_article_ref,
 )
@@ -540,3 +543,64 @@ def test_llm_call_log_check_constraints(repo_db: sqlite3.Connection) -> None:
         _log(repo_db, "alpha", "bogus", hit=False, calls=1, tin=None, tout=None)
     with pytest.raises(sqlite3.IntegrityError):
         _log(repo_db, "alpha", "fake", hit=False, calls=1, tin=None, tout=None, status="bogus")
+
+
+def _raw_log(
+    conn: sqlite3.Connection, mode: str, age: str, calls: int, tin: int | None, tout: int | None
+) -> None:
+    """Insert a call-log row with an explicit created_at (SQLite datetime modifier)."""
+    conn.execute(
+        "INSERT INTO llm_call_log (created_at, task, model, mode, cache_hit, backend_calls, "
+        "tokens_in, tokens_out, latency_ms, status, error) "
+        "VALUES (datetime('now', ?), 't', 'm', ?, 0, ?, ?, ?, 1, 'ok', NULL);",
+        (age, mode, calls, tin, tout),
+    )
+    conn.commit()
+
+
+def test_llm_usage_since_window_and_mode(repo_db: sqlite3.Connection) -> None:
+    """Usage sums calls and tokens inside the window, for one mode only."""
+    assert llm_usage_since(repo_db, hours=24, mode="real") == {"requests": 0, "tokens": 0}
+    _raw_log(repo_db, "real", "-1 hours", 2, 100, 50)
+    _raw_log(repo_db, "real", "-23 hours", 1, 10, None)
+    _raw_log(repo_db, "real", "-25 hours", 5, 1000, 1000)  # outside the window
+    _raw_log(repo_db, "fake", "-1 hours", 7, 70, 70)  # other mode
+    assert llm_usage_since(repo_db, hours=24, mode="real") == {"requests": 3, "tokens": 160}
+    assert llm_usage_since(repo_db, hours=24, mode="fake") == {"requests": 7, "tokens": 140}
+    assert llm_usage_since(repo_db, hours=48, mode="real") == {"requests": 8, "tokens": 2160}
+
+
+def _cache_row(key: str, response: str = "r") -> dict[str, object]:
+    """Build the keyword arguments of one FAKE cache row."""
+    return {
+        "cache_key": key,
+        "model": "m",
+        "prompt_hash": "h",
+        "response": response,
+        "tokens_in": 1,
+        "tokens_out": None,
+    }
+
+
+def test_llm_cache_all_is_ordered_by_key(repo_db: sqlite3.Connection) -> None:
+    """llm_cache_all returns rows ordered by cache_key with the six columns."""
+    for key in ("b", "c", "a"):
+        llm_cache_put(repo_db, **_cache_row(key))
+    rows = llm_cache_all(repo_db)
+    assert [r["cache_key"] for r in rows] == ["a", "b", "c"]
+    assert set(rows[0]) == {
+        "cache_key",
+        "model",
+        "prompt_hash",
+        "response",
+        "tokens_in",
+        "tokens_out",
+    }
+
+
+def test_llm_cache_insert_if_absent_never_overwrites(repo_db: sqlite3.Connection) -> None:
+    """The first insert returns True, the second False and the old response stays."""
+    assert llm_cache_insert_if_absent(repo_db, **_cache_row("k", "first")) is True
+    assert llm_cache_insert_if_absent(repo_db, **_cache_row("k", "second")) is False
+    repo_db.commit()
+    assert llm_cache_get(repo_db, "k")["response"] == "first"

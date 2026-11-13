@@ -870,3 +870,69 @@ def llm_real_call_total(conn: sqlite3.Connection) -> int:
         "SELECT COALESCE(SUM(backend_calls), 0) FROM llm_call_log WHERE mode = 'real';"
     ).fetchone()
     return int(row[0])
+
+
+# @feature X1  llm_usage_since - requests and tokens used in the last hours (daily guard)
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X1
+def llm_usage_since(conn: sqlite3.Connection, *, hours: int, mode: str) -> dict[str, int]:
+    """Sum backend calls and tokens of llm_call_log rows of one mode in a time window.
+
+    Inputs: connection, window length in hours, mode ('fake' or 'real').
+    Outputs: dict with requests (sum of backend_calls) and tokens (tokens_in plus
+        tokens_out, NULL counted as 0); both 0 when there are no rows.
+    Example: llm_usage_since(conn, hours=24, mode='real') -> {'requests': 0, 'tokens': 0}
+    """
+    row = conn.execute(
+        "SELECT COALESCE(SUM(backend_calls), 0), "
+        "COALESCE(SUM(COALESCE(tokens_in, 0) + COALESCE(tokens_out, 0)), 0) "
+        "FROM llm_call_log WHERE mode = ? AND created_at >= datetime('now', ?);",
+        (mode, f"-{int(hours)} hours"),
+    ).fetchone()
+    return {"requests": int(row[0]), "tokens": int(row[1])}
+
+
+# @feature X1  llm_cache_all - every cache row, ordered by key (for export)
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X1
+def llm_cache_all(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Return every llm_cache row ordered by cache_key.
+
+    Inputs: connection. Outputs: list of dicts with cache_key, model, prompt_hash,
+        response, tokens_in, tokens_out.
+    Example: llm_cache_all(conn) -> []
+    """
+    rows = conn.execute(
+        "SELECT cache_key, model, prompt_hash, response, tokens_in, tokens_out "
+        "FROM llm_cache ORDER BY cache_key;"
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+# @feature X1  llm_cache_insert_if_absent - add a cache row without overwriting
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X1
+def llm_cache_insert_if_absent(
+    conn: sqlite3.Connection,
+    *,
+    cache_key: str,
+    model: str,
+    prompt_hash: str,
+    response: str,
+    tokens_in: int | None,
+    tokens_out: int | None,
+) -> bool:
+    """Insert a cache row unless the key exists; never overwrite. The caller commits.
+
+    Inputs: connection and the six cache columns.
+    Outputs: True when a row was inserted, False when the key already existed.
+    Example: llm_cache_insert_if_absent(conn, cache_key='k', model='m', prompt_hash='h',
+        response='r', tokens_in=None, tokens_out=None) -> True
+    """
+    cur = conn.execute(
+        "INSERT OR IGNORE INTO llm_cache "
+        "(cache_key, model, prompt_hash, response, tokens_in, tokens_out) "
+        "VALUES (?, ?, ?, ?, ?, ?);",
+        (cache_key, model, prompt_hash, response, tokens_in, tokens_out),
+    )
+    return cur.rowcount == 1

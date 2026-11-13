@@ -1,8 +1,8 @@
 """LLM gateway: the single door for every generative-model call (Feature X1).
 
-Responsibilities: response cache, rate limiting, retries with back-off, JSON
-validation with one repair call, a call log and in-memory call counters.
-Nothing here imports the model SDK; the real adapter is built lazily by make_gateway.
+Responsibilities: response cache, size check, daily and per-minute budgets, retries with
+back-off, JSON validation with one repair call, a call log and in-memory call counters.
+Nothing here imports an HTTP or model library; the real adapter is built by make_gateway.
 """
 
 import argparse
@@ -25,14 +25,17 @@ from pydantic import BaseModel, ValidationError
 from app.common.config import Settings, get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.llm_backends import FakeBackend, LLMBackend
+from app.common.llm_budget import BudgetLimiter, estimate_tokens
 from app.common.llm_types import (
     BackendError,
     BackendUnavailable,
+    DailyBudgetExceeded,
     InvalidModelOutput,
     LLMConfigError,
     LLMError,
     LLMRequest,
     LLMResult,
+    PromptTooLarge,
     QuotaExhausted,
     RawResponse,
 )
@@ -42,6 +45,7 @@ from app.common.repository import (
     llm_call_log_insert,
     llm_call_stats,
     llm_real_call_total,
+    llm_usage_since,
 )
 
 _logger = logging.getLogger("jurideazor.llm")
@@ -74,18 +78,20 @@ def _canonical_payload(
     prompt: str,
     temperature: float,
     max_output_tokens: int | None,
+    options: dict[str, Any],
     schema: dict[str, Any] | None,
     prompt_version: str | None,
 ) -> str:
-    """Return the canonical JSON string whose sha256 is the cache key."""
+    """Return the canonical JSON string whose sha256 is the cache key (payload version 2)."""
     payload = {
-        "v": 1,
+        "v": 2,
         "kind": kind,
         "model": model,
         "system": system,
         "prompt": prompt,
         "temperature": temperature,
         "max_output_tokens": max_output_tokens,
+        "options": options,
         "schema": schema,
         "prompt_version": prompt_version,
     }
@@ -103,17 +109,19 @@ def compute_cache_key(
     prompt: str,
     temperature: float,
     max_output_tokens: int | None,
+    options: dict[str, Any],
     schema: dict[str, Any] | None,
     prompt_version: str | None,
 ) -> str:
-    """Return the sha256 hex of the canonical request description.
+    """Return the sha256 hex of the canonical request description (version 2).
 
     Inputs: kind ('text', 'json' or 'json_repair'), model, system, prompt, temperature,
-        max_output_tokens, schema (a JSON Schema dict or None), prompt_version.
-    Outputs: 64-character hex string. The model name is part of the key, so fake and
-        real entries never collide.
+        max_output_tokens (the effective value), options (the backend's cache_options),
+        schema (a JSON Schema dict or None), prompt_version.
+    Outputs: 64-character hex string. The model name and backend options are part of the
+        key, so fake and real entries, or two reasoning efforts, never collide.
     Example: compute_cache_key(kind='text', model='m', system=None, prompt='p',
-        temperature=0.0, max_output_tokens=None, schema=None, prompt_version=None)
+        temperature=0.0, max_output_tokens=None, options={}, schema=None, prompt_version=None)
     """
     canonical = _canonical_payload(
         kind=kind,
@@ -122,49 +130,11 @@ def compute_cache_key(
         prompt=prompt,
         temperature=temperature,
         max_output_tokens=max_output_tokens,
+        options=options,
         schema=schema,
         prompt_version=prompt_version,
     )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-
-
-# @feature X1  RateLimiter - spaces real backend calls by a minimum interval
-# @tests   backend/tests/common/test_llm_gateway.py
-# @demo    make demo F=X1
-class RateLimiter:
-    """Thread-safe limiter enforcing a minimum delay between two backend calls.
-
-    Inputs: min_interval_s, an injectable clock and an injectable sleep.
-    Outputs: wait() sleeps if needed and returns the seconds waited.
-    Example: RateLimiter(4.0, time.monotonic, time.sleep).wait() -> 0.0 the first time
-    """
-
-    def __init__(
-        self,
-        min_interval_s: float,
-        clock: Callable[[], float],
-        sleep: Callable[[float], None],
-    ) -> None:
-        self._min_interval_s = min_interval_s
-        self._clock = clock
-        self._sleep = sleep
-        self._lock = threading.Lock()
-        self._last: float | None = None
-
-    # @feature X1  RateLimiter.wait - enforce minimum delay between calls
-    # @tests   backend/tests/common/test_llm_gateway.py
-    # @demo    make demo F=X1
-    def wait(self) -> float:
-        """Sleep until min_interval_s has passed since the previous call; return the wait."""
-        with self._lock:
-            now = self._clock()
-            wait_s = 0.0
-            if self._last is not None:
-                wait_s = max(0.0, self._last + self._min_interval_s - now)
-            if wait_s > 0:
-                self._sleep(wait_s)
-            self._last = self._clock()
-            return wait_s
 
 
 @dataclass
@@ -189,6 +159,16 @@ class _Fetched:
 
     text: str
     cache_key: str
+
+
+@dataclass(frozen=True)
+class _Limits:
+    """Size and daily budget limits of one gateway (private)."""
+
+    daily_requests: int
+    daily_tokens: int
+    max_prompt_tokens: int
+    default_max_output_tokens: int
 
 
 def _extract_json(text: str) -> tuple[object | None, str]:
@@ -233,7 +213,7 @@ def _try_parse(text: str, schema: type[BaseModel]) -> tuple[BaseModel | None, st
 def _repair_prompt(original_prompt: str, previous: str, reason: str) -> str:
     """Build the exact repair prompt text."""
     return _REPAIR_TEMPLATE.format(
-        reason=reason, original=original_prompt[:8000], previous=previous[:4000]
+        reason=reason, original=original_prompt[:4000], previous=previous[:2000]
     )
 
 
@@ -252,7 +232,11 @@ class LLMGateway:
         backend: Any LLMBackend (fake, flaky or real).
         db_path: SQLite file holding llm_cache and llm_call_log (a short-lived
             connection is opened per operation; none is kept on the object).
-        min_interval_s, max_retries, base_delay_s, max_delay_s: limiter and retry policy.
+        min_interval_s, tpm_limit: spacing and tokens-per-minute budget of the limiter.
+        max_retries, base_delay_s, max_delay_s: retry policy.
+        daily_requests, daily_tokens: daily budget guard (real backends only).
+        max_prompt_tokens: estimated prompt size above which PromptTooLarge is raised.
+        default_max_output_tokens: output cap used when a request has none.
         sleep, clock, rand: injectable for tests.
         secrets: strings replaced by [REDACTED] in logs and stored errors.
 
@@ -273,6 +257,11 @@ class LLMGateway:
         max_retries: int = 3,
         base_delay_s: float = 2.0,
         max_delay_s: float = 60.0,
+        tpm_limit: int = 7000,
+        daily_requests: int = 900,
+        daily_tokens: int = 180000,
+        max_prompt_tokens: int = 4000,
+        default_max_output_tokens: int = 1500,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         rand: Callable[[], float] = random.random,
@@ -287,7 +276,11 @@ class LLMGateway:
         self._clock = clock
         self._rand = rand
         self._secrets = tuple(s for s in secrets if s)
-        self._limiter = RateLimiter(min_interval_s, clock, sleep)
+        self._limiter = BudgetLimiter(min_interval_s, tpm_limit, clock, sleep)
+        self._limits = _Limits(
+            daily_requests, daily_tokens, max_prompt_tokens, default_max_output_tokens
+        )
+        self._warned = False
         self._stats_lock = threading.Lock()
         self._stats = dict.fromkeys(
             ("requests", "cache_hits", "backend_calls", "failures", "tokens_in", "tokens_out"), 0
@@ -366,6 +359,26 @@ class LLMGateway:
         """Elapsed milliseconds according to the injected clock."""
         return int(round((self._clock() - started) * 1000))
 
+    def _cache_key(
+        self,
+        request: LLMRequest,
+        schema: type[BaseModel] | None,
+        kind: str,
+        effective_max: int,
+    ) -> str:
+        """Compute the cache key; the effective output cap and backend options are in it."""
+        return compute_cache_key(
+            kind=kind,
+            model=self._backend.model,
+            system=request.system,
+            prompt=request.prompt,
+            temperature=request.temperature,
+            max_output_tokens=effective_max,
+            options=self._backend.cache_options(),
+            schema=schema.model_json_schema() if schema is not None else None,
+            prompt_version=request.prompt_version,
+        )
+
     def _fetch(
         self,
         request: LLMRequest,
@@ -373,22 +386,20 @@ class LLMGateway:
         kind: str,
         meter: _Meter,
     ) -> _Fetched:
-        """Return the raw text for a request: cache hit, or backend call then cache store."""
-        key = compute_cache_key(
-            kind=kind,
-            model=self._backend.model,
-            system=request.system,
-            prompt=request.prompt,
-            temperature=request.temperature,
-            max_output_tokens=request.max_output_tokens,
-            schema=schema.model_json_schema() if schema is not None else None,
-            prompt_version=request.prompt_version,
-        )
+        """Return the raw text: cache hit, or size check, backend call and cache store."""
+        effective = request.max_output_tokens or self._limits.default_max_output_tokens
+        key = self._cache_key(request, schema, kind, effective)
         if not request.refresh:
             hit = self._db_call(lambda conn: llm_cache_get(conn, key))
             if hit is not None:
                 return _Fetched(text=hit["response"], cache_key=key)
-        raw = self._call_backend(request, schema, meter)
+        need_prompt = self._check_size(request, schema)
+        raw = self._call_backend(request, schema, meter, need_prompt, effective)
+        self._store(key, request, raw)
+        return _Fetched(text=raw.text, cache_key=key)
+
+    def _store(self, key: str, request: LLMRequest, raw: RawResponse) -> None:
+        """Write one raw response to the cache (overwrites an existing entry)."""
         self._db_call(
             lambda conn: llm_cache_put(
                 conn,
@@ -400,7 +411,21 @@ class LLMGateway:
                 tokens_out=raw.tokens_out,
             )
         )
-        return _Fetched(text=raw.text, cache_key=key)
+
+    def _check_size(self, request: LLMRequest, schema: type[BaseModel] | None) -> int:
+        """Estimate the prompt tokens; raise PromptTooLarge above the limit (all modes)."""
+        text = (request.system or "") + request.prompt
+        if schema is not None:
+            text += json.dumps(schema.model_json_schema(), ensure_ascii=False)
+        need = estimate_tokens(text)
+        limit = self._limits.max_prompt_tokens
+        if need > limit:
+            raise PromptTooLarge(
+                f"Prompt too large: about {need} estimated tokens, over the limit of {limit} "
+                "(the course asks for calls under about 4000 tokens). "
+                "Split the context or shorten the prompt."
+            )
+        return need
 
     # --------------------------------------------------------------- JSON repair
     def _parse_or_repair(
@@ -429,16 +454,24 @@ class LLMGateway:
 
     # ------------------------------------------------------------ backend + retry
     def _call_backend(
-        self, request: LLMRequest, schema: type[BaseModel] | None, meter: _Meter
+        self,
+        request: LLMRequest,
+        schema: type[BaseModel] | None,
+        meter: _Meter,
+        need_prompt: int,
+        effective_max: int,
     ) -> RawResponse:
-        """Call the backend with rate limiting and retries (policy in the module docs)."""
+        """Call the backend: daily guard, limiter, call, settle; retries repeat all of it."""
+        resolved = request.model_copy(update={"max_output_tokens": effective_max})
+        need = need_prompt + effective_max
         failures = 0
         empties = 0
         while True:
-            self._limiter.wait()
+            self._daily_guard(need, meter)
+            entry_id, _ = self._limiter.acquire(need)
             meter.calls += 1
             try:
-                raw = self._backend.complete(request, json_schema=schema)
+                raw = self._backend.complete(resolved, json_schema=schema)
                 if not raw.text or not raw.text.strip():
                     raise BackendError("empty", "The model backend returned an empty response.")
             except BackendError as err:
@@ -446,11 +479,53 @@ class LLMGateway:
                 empties += 1 if err.kind == "empty" else 0
                 self._after_failure(err, failures, empties, meter)
                 continue
+            self._settle(entry_id, raw)
             meter.add(raw)
             return raw
 
+    def _settle(self, entry_id: int, raw: RawResponse) -> None:
+        """Tell the limiter the real token total when the backend reported it."""
+        if raw.tokens_in is not None or raw.tokens_out is not None:
+            self._limiter.settle(entry_id, (raw.tokens_in or 0) + (raw.tokens_out or 0))
+
+    def _daily_guard(self, need: int, meter: _Meter) -> None:
+        """Real backends only: refuse a call that would exceed the daily budget."""
+        if self._backend.mode != "real":
+            return
+        usage = self._db_call(lambda conn: llm_usage_since(conn, hours=24, mode="real"))
+        lim = self._limits
+        if usage["requests"] + 1 > lim.daily_requests or usage["tokens"] + need > lim.daily_tokens:
+            raise DailyBudgetExceeded(
+                "The daily budget on this machine is used "
+                f"(requests {usage['requests']}/{lim.daily_requests}, "
+                f"tokens {usage['tokens']}/{lim.daily_tokens}). Wait for the next day, or "
+                "replay shared answers with llm-cache-import "
+                "(python tools/run.py llm-cache-import). If this blocks the work, tell the "
+                "teacher. Do NOT switch model or create accounts.",
+                backend_calls=meter.calls,
+            )
+        self._warn_if_near_limit(usage)
+
+    def _warn_if_near_limit(self, usage: dict[str, int]) -> None:
+        """Log ONE warning per gateway when usage first reaches 80 percent of a limit."""
+        lim = self._limits
+        near = usage["requests"] >= 0.8 * lim.daily_requests
+        near = near or usage["tokens"] >= 0.8 * lim.daily_tokens
+        if near and not self._warned:
+            self._warned = True
+            _logger.warning(
+                "llm daily budget is above 80 percent (requests %d/%d, tokens %d/%d)",
+                usage["requests"],
+                lim.daily_requests,
+                usage["tokens"],
+                lim.daily_tokens,
+            )
+
     def _after_failure(self, err: BackendError, failures: int, empties: int, meter: _Meter) -> None:
         """Re-raise, raise an exhaustion error, or sleep before the next attempt."""
+        if err.kind == "quota_daily":
+            message = _QUOTA_MESSAGE.format(calls=meter.calls, last=self._redact(str(err)))
+            raise QuotaExhausted(message, backend_calls=meter.calls) from err
         if err.kind in ("client", "unknown"):
             raise err
         exhausted = empties > 1 if err.kind == "empty" else failures > self._max_retries

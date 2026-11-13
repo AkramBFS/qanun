@@ -1,7 +1,6 @@
 """Tests for the LLM gateway types, backends wiring and the gateway itself (Feature X1)."""
 
 import hashlib
-import json
 import logging
 import os
 import subprocess
@@ -16,9 +15,10 @@ from pydantic import BaseModel, Field, ValidationError
 from app.common.config import Settings
 from app.common.db import connect
 from app.common.llm_backends import FakeBackend, FlakyBackend
+from app.common.llm_budget import BudgetLimiter
 from app.common.llm_gateway import (
     LLMGateway,
-    RateLimiter,
+    _canonical_payload,
     compute_cache_key,
     get_gateway,
     main,
@@ -28,13 +28,16 @@ from app.common.llm_gateway import (
 from app.common.llm_types import (
     BackendError,
     BackendUnavailable,
+    DailyBudgetExceeded,
     InvalidModelOutput,
     LLMConfigError,
     LLMError,
     LLMRequest,
+    PromptTooLarge,
     QuotaExhausted,
+    RawResponse,
 )
-from app.common.repository import llm_call_stats
+from app.common.repository import llm_call_log_insert, llm_call_stats
 from tests.common.conftest import FakeClock
 
 
@@ -106,21 +109,9 @@ class _PairConstrained(BaseModel):
 
 def test_compute_cache_key_golden_and_sensitivity() -> None:
     """Golden sha256 matches canonical JSON recipe and every parameter affects it."""
-    expected_canonical = json.dumps(
-        {
-            "v": 1,
-            "kind": "text",
-            "model": "m",
-            "system": None,
-            "prompt": "p",
-            "temperature": 0.0,
-            "max_output_tokens": None,
-            "schema": None,
-            "prompt_version": None,
-        },
-        sort_keys=True,
-        ensure_ascii=False,
-        separators=(",", ":"),
+    expected_canonical = (
+        '{"kind":"text","max_output_tokens":null,"model":"m","options":{},"prompt":"p",'
+        '"prompt_version":null,"schema":null,"system":null,"temperature":0.0,"v":2}'
     )
     expected_hex = hashlib.sha256(expected_canonical.encode("utf-8")).hexdigest()
     base = {
@@ -130,9 +121,11 @@ def test_compute_cache_key_golden_and_sensitivity() -> None:
         "prompt": "p",
         "temperature": 0.0,
         "max_output_tokens": None,
+        "options": {},
         "schema": None,
         "prompt_version": None,
     }
+    assert _canonical_payload(**base) == expected_canonical
     base_key = compute_cache_key(**base)
     assert base_key == expected_hex
 
@@ -143,6 +136,7 @@ def test_compute_cache_key_golden_and_sensitivity() -> None:
         {"prompt": "p2"},
         {"temperature": 0.5},
         {"max_output_tokens": 100},
+        {"options": {"reasoning_effort": "high"}},
         {"schema": {"type": "object"}},
         {"prompt_version": "v1"},
     ]
@@ -180,7 +174,8 @@ def test_text_miss_hit_log_and_stats(db_path: Path) -> None:
         system=None,
         prompt="hello",
         temperature=0.0,
-        max_output_tokens=None,
+        max_output_tokens=1500,
+        options={},
         schema=None,
         prompt_version=None,
     )
@@ -414,25 +409,25 @@ def test_retry_after_cap_transient_and_non_retried_errors(db_path: Path) -> None
 
 
 def test_rate_limiter_spacing_and_cache_hit_bypass(db_path: Path) -> None:
-    """RateLimiter waits [0.0, 4.0, 4.0]; gateway skips limiter on cache hits."""
+    """BudgetLimiter waits [0.0, 2.5, 2.5]; gateway skips limiter on cache hits."""
     clock = FakeClock()
-    limiter = RateLimiter(4.0, clock.now, clock.sleep)
-    assert [limiter.wait() for _ in range(3)] == [0.0, 4.0, 4.0]
-    assert clock.t == 8.0
+    limiter = BudgetLimiter(2.5, 7000, clock.now, clock.sleep)
+    assert [limiter.acquire(10)[1] for _ in range(3)] == [0.0, 2.5, 2.5]
+    assert clock.t == 5.0
 
     gw_clock = FakeClock()
     gw = LLMGateway(
         FakeBackend({"t": "ans"}),
         db_path=db_path,
-        min_interval_s=4.0,
+        min_interval_s=2.5,
         sleep=gw_clock.sleep,
         clock=gw_clock.now,
     )
     gw.generate_text(LLMRequest(task="t", prompt="a"))
     gw.generate_text(LLMRequest(task="t", prompt="b"))
-    assert gw_clock.sleeps == [4.0]
+    assert gw_clock.sleeps == [2.5]
     gw.generate_text(LLMRequest(task="t", prompt="a"))
-    assert gw_clock.sleeps == [4.0]
+    assert gw_clock.sleeps == [2.5]
 
 
 def test_secret_redaction_in_log_and_db(db_path: Path, caplog: pytest.LogCaptureFixture) -> None:
@@ -490,7 +485,7 @@ def test_factory_safety_checks_and_singleton(db_path: Path, tmp_path: Path) -> N
 
 def test_concurrency_40_requests_and_no_sdk_import(db_path: Path) -> None:
     """Eight threads running 5 requests each produce 40 call_log rows; SDK stays unimported."""
-    gw = LLMGateway(FakeBackend(), db_path=db_path)
+    gw = LLMGateway(FakeBackend(), db_path=db_path, tpm_limit=100000)
 
     def _worker(tid: int) -> None:
         for i in range(5):
@@ -567,3 +562,228 @@ def test_cli_stats_and_ping_behavior(
     )
     assert main(["ping", "--db", str(db_path)]) == 0
     assert "Pong from fake-model" in capsys.readouterr().out
+
+
+class _TokenBackend(FakeBackend):
+    """FAKE backend that reports fixed token counts (to exercise limiter settling)."""
+
+    def __init__(self, tokens_in: int, tokens_out: int, mode: str = "fake") -> None:
+        super().__init__(mode=mode)
+        self._tokens = (tokens_in, tokens_out)
+
+    def complete(self, request: LLMRequest, *, json_schema: type[BaseModel] | None) -> RawResponse:
+        """Return a fixed text with the configured token counts."""
+        self.calls.append(request)
+        return RawResponse(text="ok", tokens_in=self._tokens[0], tokens_out=self._tokens[1])
+
+
+class _OptionsBackend(FakeBackend):
+    """FAKE backend that reports one cache option."""
+
+    def cache_options(self) -> dict[str, object]:
+        """Return a non-empty option set."""
+        return {"reasoning_effort": "high"}
+
+
+def test_new_error_classes_hierarchy() -> None:
+    """DailyBudgetExceeded is a QuotaExhausted; PromptTooLarge is an LLMError."""
+    assert issubclass(DailyBudgetExceeded, QuotaExhausted)
+    assert issubclass(PromptTooLarge, LLMError)
+    assert DailyBudgetExceeded("d", backend_calls=2).backend_calls == 2
+
+
+def test_cache_key_changes_with_options_and_effective_max_tokens(db_path: Path) -> None:
+    """Backend options and the effective output cap are part of the cache key."""
+    request = LLMRequest(task="t", prompt="same")
+    first = LLMGateway(FakeBackend(), db_path=db_path).generate_text(request)
+    assert LLMGateway(FakeBackend(), db_path=db_path).generate_text(request).cached is True
+
+    other_cap = LLMGateway(FakeBackend(), db_path=db_path, default_max_output_tokens=200)
+    assert other_cap.generate_text(request).cached is False
+    explicit = LLMRequest(task="t", prompt="same", max_output_tokens=1500)
+    assert LLMGateway(FakeBackend(), db_path=db_path).generate_text(explicit).cached is True
+
+    other_opts = LLMGateway(_OptionsBackend(), db_path=db_path).generate_text(request)
+    assert other_opts.cached is False
+    assert other_opts.cache_key != first.cache_key
+
+
+def test_effective_max_tokens_is_passed_to_the_backend(db_path: Path) -> None:
+    """The backend receives the resolved output cap, not None."""
+    backend = FakeBackend()
+    gw = LLMGateway(backend, db_path=db_path, default_max_output_tokens=321)
+    gw.generate_text(LLMRequest(task="t", prompt="a"))
+    gw.generate_text(LLMRequest(task="t", prompt="b", max_output_tokens=50))
+    assert [c.max_output_tokens for c in backend.calls] == [321, 50]
+
+
+def test_prompt_too_large_in_fake_mode(db_path: Path) -> None:
+    """A long prompt raises PromptTooLarge with no backend call and a failed log row."""
+    backend = FakeBackend()
+    gw = LLMGateway(backend, db_path=db_path, max_prompt_tokens=100)
+    with pytest.raises(PromptTooLarge) as exc_info:
+        gw.generate_text(LLMRequest(task="t", prompt="a" * 1000))
+    assert "334 estimated tokens" in str(exc_info.value)
+    assert "4000" in str(exc_info.value)
+    assert backend.calls == []
+    with closing(connect(db_path)) as conn:
+        row = conn.execute("SELECT status, backend_calls FROM llm_call_log").fetchone()
+    assert (row["status"], row["backend_calls"]) == ("failed", 0)
+
+
+def test_prompt_size_counts_system_and_schema(db_path: Path) -> None:
+    """The size check includes the system text and, for JSON, the schema text."""
+    gw = LLMGateway(FakeBackend(), db_path=db_path, max_prompt_tokens=100)
+    with pytest.raises(PromptTooLarge):
+        gw.generate_text(LLMRequest(task="t", prompt="a", system="s" * 1000))
+    gw_small = LLMGateway(FakeBackend(), db_path=db_path, max_prompt_tokens=10)
+    with pytest.raises(PromptTooLarge):
+        gw_small.generate_json(LLMRequest(task="t", prompt="a"), _Pair)
+
+
+def test_cache_hit_skips_size_check_and_guards(db_path: Path) -> None:
+    """A cached request costs nothing: no size check, no daily guard, no backend call."""
+    request = LLMRequest(task="t", prompt="a" * 600)
+    LLMGateway(FakeBackend(), db_path=db_path).generate_text(request)
+    strict = FakeBackend(mode="real")
+    gw = LLMGateway(strict, db_path=db_path, max_prompt_tokens=10, daily_requests=0, daily_tokens=0)
+    result = gw.generate_text(request)
+    assert result.cached is True
+    assert strict.calls == []
+
+
+def _log_real(db_path: Path, calls: int, tokens: int) -> None:
+    """Insert one real-mode call-log row dated now."""
+    with closing(connect(db_path)) as conn:
+        llm_call_log_insert(
+            conn,
+            task="seed",
+            model="m",
+            mode="real",
+            cache_hit=False,
+            backend_calls=calls,
+            tokens_in=tokens,
+            tokens_out=None,
+            latency_ms=1,
+            status="ok",
+            error=None,
+        )
+
+
+def test_daily_guard_blocks_before_any_backend_call(db_path: Path) -> None:
+    """Near the daily request limit a real-mode request is refused with zero calls."""
+    _log_real(db_path, calls=10, tokens=0)
+    backend = FakeBackend(mode="real")
+    gw = LLMGateway(backend, db_path=db_path, daily_requests=10, daily_tokens=10**6)
+    with pytest.raises(DailyBudgetExceeded) as exc_info:
+        gw.generate_text(LLMRequest(task="t", prompt="p"))
+    message = str(exc_info.value)
+    assert "10/10" in message
+    assert "llm-cache-import" in message
+    assert "teacher" in message
+    assert "Do NOT switch model" in message
+    assert backend.calls == []
+    assert exc_info.value.backend_calls == 0
+
+
+def test_daily_guard_token_limit_and_below_limits(db_path: Path) -> None:
+    """The token limit counts the estimated need; below both limits the call proceeds."""
+    _log_real(db_path, calls=1, tokens=900)
+    blocked = FakeBackend(mode="real")
+    gw = LLMGateway(
+        blocked,
+        db_path=db_path,
+        daily_requests=10,
+        daily_tokens=1000,
+        default_max_output_tokens=100,
+    )
+    with pytest.raises(DailyBudgetExceeded):
+        gw.generate_text(LLMRequest(task="t", prompt="p"))
+    assert blocked.calls == []
+
+    allowed = FakeBackend(mode="real")
+    gw_ok = LLMGateway(
+        allowed,
+        db_path=db_path,
+        daily_requests=10,
+        daily_tokens=1100,
+        default_max_output_tokens=100,
+    )
+    assert gw_ok.generate_text(LLMRequest(task="t", prompt="p")).backend_calls == 1
+    assert len(allowed.calls) == 1
+
+
+def test_daily_guard_ignores_fake_backends(db_path: Path) -> None:
+    """The daily guard applies to real backends only."""
+    _log_real(db_path, calls=999, tokens=10**6)
+    gw = LLMGateway(FakeBackend(), db_path=db_path, daily_requests=1, daily_tokens=1000)
+    assert gw.generate_text(LLMRequest(task="t", prompt="p")).backend_calls == 1
+
+
+def test_daily_warning_is_logged_once(db_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """Crossing 80 percent of a daily limit logs one warning for the gateway."""
+    caplog.set_level(logging.WARNING, logger="jurideazor.llm")
+    _log_real(db_path, calls=8, tokens=0)
+    gw = LLMGateway(FakeBackend(mode="real"), db_path=db_path, daily_requests=10)
+    gw.generate_text(LLMRequest(task="t", prompt="p1"))
+    gw.generate_text(LLMRequest(task="t", prompt="p2"))
+    warnings = [r for r in caplog.records if "80 percent" in r.getMessage()]
+    assert len(warnings) == 1
+    assert "p1" not in warnings[0].getMessage()
+
+
+def test_limiter_integration_third_call_waits_a_minute(db_path: Path) -> None:
+    """With need about 400 tokens per call and a 1000 limit, the third call waits 60 s."""
+    clock = FakeClock()
+    gw = LLMGateway(
+        _TokenBackend(200, 200),
+        db_path=db_path,
+        tpm_limit=1000,
+        default_max_output_tokens=399,
+        clock=clock.now,
+        sleep=clock.sleep,
+    )
+    for name in ("p1", "p2", "p3"):
+        gw.generate_text(LLMRequest(task="t", prompt=name))
+    assert clock.sleeps == [60.0]
+
+
+def test_limiter_is_settled_with_reported_tokens(db_path: Path) -> None:
+    """Calls that report only 100 tokens leave room: three calls need no waiting."""
+    clock = FakeClock()
+    gw = LLMGateway(
+        _TokenBackend(50, 50),
+        db_path=db_path,
+        tpm_limit=1000,
+        default_max_output_tokens=399,
+        clock=clock.now,
+        sleep=clock.sleep,
+    )
+    for name in ("p1", "p2", "p3"):
+        gw.generate_text(LLMRequest(task="t", prompt=name))
+    assert clock.sleeps == []
+
+
+def test_quota_daily_is_terminal(db_path: Path) -> None:
+    """A quota_daily error makes one backend call, no sleep, and raises QuotaExhausted."""
+    clock = FakeClock()
+    flaky = FlakyBackend(FakeBackend(), [BackendError("quota_daily", "tokens per day (TPD)")])
+    gw = LLMGateway(flaky, db_path=db_path, max_retries=3, clock=clock.now, sleep=clock.sleep)
+    with pytest.raises(QuotaExhausted) as exc_info:
+        gw.generate_text(LLMRequest(task="t", prompt="p"))
+    assert flaky.calls_made == 1
+    assert exc_info.value.backend_calls == 1
+    assert "teacher" in str(exc_info.value)
+    assert clock.sleeps == []
+
+
+def test_repair_prompt_is_truncated(db_path: Path) -> None:
+    """The repair request keeps 4000 characters of the prompt and 2000 of the reply."""
+    backend = FakeBackend({"t": ["B" * 2000 + "TAILPREV"], "t_repair": ['{"a": 1, "b": "x"}']})
+    gw = LLMGateway(backend, db_path=db_path)
+    gw.generate_json(LLMRequest(task="t", prompt="A" * 4000 + "TAILMARK"), _Pair)
+    repair = backend.calls[1].prompt
+    assert "TAILMARK" not in repair
+    assert "TAILPREV" not in repair
+    assert "A" * 4000 in repair
+    assert "B" * 2000 in repair

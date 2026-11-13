@@ -53,6 +53,13 @@ class LLMBackend(Protocol):
         """Perform one model call and return the raw text with token counts."""
         ...
 
+    # @feature X1  LLMBackend.cache_options - backend settings that change the answer
+    # @tests   backend/tests/common/test_llm_backends.py
+    # @demo    make demo F=X1
+    def cache_options(self) -> dict[str, Any]:
+        """Return the backend options that belong in the cache key (empty for the fake)."""
+        ...
+
 
 def _resolve_node(node: dict[str, Any], defs: dict[str, Any], active: tuple[str, ...]) -> object:
     """Build an example for one schema node (see example_from_schema)."""
@@ -152,8 +159,10 @@ class FakeBackend:
             A str answers every time, a list is consumed in order, a callable
             receives the request.
         strict: When True an unscripted task raises FakeResponseMissing.
+        mode: The mode reported to the gateway ('fake', or 'real' to test real-mode guards).
 
-    Attributes: mode 'fake', model 'fake-model', calls (every request received).
+    Attributes: mode ('fake' by default; tests may pass 'real'), model 'fake-model',
+        calls (every request received).
 
     Example:
         >>> FakeBackend({"t": "hi"}).complete(LLMRequest(task="t", prompt="p"),
@@ -168,7 +177,9 @@ class FakeBackend:
         self,
         scripted: Mapping[str, str | list[str] | Callable[[LLMRequest], str]] | None = None,
         strict: bool = False,
+        mode: str = "fake",
     ) -> None:
+        self.mode = mode
         self._scripted: dict[str, Any] = {
             task: list(entry) if isinstance(entry, list) else entry
             for task, entry in (scripted or {}).items()
@@ -200,6 +211,13 @@ class FakeBackend:
             return json.dumps(example, ensure_ascii=False)
         digest = hashlib.sha256(request.prompt.encode("utf-8")).hexdigest()[:12]
         return f"[FAKE:{request.task}] {digest}"
+
+    # @feature X1  FakeBackend.cache_options - the fake has no options that change answers
+    # @tests   backend/tests/common/test_llm_backends.py
+    # @demo    make demo F=X1
+    def cache_options(self) -> dict[str, Any]:
+        """Return an empty dict: the fake backend has no cache-relevant options."""
+        return {}
 
     # @feature X1  FakeBackend.complete - return scripted or schema-derived fake output
     # @tests   backend/tests/common/test_llm_backends.py
@@ -241,6 +259,13 @@ class FlakyBackend:
         self._failures = list(failures)
         self._lock = threading.Lock()
         self.calls_made = 0
+
+    # @feature X1  FlakyBackend.cache_options - same options as the inner backend
+    # @tests   backend/tests/common/test_llm_backends.py
+    # @demo    make demo F=X1
+    def cache_options(self) -> dict[str, Any]:
+        """Return the inner backend's cache options."""
+        return self._inner.cache_options()
 
     # @feature X1  FlakyBackend.complete - fail scripted times then delegate
     # @tests   backend/tests/common/test_llm_backends.py

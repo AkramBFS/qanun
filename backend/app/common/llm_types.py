@@ -34,7 +34,8 @@ class BackendError(LLMError):
     """A classified failure of one backend call.
 
     Inputs:
-        kind: 'rate_limit', 'server', 'network', 'client', 'empty' or 'unknown'.
+        kind: 'rate_limit', 'server', 'network', 'client', 'empty', 'unknown' or
+            'quota_daily' (the daily quota is spent: terminal, never retried).
         message: Redacted human-readable message (this is also str()).
         code: HTTP-like status code when known.
         retry_after_s: Delay requested by the provider, in seconds, when known.
@@ -75,6 +76,30 @@ class QuotaExhausted(LLMError):
     def __init__(self, message: str, backend_calls: int = 0) -> None:
         super().__init__(message)
         self.backend_calls = backend_calls
+
+
+# @feature X1  DailyBudgetExceeded - the local or provider daily budget is used up
+# @tests   backend/tests/common/test_llm_gateway.py
+# @demo    make demo F=X1
+class DailyBudgetExceeded(QuotaExhausted):
+    """The daily request or token budget is used; the call was not made (or is terminal).
+
+    Inputs: message and the number of backend calls made.
+    Outputs: an exception (a QuotaExhausted) with a backend_calls attribute.
+    Example: raise DailyBudgetExceeded("daily budget used", backend_calls=0)
+    """
+
+
+# @feature X1  PromptTooLarge - the estimated prompt is over the size limit
+# @tests   backend/tests/common/test_llm_gateway.py
+# @demo    make demo F=X1
+class PromptTooLarge(LLMError):
+    """The estimated prompt (system, text and schema) exceeds the allowed size.
+
+    Inputs: a message saying how many estimated tokens were found and the limit.
+    Outputs: an exception. The pipeline must shorten or split the context.
+    Example: raise PromptTooLarge("prompt too large: about 5000 tokens")
+    """
 
 
 # @feature X1  BackendUnavailable - server, network or empty replies persisted
