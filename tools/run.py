@@ -283,6 +283,30 @@ def cmd_llm_stats(args: list[str]) -> int:
     return run_command([py, "-m", "app.common.llm_gateway", "stats", *args])
 
 
+def cmd_llm_ask(args: list[str]) -> int:
+    """Ask one question via the LLM gateway CLI (X1)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.common.llm_gateway", "ask", *args])
+
+
+def cmd_llm_baseline(args: list[str]) -> int:
+    """Run the LLM-alone baseline questions and write the results table (X1)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.common.llm_gateway", "baseline", *args])
+
+
+def cmd_llm_cache_export(args: list[str]) -> int:
+    """Export llm_cache rows to deterministic JSON lines (X1)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.common.llm_gateway", "cache-export", *args])
+
+
+def cmd_llm_cache_import(args: list[str]) -> int:
+    """Import shared llm_cache JSON lines without overwriting existing keys (X1)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.common.llm_gateway", "cache-import", *args])
+
+
 COMMANDS = {
     "setup": cmd_setup,
     "dev-backend": cmd_dev_backend,
@@ -300,6 +324,10 @@ COMMANDS = {
     "audit-gray": cmd_audit_gray,
     "llm-ping": cmd_llm_ping,
     "llm-stats": cmd_llm_stats,
+    "llm-ask": cmd_llm_ask,
+    "llm-baseline": cmd_llm_baseline,
+    "llm-cache-export": cmd_llm_cache_export,
+    "llm-cache-import": cmd_llm_cache_import,
     "smoke": cmd_smoke,
 }
 

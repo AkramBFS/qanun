@@ -40,7 +40,9 @@ from app.common.llm_types import (
     RawResponse,
 )
 from app.common.repository import (
+    llm_cache_all,
     llm_cache_get,
+    llm_cache_insert_if_absent,
     llm_cache_put,
     llm_call_log_insert,
     llm_call_stats,
@@ -49,6 +51,17 @@ from app.common.repository import (
 )
 
 _logger = logging.getLogger("jurideazor.llm")
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+BASELINE_SYSTEM = (
+    "Tu es un assistant juridique. Reponds en francais et cite l article de loi "
+    "si tu le connais. Si tu ne sais pas, dis-le."
+)
+_DEFAULT_QUESTIONS = _REPO_ROOT / "data" / "questions" / "baseline_questions.txt"
+_DEFAULT_BASELINE_OUT = _REPO_ROOT / "docs" / "results" / "llm_alone_baseline.md"
+_DEFAULT_CACHE_FILE = _REPO_ROOT / "data" / "llm_cache" / "llm_cache.jsonl"
+_CACHE_KEYS = ("cache_key", "model", "prompt_hash", "response", "tokens_in", "tokens_out")
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
 _MAX_DELAY_CAP_S = 120.0
 _FENCE_RE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
@@ -703,12 +716,21 @@ def reset_gateway() -> None:
 
 
 def _cli_parser() -> argparse.ArgumentParser:
-    """Build the CLI parser for llm-ping and llm-stats."""
+    """Build the CLI parser (ping, stats, ask, baseline, cache-export, cache-import)."""
     parser = argparse.ArgumentParser(description="Jurideazor LLM gateway CLI (Feature X1).")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("ping", "stats"):
+    for name in ("ping", "stats", "ask", "baseline", "cache-export", "cache-import"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--db", type=Path, default=None, help="Path to SQLite database file.")
+        if name == "ask":
+            cmd.add_argument("question", help="The question to send to the model.")
+        if name == "baseline":
+            cmd.add_argument("--questions", type=Path, default=_DEFAULT_QUESTIONS)
+            cmd.add_argument("--out", type=Path, default=_DEFAULT_BASELINE_OUT)
+        if name == "cache-export":
+            cmd.add_argument("--out", type=Path, default=_DEFAULT_CACHE_FILE)
+        if name == "cache-import":
+            cmd.add_argument("--in", dest="infile", type=Path, default=_DEFAULT_CACHE_FILE)
     return parser
 
 
@@ -748,13 +770,13 @@ def _cmd_ping(db_arg: Path | None) -> int:
     if settings.llm_mode != "real":
         print(
             f"Refusing llm-ping: LLM_MODE is {settings.llm_mode!r}; "
-            "real ping requires LLM_MODE=real with GROQ_API_KEY and LLM_MODEL.",
+            "real ping requires LLM_MODE=real with GROQ_API_KEY in .env.",
             file=sys.stderr,
         )
         return 2
     try:
         gw = make_gateway(settings, db_path=db_arg)
-        result = gw.generate_text(LLMRequest(task="ping", prompt="Reply with ok."))
+        result = gw.generate_text(LLMRequest(task="ping", prompt="Reponds juste : OK"))
     except LLMConfigError as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2
@@ -768,19 +790,247 @@ def _cmd_ping(db_arg: Path | None) -> int:
     return 0
 
 
-# @feature X1  main - CLI entrypoint for llm-ping and llm-stats
+def _baseline_request(question: str) -> LLMRequest:
+    """Build the baseline request: fixed system text, no retrieval, 700 tokens at most."""
+    return LLMRequest(
+        task="baseline_alone",
+        prompt=question,
+        system=BASELINE_SYSTEM,
+        temperature=0.0,
+        max_output_tokens=700,
+        prompt_version="baseline.v1",
+    )
+
+
+def _cmd_ask(db_arg: Path | None, question: str) -> int:
+    """Send one question with the baseline system text and print the answer."""
+    try:
+        gw = make_gateway(get_settings(), db_path=db_arg)
+        result = gw.generate_text(
+            LLMRequest(task="ask", prompt=question, system=BASELINE_SYSTEM, temperature=0.0)
+        )
+    except LLMConfigError as exc:
+        print(f"Configuration error: {exc}", file=sys.stderr)
+        return 2
+    except LLMError as exc:
+        print(f"Ask failed: {exc}", file=sys.stderr)
+        return 1
+    print(result.text.strip())
+    print(
+        f"tokens in/out: {result.tokens_in}/{result.tokens_out} | cached: {result.cached} "
+        f"| model: {result.model}"
+    )
+    return 0
+
+
+def _cell(text: str) -> str:
+    """Make text safe for one Markdown table cell: newlines become <br>, | becomes /."""
+    return text.strip().replace("\r\n", "\n").replace("\n", "<br>").replace("|", "/")
+
+
+# @feature X1  read_questions - loads non-empty, non-comment lines from a questions file
+# @tests   backend/tests/common/test_llm_gateway.py
+# @demo    make demo F=X1
+def read_questions(path: Path) -> list[str]:
+    """Read one question per line; blank lines and lines starting with '#' are ignored.
+
+    Inputs: path of a UTF-8 text file. Outputs: list of questions.
+    Example: read_questions(Path('data/questions/baseline_questions.txt'))
+    """
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    return [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
+
+
+def _format_tokens(result: LLMResult) -> str:
+    """Format tokens_in/tokens_out for Markdown, using '-' when a count is None."""
+    t_in = "-" if result.tokens_in is None else str(result.tokens_in)
+    t_out = "-" if result.tokens_out is None else str(result.tokens_out)
+    return f"{t_in}/{t_out}"
+
+
+def _write_baseline(rows: list[tuple[str, LLMResult | None, str]], out_path: Path) -> None:
+    """Write the Markdown table of (question, result or None, error text) rows."""
+    out = [
+        "Generated by llm-baseline. The model answered WITHOUT any retrieval. "
+        "A human fills the last two columns by checking each answer against the corpus.",
+        "",
+        "| # | Question | Model answer | Tokens in/out | Cached | "
+        "Error noted by a human | Article that settles it |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for number, (question, result, error) in enumerate(rows, start=1):
+        if result is None:
+            answer, tokens, cached = _cell("ERROR: " + error), "-", "-"
+        else:
+            answer, tokens, cached = _cell(result.text), _format_tokens(result), str(result.cached)
+        out.append(f"| {number} | {_cell(question)} | {answer} | {tokens} | {cached} | | |")
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(out_path).write_bytes(("\n".join(out) + "\n").encode("utf-8"))
+
+
+# @feature X1  run_baseline - ask every question without retrieval and write the table
+# @tests   backend/tests/common/test_llm_gateway.py
+# @demo    make demo F=X1
+def run_baseline(gateway: LLMGateway, questions: list[str], out_path: Path) -> int:
+    """Send each question as task 'baseline_alone' and write docs/results-style Markdown.
+
+    A QuotaExhausted or DailyBudgetExceeded stops the run: the rows done so far are
+    written, the message is printed and 1 is returned. Another LLMError is noted in the
+    row and the run continues. Returns 0 when every question was processed.
+    Example: run_baseline(gateway, ['Question ?'], Path('out.md')) -> 0
+    """
+    rows: list[tuple[str, LLMResult | None, str]] = []
+    status = 0
+    for question in questions:
+        try:
+            rows.append((question, gateway.generate_text(_baseline_request(question)), ""))
+        except QuotaExhausted as exc:
+            print(f"Baseline stopped: {exc}", file=sys.stderr)
+            status = 1
+            break
+        except LLMError as exc:
+            rows.append((question, None, str(exc)))
+    _write_baseline(rows, out_path)
+    return status
+
+
+def _cmd_baseline(db_arg: Path | None, questions_path: Path, out_path: Path) -> int:
+    """Run the baseline in real mode only; in fake mode explain and write nothing."""
+    settings = get_settings()
+    if settings.llm_mode != "real":
+        print(
+            "LLM_MODE is fake: the baseline needs the real model; "
+            "set LLM_MODE=real and GROQ_API_KEY in .env",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        questions = read_questions(questions_path)
+        gateway = make_gateway(settings, db_path=db_arg)
+    except (LLMConfigError, OSError) as exc:
+        print(f"Configuration error: {exc}", file=sys.stderr)
+        return 2
+    status = run_baseline(gateway, questions, out_path)
+    print(f"Baseline written to {out_path}")
+    return status
+
+
+# @feature X1  export_cache - write every cache row as sorted JSON lines
+# @tests   backend/tests/common/test_llm_gateway.py
+# @demo    make demo F=X1
+def export_cache(conn: sqlite3.Connection, out_path: Path) -> int:
+    """Write llm_cache as one JSON object per line, sorted by cache_key, LF endings.
+
+    Deterministic: two exports of the same database are byte-identical.
+    Inputs: connection and output path (parent folders are created). Outputs: row count.
+    Example: export_cache(conn, Path('data/llm_cache/llm_cache.jsonl')) -> 3
+    """
+    rows = llm_cache_all(conn)
+    lines = [json.dumps(row, ensure_ascii=False, sort_keys=True) for row in rows]
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(out_path).write_bytes("".join(line + "\n" for line in lines).encode("utf-8"))
+    return len(rows)
+
+
+def _check_cache_line(number: int, line: str) -> dict[str, Any]:
+    """Validate one export line; raise ValueError('line N: reason') when it is bad."""
+    try:
+        row = json.loads(line)
+    except ValueError:
+        raise ValueError(f"line {number}: not valid JSON") from None
+    if not isinstance(row, dict):
+        raise ValueError(f"line {number}: not a JSON object")
+    missing = [key for key in _CACHE_KEYS if key not in row]
+    if missing:
+        raise ValueError(f"line {number}: missing key(s) {', '.join(missing)}")
+    if not isinstance(row["cache_key"], str) or not _HEX64_RE.fullmatch(row["cache_key"]):
+        raise ValueError(f"line {number}: cache_key must be 64 lowercase hex characters")
+    for key in ("response", "model", "prompt_hash"):
+        if not isinstance(row[key], str):
+            raise ValueError(f"line {number}: {key} must be a string")
+    for key in ("tokens_in", "tokens_out"):
+        if row[key] is not None and (isinstance(row[key], bool) or not isinstance(row[key], int)):
+            raise ValueError(f"line {number}: {key} must be an integer or null")
+    return {key: row[key] for key in _CACHE_KEYS}
+
+
+# @feature X1  import_cache - load shared cache rows without overwriting
+# @tests   backend/tests/common/test_llm_gateway.py
+# @demo    make demo F=X1
+def import_cache(conn: sqlite3.Connection, in_path: Path) -> tuple[int, int]:
+    """Validate EVERY line first, then insert missing rows in one transaction.
+
+    Inputs: connection and a JSON-lines file written by export_cache.
+    Outputs: (inserted, skipped). Raises ValueError naming the first bad line, in which
+        case nothing is imported. Existing keys are never overwritten.
+    Example: import_cache(conn, Path('data/llm_cache/llm_cache.jsonl')) -> (3, 0)
+    """
+    text = Path(in_path).read_text(encoding="utf-8")
+    rows = [
+        _check_cache_line(number, line)
+        for number, line in enumerate(text.splitlines(), start=1)
+        if line.strip()
+    ]
+    inserted = 0
+    try:
+        for row in rows:
+            inserted += 1 if llm_cache_insert_if_absent(conn, **row) else 0
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return inserted, len(rows) - inserted
+
+
+def _cmd_cache(command: str, db_arg: Path | None, path: Path) -> int:
+    """Run cache-export or cache-import on the configured database."""
+    if command == "cache-import" and not Path(path).is_file():
+        print(f"Cache file not found: {path}", file=sys.stderr)
+        return 2
+    db_file = Path(db_arg) if db_arg is not None else resolve_db_path(get_settings())
+    conn = connect(db_file)
+    try:
+        if command == "cache-export":
+            print(f"Exported {export_cache(conn, path)} cache rows to {path}")
+            return 0
+        inserted, skipped = import_cache(conn, path)
+        print(f"Imported cache rows: inserted={inserted} skipped={skipped}")
+        return 0
+    except FileNotFoundError:
+        print(f"Cache file not found: {path}", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(f"Cache import refused, nothing imported: {exc}", file=sys.stderr)
+        return 2
+    except sqlite3.OperationalError as exc:
+        print(f"Cannot use llm_cache ({exc}): run python tools/run.py db-init", file=sys.stderr)
+        return 2
+    finally:
+        conn.close()
+
+
+# @feature X1  main - CLI entrypoint (ping, stats, ask, baseline, cache-export, cache-import)
 # @tests   backend/tests/common/test_llm_gateway.py
 # @demo    make demo F=X1
 def main(argv: list[str] | None = None) -> int:
-    """CLI entrypoint for 'ping' and 'stats' subcommands.
+    """CLI entrypoint for the gateway sub-commands.
 
     Inputs: argv list (defaults to sys.argv[1:]).
-    Outputs: process exit code (0 on success, 2 on refusal or missing setup).
+    Outputs: process exit code (0 on success, 1 on a model failure, 2 on refusal or
+        missing setup).
     Example: main(['stats'])
     """
     args = _cli_parser().parse_args(argv if argv is not None else sys.argv[1:])
     if args.command == "stats":
         return _cmd_stats(args.db)
+    if args.command == "ask":
+        return _cmd_ask(args.db, args.question)
+    if args.command == "baseline":
+        return _cmd_baseline(args.db, args.questions, args.out)
+    if args.command == "cache-export":
+        return _cmd_cache("cache-export", args.db, args.out)
+    if args.command == "cache-import":
+        return _cmd_cache("cache-import", args.db, args.infile)
     return _cmd_ping(args.db)
 
 
