@@ -1,0 +1,435 @@
+"""Tests for data-access repository layer (Feature X2)."""
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from app.common.db import connect
+from app.common.migrate import db_init
+from app.common.repository import (
+    article_ref,
+    content_hash,
+    count_rows,
+    delete_source_document,
+    fetch_article_versions,
+    find_legal_text_id,
+    find_source_document_by_sha,
+    get_or_create_source,
+    insert_article,
+    insert_article_version,
+    insert_legal_text,
+    insert_source_document,
+    insert_structural_unit,
+    insert_text_relation,
+    rebuild_fts,
+    resolve_article_ref,
+)
+
+
+@pytest.fixture
+def repo_db(tmp_path: Path) -> sqlite3.Connection:
+    """Fixture providing initialized database with migrations applied."""
+    db_file = tmp_path / "repo_test.sqlite"
+    db_init(db_file)
+    conn = connect(db_file)
+    yield conn
+    conn.close()
+
+
+def test_content_hash_normalization() -> None:
+    """Verify content_hash handles whitespace normalization."""
+    h1 = content_hash("a  b\n c")
+    h2 = content_hash("a b c")
+    h3 = content_hash("a b d")
+    assert h1 == h2
+    assert h1 != h3
+
+
+def test_insert_and_fetch_round_trip_all_entities(repo_db: sqlite3.Connection) -> None:
+    """Verify insert and fetch round trip for every entity insert function."""
+    # 1. source
+    src_id1 = get_or_create_source(repo_db, name="SOURCE_1", base_url="http://src1.org")
+    src_id2 = get_or_create_source(repo_db, name="SOURCE_1")
+    assert src_id1 == src_id2
+
+    # 2. source_document
+    doc_id = insert_source_document(
+        repo_db,
+        source_id=src_id1,
+        kind="consolidated_text",
+        title="Doc Title",
+        language="fr",
+        url="http://src1.org/doc.pdf",
+        local_path=Path("data/raw/doc.pdf"),
+        sha256="sha256dummy",
+        extraction_method="text_layer",
+        page_count=5,
+    )
+    assert find_source_document_by_sha(repo_db, "sha256dummy") == doc_id
+    assert find_source_document_by_sha(repo_db, "nonexistent") is None
+
+    # 3. legal_text
+    lt_id = insert_legal_text(
+        repo_db,
+        ref_key="loi-fake-90",
+        kind="loi",
+        norm_rank=2,
+        number="90-99",
+        date_signed="1990-05-01",
+        title="Loi Fake",
+        source_document_id=doc_id,
+        is_consolidated=True,
+    )
+    assert find_legal_text_id(repo_db, "loi-fake-90") == lt_id
+    assert find_legal_text_id(repo_db, "unknown-ref") is None
+
+    # 4. structural_unit
+    unit_id = insert_structural_unit(
+        repo_db,
+        legal_text_id=lt_id,
+        parent_id=None,
+        level=1,
+        label="TITRE I - FAKE HEADING",
+        order_idx=1,
+    )
+    assert unit_id > 0
+
+    # 5. article
+    art_id = insert_article(
+        repo_db,
+        legal_text_id=lt_id,
+        unit_id=unit_id,
+        number="1",
+        base_number=1,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    assert art_id > 0
+
+    # 6. article_version
+    ver_id = insert_article_version(
+        repo_db,
+        article_id=art_id,
+        content="La période d’essai est obligatoire.",
+        paragraphs=["La période d’essai est obligatoire."],
+        valid_from="1990-05-01",
+    )
+    assert ver_id > 0
+
+    # 7. text_relation
+    rel_id = insert_text_relation(
+        repo_db,
+        from_text_id=lt_id,
+        to_article_id=art_id,
+        relation_type="cites",
+        effective_date="1990-05-01",
+        evidence_snippet="Art 1 cite",
+        status="validated",
+    )
+    assert rel_id > 0
+
+    # 8. delete_source_document cascades
+    delete_source_document(repo_db, doc_id)
+    assert find_source_document_by_sha(repo_db, "sha256dummy") is None
+    assert find_legal_text_id(repo_db, "loi-fake-90") is None
+
+
+def test_article_ref_round_trip_varieties(repo_db: sqlite3.Connection) -> None:
+    """Verify article_ref and resolve_article_ref round trip for 33, 33 bis, 73-1."""
+    lt_id = insert_legal_text(
+        repo_db,
+        ref_key="loi-90-11",
+        kind="loi",
+        norm_rank=2,
+    )
+    cases = [
+        ("33", 33, None, None, 1),
+        ("33 bis", 33, None, "bis", 2),
+        ("73-1", 73, 1, None, 3),
+    ]
+    for num, base, sub, sfx, o_idx in cases:
+        aid = insert_article(
+            repo_db,
+            legal_text_id=lt_id,
+            unit_id=None,
+            number=num,
+            base_number=base,
+            sub_number=sub,
+            suffix=sfx,
+            order_idx=o_idx,
+        )
+        formatted_ref = article_ref(repo_db, aid)
+        assert formatted_ref == f"loi-90-11#{num}"
+        resolved_id = resolve_article_ref(repo_db, formatted_ref)
+        assert resolved_id == aid
+
+    # Non-existent or malformed refs
+    assert resolve_article_ref(repo_db, "loi-90-11#999") is None
+    assert resolve_article_ref(repo_db, "unknown-law#1") is None
+    assert resolve_article_ref(repo_db, "nokey#") is None
+    assert resolve_article_ref(repo_db, "#nonumber") is None
+    assert resolve_article_ref(repo_db, "garbage_without_hash") is None
+    assert article_ref(repo_db, 9999) is None
+
+
+def test_count_rows_allowlist_and_injection(repo_db: sqlite3.Connection) -> None:
+    """Verify count_rows rejects non-allowlisted tables or SQL injection attempts."""
+    assert count_rows(repo_db, "source") == 0
+    with pytest.raises(ValueError):
+        count_rows(repo_db, "article; DROP TABLE article;")
+    with pytest.raises(ValueError):
+        count_rows(repo_db, "nonexistent_table")
+
+
+def test_rebuild_fts_and_hierarchy_matching(repo_db: sqlite3.Connection) -> None:
+    """Verify FTS rebuild, searchability of heading words, accent removal, duplicate check."""
+    lt_id = insert_legal_text(repo_db, ref_key="test-law", kind="loi", norm_rank=2)
+    # Tree: Titre I -> Chapitre II
+    t1_id = insert_structural_unit(
+        repo_db, legal_text_id=lt_id, parent_id=None, level=1, label="TITRE PREMIER", order_idx=1
+    )
+    c2_id = insert_structural_unit(
+        repo_db,
+        legal_text_id=lt_id,
+        parent_id=t1_id,
+        level=2,
+        label="CHAPITRE DEUXIEME DES CONGES",
+        order_idx=2,
+    )
+
+    a1_id = insert_article(
+        repo_db,
+        legal_text_id=lt_id,
+        unit_id=c2_id,
+        number="10",
+        base_number=10,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    insert_article_version(
+        repo_db,
+        article_id=a1_id,
+        content="Le travailleur bénéficie d’un congé annuel payé.",
+        paragraphs=["Le travailleur bénéficie d’un congé annuel payé."],
+    )
+
+    # First rebuild
+    n1 = rebuild_fts(repo_db)
+    assert n1 == 1
+
+    # Second rebuild gives same count, no duplicates
+    n2 = rebuild_fts(repo_db)
+    assert n2 == 1
+    assert count_rows(repo_db, "fts_article") == 1
+
+    # Search word in body without accent
+    match_body = repo_db.execute(
+        "SELECT rowid FROM fts_article WHERE fts_article MATCH 'conge';"
+    ).fetchall()
+    assert len(match_body) == 1
+
+    # Search word in heading only ('DEUXIEME')
+    match_heading = repo_db.execute(
+        "SELECT rowid FROM fts_article WHERE fts_article MATCH 'deuxieme';"
+    ).fetchall()
+    assert len(match_heading) == 1
+
+    # Deleting article and rebuilding removes it
+    repo_db.execute("DELETE FROM article WHERE id = ?;", (a1_id,))
+    repo_db.execute("DELETE FROM article_version;")
+    rebuild_fts(repo_db)
+    assert count_rows(repo_db, "fts_article") == 0
+
+
+def test_fetch_article_versions_ordering(repo_db: sqlite3.Connection) -> None:
+    """Verify fetch_article_versions orders NULL valid_from first, then ascending dates."""
+    lt_id = insert_legal_text(repo_db, ref_key="hist-law", kind="loi", norm_rank=2)
+    aid = insert_article(
+        repo_db,
+        legal_text_id=lt_id,
+        unit_id=None,
+        number="5",
+        base_number=5,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+
+    # Insert out of order: 1995, NULL, 1991
+    v_1995 = insert_article_version(
+        repo_db,
+        article_id=aid,
+        content="V3",
+        paragraphs=["V3"],
+        valid_from="1995-01-01",
+    )
+    v_null = insert_article_version(
+        repo_db,
+        article_id=aid,
+        content="V1",
+        paragraphs=["V1"],
+        valid_from=None,
+    )
+    v_1991 = insert_article_version(
+        repo_db,
+        article_id=aid,
+        content="V2",
+        paragraphs=["V2"],
+        valid_from="1991-01-01",
+    )
+
+    versions = fetch_article_versions(repo_db, aid)
+    v_ids = [v["id"] for v in versions]
+    assert v_ids == [v_null, v_1991, v_1995]
+
+
+def test_validation_invalid_date_and_ref_key(repo_db: sqlite3.Connection) -> None:
+    """Verify invalid dates and ref_key format raise ValueError."""
+    # Invalid ref_key
+    with pytest.raises(ValueError):
+        insert_legal_text(repo_db, ref_key="Invalid_Key", kind="loi", norm_rank=2)
+
+    with pytest.raises(ValueError):
+        insert_legal_text(repo_db, ref_key="-leading-hyphen", kind="loi", norm_rank=2)
+
+    # Invalid dates
+    with pytest.raises(ValueError):
+        insert_legal_text(
+            repo_db,
+            ref_key="valid-key",
+            kind="loi",
+            norm_rank=2,
+            date_signed="1990-13-45",
+        )
+
+    with pytest.raises(ValueError):
+        insert_article_version(
+            repo_db,
+            article_id=1,
+            content="Text",
+            paragraphs=["Text"],
+            valid_from="1990-4-21",
+        )
+
+
+def _mk_text(conn: sqlite3.Connection, ref_key: str, *, stub: bool, doc_id: int | None) -> int:
+    """Insert a minimal legal_text row for stub-cleanup tests."""
+    return insert_legal_text(
+        conn,
+        ref_key=ref_key,
+        kind="loi",
+        norm_rank=2,
+        source_document_id=doc_id,
+        is_stub=stub,
+    )
+
+
+def _mk_doc(conn: sqlite3.Connection) -> int:
+    """Insert a minimal source_document row for stub-cleanup tests."""
+    return insert_source_document(
+        conn,
+        source_id=None,
+        kind="consolidated_text",
+        title="FAKE",
+        language="fr",
+        url=None,
+        local_path=None,
+        sha256="sha_stub_cleanup",
+        extraction_method="text_layer",
+        page_count=1,
+    )
+
+
+def test_delete_document_removes_unreferenced_stub(repo_db: sqlite3.Connection) -> None:
+    """(a) A stub no row points at is deleted together with its document."""
+    doc_id = _mk_doc(repo_db)
+    _mk_text(repo_db, "loi-fake-main", stub=False, doc_id=doc_id)
+    _mk_text(repo_db, "loi-fake-stub", stub=True, doc_id=None)
+
+    delete_source_document(repo_db, doc_id)
+
+    assert find_legal_text_id(repo_db, "loi-fake-main") is None
+    assert find_legal_text_id(repo_db, "loi-fake-stub") is None
+
+
+def test_delete_document_keeps_stub_referenced_by_other_text(
+    repo_db: sqlite3.Connection,
+) -> None:
+    """(b) A stub still referenced by a relation from another text survives, relation too."""
+    doc_id = _mk_doc(repo_db)
+    _mk_text(repo_db, "loi-fake-main", stub=False, doc_id=doc_id)
+    stub_id = _mk_text(repo_db, "loi-fake-stub", stub=True, doc_id=None)
+    other_id = _mk_text(repo_db, "loi-fake-other", stub=False, doc_id=None)
+    insert_text_relation(
+        repo_db,
+        from_text_id=other_id,
+        to_text_id=stub_id,
+        relation_type="modifies",
+        effective_date=None,
+        evidence_snippet="FAKE evidence",
+        status="proposed",
+    )
+
+    delete_source_document(repo_db, doc_id)
+
+    assert find_legal_text_id(repo_db, "loi-fake-stub") == stub_id
+    assert count_rows(repo_db, "text_relation") == 1
+
+
+def test_delete_document_never_deletes_non_stub(repo_db: sqlite3.Connection) -> None:
+    """(c) A legal_text with is_stub = 0 is never removed by the stub cleanup."""
+    doc_id = _mk_doc(repo_db)
+    _mk_text(repo_db, "loi-fake-main", stub=False, doc_id=doc_id)
+    keep_id = _mk_text(repo_db, "loi-fake-orphan", stub=False, doc_id=None)
+
+    delete_source_document(repo_db, doc_id)
+
+    assert find_legal_text_id(repo_db, "loi-fake-orphan") == keep_id
+
+
+def _mk_doc_with_version(conn: sqlite3.Connection, sha: str, ref_key: str, text: str) -> int:
+    """Insert a FAKE document with one text, article and version; return the version id."""
+    doc_id = insert_source_document(
+        conn,
+        source_id=None,
+        kind="consolidated_text",
+        title="FAKE",
+        language="fr",
+        url=None,
+        local_path=None,
+        sha256=sha,
+        extraction_method="text_layer",
+        page_count=1,
+    )
+    lt_id = insert_legal_text(
+        conn, ref_key=ref_key, kind="loi", norm_rank=2, source_document_id=doc_id
+    )
+    art_id = insert_article(
+        conn,
+        legal_text_id=lt_id,
+        unit_id=None,
+        number="1",
+        base_number=1,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    return insert_article_version(conn, article_id=art_id, content=text, paragraphs=[text])
+
+
+def test_delete_document_removes_its_fts_rows_only(repo_db: sqlite3.Connection) -> None:
+    """Deleting a document removes the FTS rows of its versions and keeps other rows."""
+    v1 = _mk_doc_with_version(repo_db, "sha_fts_1", "loi-fake-one", "alpha bravo")
+    v2 = _mk_doc_with_version(repo_db, "sha_fts_2", "loi-fake-two", "charlie delta")
+    rebuild_fts(repo_db)
+    assert count_rows(repo_db, "fts_article") == 2
+
+    delete_source_document(repo_db, find_source_document_by_sha(repo_db, "sha_fts_1"))
+
+    left = [r[0] for r in repo_db.execute("SELECT rowid FROM fts_article ORDER BY rowid")]
+    assert left == [v2]
+    assert v1 not in left
+    assert count_rows(repo_db, "article_version") == 1

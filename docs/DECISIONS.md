@@ -55,14 +55,27 @@ This document records the architectural and engineering decisions for Jurideazor
   - *Hardcoding page numbers for text partitions*: Rejected because multi-text consolidation boundaries must be determined from textual evidence (`Article ler`).
   - *Treating sub-articles as string suffixes*: Rejected because sub-articles follow integer progression rules distinct from Latin suffixes (`bis`, `ter`).
 
-### D-006: Recall@k and MRR definitions
+### D-006: Database schema and data-access architecture
+- **Status**: Accepted
+- **Context**: The preliminary ER diagram was drafted before F2.1 segmentation. The first loaded document is a consolidated PDF (not a Journal officiel issue) that contains two legal texts and amendments already applied. Schema source of truth: `backend/migrations/0001_initial.sql`.
+- **Decision**: Adopt `0001_initial.sql` with nine deviations from the preliminary ER diagram:
+  1. *`source_document` replaces `jo_issue`*: generic table with `kind IN ('jo_issue', 'consolidated_text', 'other')`.
+  2. *Article numbering*: `article` has `base_number` (integer), `sub_number` (integer, e.g. `73-1`), `suffix` (text, e.g. `bis`) and `order_idx`; a CHECK forbids `sub_number` and `suffix` together.
+  3. *Snapshot versions*: `article_version.valid_from` is nullable (start date unknown) and `version_kind` is `original`, `amendment` or `consolidated_snapshot`; `legal_text` has `is_consolidated` and `snapshot_not_before`. No date is invented.
+  4. *Stable references*: `legal_text.ref_key` is a unique human key (lowercase letters, digits, hyphens); an article is referred to as `<ref_key>#<article number>`; `qa_test` stores `expected_article_refs_json`, never row ids.
+  5. *Relation status*: `text_relation.status` replaces the boolean `validated`; allowed values are `'proposed'`, `'validated'`, `'rejected'`, `'unresolved'` (default `'proposed'`).
+  6. *Stub texts*: `legal_text.is_stub` marks amending texts known only by citation.
+  7. *Structural levels*: `structural_unit.level` is an integer between 1 and 4.
+  8. *Added tables and columns*: `llm_cache` (X1 cache) and `qa_test.split` (`'dev'` or `'heldout'`, default `'dev'`).
+  9. *Full-text index*: `fts_article` is a standalone FTS5 table (no `content=` option, no triggers) with columns `body` and `headings`, tokenizer `unicode61 remove_diacritics 2`; its rowid is `article_version.id`; it is refilled by `rebuild_fts`.
+- **Consequences**: Consolidated snapshots load without invented dates; tests cite articles by ref, which survives a database rebuild. Because the FTS table has no triggers, any change to article text must be followed by `rebuild_fts`.
+
+### D-007: Recall@k and MRR definitions
 - **Status**: Accepted
 - **Context**: Retrieval evaluation (F4.6) needs unambiguous metric definitions across questions with single or multiple expected `article_version` IDs, as well as refusal and skipped questions.
-- **Decision**: Recall@k and MRR definitions. A question is a hit at k if at least one expected article_version id is in the top k. MRR uses 1/rank of the first expected id (0 if absent). Refusal and skipped questions are excluded. Reason: keeps the numbers honest.
+- **Decision**: A question is a hit at k if at least one expected `article_version` ID is in the top k. MRR uses 1/rank of the highest-ranked expected ID (0 if absent). Refusal and skipped questions are excluded. Reason: keeps the numbers honest.
 - **Consequences**: Retrieval scores reflect only answerable questions that were actually evaluated, without distortion from unanswerable refusal cases or unexecuted skipped cases.
 
-
----
 
 ## Pending Decisions
 
@@ -76,6 +89,10 @@ This document records the architectural and engineering decisions for Jurideazor
   - The professor will announce the real Gemini model identifier. Leave `LLM_MODEL` empty and `LLM_MODE=fake` until announced.
 - **P-005: UI language vs answer language (Open decision)**
   - **UI language vs answer language**: whether the backend should return generated answer prose in the user's selected UI language (`EN` / `FR`) while keeping cited excerpts in French, or always generate in French. For now, the UI supports both via bilingual fixture fields (`{ en, fr }`) and explicitly badges French legal source blocks with `"Source text · French"` / `"Texte source · français"`.
+- **P-006: Norm rank of décret législatif vs ordonnance**
+  - Norm rank of `decret_legislatif` vs `ordonnance` (Status: Pending, Lead to confirm whether `decret_legislatif` should share norm rank 2 with `ordonnance` and `loi` or be ranked separately).
+- **P-007: Policy for splitting consolidated snapshots into individual article versions**
+  - Policy for splitting consolidated snapshots into individual article versions when amending texts are added to the corpus (Status: Pending, Lead to confirm).
 
 ---
 

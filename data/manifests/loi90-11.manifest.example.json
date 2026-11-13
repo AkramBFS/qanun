@@ -1,0 +1,40 @@
+{
+  "manifest_version": 1,
+  "source": {
+    "name": "FAKE_SOURCE",
+    "base_url": "https://example.org",
+    "licence": "Public Domain",
+    "robots_allowed": 1,
+    "notes": "Example fake manifest for testing."
+  },
+  "document": {
+    "kind": "consolidated_text",
+    "title": "Loi FAKE-1 relative au droit du travail (example)",
+    "language": "fr",
+    "url": "https://example.org/fake.pdf",
+    "extraction_method": "text_layer"
+  },
+  "texts": {
+    "main": {
+      "ref_key": "fake-law-01",
+      "kind": "loi",
+      "number": "FAKE-1",
+      "date_signed": "1990-01-01",
+      "title": "relative au droit du travail",
+      "norm_rank": 2,
+      "is_consolidated": true,
+      "snapshot_not_before": "1995-01-01",
+      "notes": "Fake main text for tests."
+    }
+  },
+  "amended_by": [
+    {
+      "ref_key": "fake-amd-01",
+      "kind": "loi",
+      "number": "FAKE-AMD-1",
+      "date_signed": "1992-01-01",
+      "norm_rank": 2,
+      "evidence": "la loi FAKE-AMD-1 du 1 janvier 1992"
+    }
+  ]
+}
