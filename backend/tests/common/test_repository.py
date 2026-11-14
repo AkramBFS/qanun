@@ -735,8 +735,28 @@ def test_fetch_version_views_order_duplicates_and_fields(db_path: Path) -> None:
             ["p1", "p2"],
             None,
         )
+        assert views[0].abrogated_on is None and views[1].abrogated_on is None
         assert views[3].ref == "fake-ar-law#33 bis"
         assert fetch_version_views(conn, []) == []
+    finally:
+        conn.close()
+
+
+def test_fetch_version_views_abrogated_on(db_path: Path) -> None:
+    """Verify abrogated_on is None normally and reflects article.abrogated_on when set."""
+    conn = connect(db_path)
+    try:
+        fr_ids = _seed_fr_default_law(conn)
+        conn.commit()
+        before = fetch_version_views(conn, [fr_ids["v2"]])
+        assert before[0].abrogated_on is None
+        conn.execute(
+            "UPDATE article SET abrogated_on = '2024-05-01' WHERE id = ?;",
+            (before[0].article_id,),
+        )
+        conn.commit()
+        after = fetch_version_views(conn, [fr_ids["v2"]])
+        assert after[0].abrogated_on == "2024-05-01"
     finally:
         conn.close()
 

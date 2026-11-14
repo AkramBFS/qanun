@@ -197,10 +197,11 @@ class ArticleVersionView(BaseModel):
     text_kind: str
     is_consolidated: bool
     snapshot_not_before: str | None
+    abrogated_on: str | None = None
     source_document_id: int | None
     parallel_ref: str | None = None
 
-    _check_dates = _date_validator("valid_from", "valid_to", "snapshot_not_before")
+    _check_dates = _date_validator("valid_from", "valid_to", "snapshot_not_before", "abrogated_on")
 
 
 # @feature X2  LegalTextView - read view of a legal text record

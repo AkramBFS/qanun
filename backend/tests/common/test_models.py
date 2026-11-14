@@ -378,6 +378,10 @@ def test_date_validators_reject_bad_dates(bad_date: str) -> None:
     base_view["valid_from"] = bad_date
     with pytest.raises(ValidationError):
         ArticleVersionView(**base_view)
+    base_view_abr = dict(dict(MINIMAL_MODEL_CASES)[ArticleVersionView])
+    base_view_abr["abrogated_on"] = bad_date
+    with pytest.raises(ValidationError):
+        ArticleVersionView(**base_view_abr)
 
 
 def test_date_validators_accept_valid_and_none() -> None:
@@ -408,7 +412,9 @@ def test_date_validators_accept_valid_and_none() -> None:
     assert vl.as_of_date == "2026-01-31"
     base_view = dict(dict(MINIMAL_MODEL_CASES)[ArticleVersionView])
     base_view["valid_from"] = "2026-01-31"
-    assert ArticleVersionView(**base_view).valid_from == "2026-01-31"
+    base_view["abrogated_on"] = "2026-02-01"
+    built_view = ArticleVersionView(**base_view)
+    assert (built_view.valid_from, built_view.abrogated_on) == ("2026-01-31", "2026-02-01")
 
 
 def test_literal_fields_reject_bogus_values() -> None:

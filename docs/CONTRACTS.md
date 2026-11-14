@@ -104,6 +104,7 @@ extra='forbid'
 | text_kind | str | required |
 | is_consolidated | bool | required |
 | snapshot_not_before | str \| None | required |
+| abrogated_on | str \| None | None |
 | source_document_id | int \| None | required |
 | parallel_ref | str \| None | None |
 
