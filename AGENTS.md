@@ -7,7 +7,7 @@ Binding instructions for every AI coding agent working in this repository (and a
 1. Jurideazor is an answer engine for Algerian labour law (loi 90-11 and the texts that apply or modify it). University project: module RCR, M1-IA, UC2.
 2. It collects texts from the Journal officiel (JORADP), splits them into articles, tracks article versions over time, retrieves relevant articles and answers with exact citations, or refuses.
 3. Principle: the LLM reads and writes; code decides, calculates and verifies. The LLM never has the last word.
-4. Stack: Python 3.11+, FastAPI, SQLite (FTS5 for BM25), NumPy cosine search, local multilingual embeddings, React + Vite + Tailwind. One generative model only: the Gemini model imposed by the course, reached through `LLMGateway`.
+4. Stack: Python 3.11+, FastAPI, SQLite (FTS5 for BM25), NumPy cosine search, local multilingual embeddings, React + Vite + Tailwind. One generative model only: `openai/gpt-oss-120b` served by Groq (imposed by the course), reached through `LLMGateway`.
 5. No orchestration frameworks (no LangChain, LlamaIndex, CrewAI). The pipeline is hand-written functions.
 6. Answer pipeline: Q0 normalize, Q1 query analysis (LLM), Q2 ontology expansion, Q3 hybrid retrieval filtered by date, Q4 graph expansion and norm ranking, Q5 rules and calculator, Q6 generation as JSON claims (LLM), Q7 deterministic verification (one retry, else refuse), Q8 composition with confidence.
 7. Data model: `article` is a stable identity, `article_version` is its text with `valid_from` / `valid_to`; `text_relation` is the knowledge graph. Everything cites versions, never bare articles.
@@ -40,7 +40,7 @@ jurideazor/
   tools/            run.py, check_tags.py, build_feature_index.py, where.py, drill.py, features.json, hooks/, tests/
   docs/             ARCHITECTURE, DECISIONS, CLICKTHROUGH, PROMPTS, FEATURE_INDEX (generated), usecases, scenarios, diagrams/, tasks/, results/
   prompts/          LLM prompts as versioned text files
-  data/             raw/ interim/ db/ (git-ignored), fixtures/ (committed, tiny, FAKE)
+  data/             raw/ interim/ db/ (git-ignored), manifests/ and llm_cache/ (committed, no secrets), fixtures/ (committed, tiny, FAKE)
 ```
 
 ## 4. Feature IDs
@@ -76,7 +76,7 @@ The machine-readable list is `tools/features.json`.
 - SQL lives only in data-access functions, never inside business logic. Parameterised queries only. Schema changes only through `backend/migrations` and only with Lead review.
 - Prompts live in `prompts/` as versioned files named `<name>.v<N>.txt`, never as inline strings.
 - The frontend only calls the REST API. No business logic, no secrets.
-- Dependencies need Lead approval. Approved for bootstrap: backend `fastapi`, `uvicorn`, `pydantic`, `python-dotenv`, `pytest`, `httpx`, `ruff`, `pre-commit`; frontend `react`, `react-dom`, `vite`, `tailwindcss`, `eslint` and the packages that the official Vite and Tailwind setups require. Pre-approved for feature owners to add when needed: `pymupdf`, `pytesseract`, `requests`, `beautifulsoup4`, `google-genai`, `sentence-transformers`, `numpy`, `rdflib` (stretch); frontend `framer-motion`, `cytoscape`. Anything else: ask.
+- Dependencies need Lead approval. Approved for bootstrap: backend `fastapi`, `uvicorn`, `pydantic`, `python-dotenv`, `pytest`, `httpx`, `ruff`, `pre-commit`; frontend `react`, `react-dom`, `vite`, `tailwindcss`, `eslint` and the packages that the official Vite and Tailwind setups require. Pre-approved for feature owners to add when needed: `pymupdf`, `pytesseract`, `requests`, `beautifulsoup4`, `sentence-transformers`, `numpy`, `rdflib` (stretch); frontend `framer-motion`, `cytoscape`. Anything else: ask.
 - Do not refactor code outside your task.
 
 ## 7. Tag contract
@@ -106,12 +106,13 @@ Run `test` and `lint` before every pull request.
 
 ## 9. LLM and data rules
 
-- All generative calls go through `LLMGateway` (`backend/app/common/llm_gateway.py`). Never import the model SDK anywhere else. The model name comes from `LLM_MODEL`; never hard-code it.
+- All generative calls go through `LLMGateway` (`backend/app/common/llm_gateway.py`). Never call the Groq API anywhere else. The model name comes from `LLM_MODEL` (default in `config.py`); never hard-code it.
+- Every call stays under about 4,000 tokens (course limit).
 - Every call is cached by a hash of model, prompt and parameters. Tests and CI use `LLM_MODE=fake`: no network, no key. The gateway counts real calls.
 - Model output is validated against a Pydantic schema. Invalid JSON gets one repair attempt, then fails cleanly.
 - Only public legal text is ever sent to the model. No personal data.
 - No other generative model may appear anywhere in the system.
-- Secrets: `GEMINI_API_KEY` lives only in `.env` (git-ignored). Never print, log or commit a key. `.env.example` holds placeholders.
+- Secrets: `GROQ_API_KEY` lives only in `.env` (git-ignored). Never print, log or commit a key. `.env.example` holds placeholders.
 - Never commit raw PDFs or the SQLite database. Tiny, clearly FAKE fixtures go in `data/fixtures/`.
 - Collection respects `robots.txt` and rate limits. Never scrape the Ministry of Commerce legal collection (its robots.txt forbids it).
 
