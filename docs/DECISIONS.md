@@ -70,13 +70,6 @@ This document records the architectural and engineering decisions for Jurideazor
   9. *Full-text index*: `fts_article` is a standalone FTS5 table (no `content=` option, no triggers) with columns `body` and `headings`, tokenizer `unicode61 remove_diacritics 2`; its rowid is `article_version.id`; it is refilled by `rebuild_fts`.
 - **Consequences**: Consolidated snapshots load without invented dates; tests cite articles by ref, which survives a database rebuild. Because the FTS table has no triggers, any change to article text must be followed by `rebuild_fts`.
 
-### D-007: Recall@k and MRR definitions
-- **Status**: Accepted
-- **Context**: Retrieval evaluation (F4.6) needs unambiguous metric definitions across questions with single or multiple expected `article_version` IDs, as well as refusal and skipped questions.
-- **Decision**: A question is a hit at k if at least one expected `article_version` ID is in the top k. MRR uses 1/rank of the highest-ranked expected ID (0 if absent). Refusal and skipped questions are excluded. Reason: keeps the numbers honest.
-- **Consequences**: Retrieval scores reflect only answerable questions that were actually evaluated, without distortion from unanswerable refusal cases or unexecuted skipped cases.
-
-
 ### D-007: Centralized LLM gateway architecture and failure policy
 - **Status**: Accepted
 - **Context**: Feature X1 requires a single choke point for generative model calls across pipeline stages while enforcing offline CI, strict rate/retry budgets, prompt versioning, SQLite caching/logging, and JSON validation without orchestration frameworks.
@@ -117,6 +110,13 @@ This document records the architectural and engineering decisions for Jurideazor
   6. *Implemented foundational helpers and read queries*: `refs.py`, `temporal.py`, `textutil.py`, `rrf_fuse`, `fetch_version_views`, and `list_version_ids` are implemented and unit-tested immediately alongside contract generation (`tools/gen_contracts.py` -> `docs/CONTRACTS.md`).
   7. *Signature lock and 501 REST stubs*: contract tests assert exact `inspect.signature` parameter lists so any interface change fails tests until updated intentionally; pending service methods raise `NotImplementedError` naming their owner, and unwired API endpoints return HTTP `501` with typed `response_model` OpenAPI schemas.
 - **Consequences**: Feature teams code against one source of truth without merge-time schema drift; LLM schemas stay within token limits; `docs/CONTRACTS.md` stays synchronized via CI drift checks.
+
+### D-010: Recall@k and MRR definitions
+- **Status**: Accepted
+- **Context**: Retrieval evaluation (F4.6) needs unambiguous metric definitions across questions with single or multiple expected `article_version` IDs, as well as refusal and skipped questions.
+- **Decision**: A question is a hit at k if at least one expected `article_version` ID is in the top k. MRR uses 1/rank of the highest-ranked expected ID (0 if absent). Refusal and skipped questions are excluded. Reason: keeps the numbers honest.
+- **Consequences**: Retrieval scores reflect only answerable questions that were actually evaluated, without distortion from unanswerable refusal cases or unexecuted skipped cases.
+Renumbered from D-007 (duplicate number).
 
 ---
 
