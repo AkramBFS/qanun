@@ -20,7 +20,7 @@
 | Semantic search | multilingual-e5 (small/base) via sentence-transformers, local | Embeddings put similar meanings close; handles “renvoi” ≈ “licenciement” | BGE-M3 if hardware allows; it is heavier |
 | Vector index | NumPy matrix + cosine similarity | A few thousand vectors: brute force is exact and explainable | FAISS/Chroma/Qdrant (optional later, not needed) |
 | Fusion | Reciprocal Rank Fusion | Combines two rankings without tuning weights | Learned rerankers |
-| LLM | The imposed Gemini model via `google-genai`, behind `LLMGateway` | One door for all calls: caching, retries, rate limit, call counter | Any other generative model (forbidden) |
+| LLM | `openai/gpt-oss-120b` served by Groq (HTTP API via `requests`), behind `LLMGateway` | One door for all calls: caching, retries, rate/token limit, call counter | Any other generative model (forbidden) |
 | Structured output | JSON schema + Pydantic validation | Forces citations into a machine-checkable shape | Free text |
 | Orchestration | **Hand-written pipeline functions** | \~300 lines; every step is visible | LangChain, LlamaIndex, CrewAI: hide the logic the professor wants to see |
 | API | FastAPI | Typed endpoints, auto docs at /docs | Flask |
@@ -41,7 +41,7 @@ Each stage is one function with a feature tag. Together they are the “logic ar
 | Q3 | Hybrid retrieval | BM25 + dense, fused by RRF, **filtered to versions in force on as\_of\_date** | No | F4.1–F4.3 |
 | Q4 | Graph expansion | Follow relations: add the decree that applies a retrieved article; flag if a newer text modified it; rank conflicts by norm hierarchy (loi > décret > arrêté > circulaire) | No | F4.5 |
 | Q5 | Rules / calculator | For practical cases: forward-chain over rule cards, call Python tools for durations and arithmetic | No | F5.4 |
-| Q6 | Generation | Gemini writes the answer as JSON: short answer, explanation, and a list of claims, each with article\_version\_id and a verbatim quote | Yes | F5.2 |
+| Q6 | Generation | The Groq model (`openai/gpt-oss-120b`) writes the answer as JSON: short answer, explanation, and a list of claims, each with article\_version\_id and a verbatim quote | Yes | F5.2 |
 | Q7 | Verification | Deterministic checks (below). On failure: one regeneration with the failure reasons, else refuse | No | F5.3 |
 | Q8 | Composition | Build format (a)–(d); confidence computed from signals, **never self-reported by the LLM** | No | F5.5 |
 

@@ -110,7 +110,7 @@ def test_insert_valid_row_in_every_table(fresh_db: sqlite3.Connection) -> None:
     # 16. llm_cache
     fresh_db.execute(
         "INSERT INTO llm_cache (cache_key, model, prompt_hash, response, tokens_in, tokens_out) "
-        "VALUES ('cachekey1', 'gemini-fake', 'prompthash1', 'response text', 10, 20);"
+        "VALUES ('cachekey1', 'fake-model', 'prompthash1', 'response text', 10, 20);"
     )
     # 17. fts_article (explicit rowid)
     fresh_db.execute(

@@ -108,8 +108,8 @@ This document records the architectural and engineering decisions for Jurideazor
   - Establish exact splitting methodology and ratio for the curated evaluation test set (F7.1).
 - **P-003: Language of code and documentation**
   - Retain English as the sole language for code, comments, docstrings, commit messages, and PRs per AGENTS.md, with Arabic/French reserved for legal domain text.
-- **P-004: Gemini model name**
-  - The professor will announce the real Gemini model identifier. Leave `LLM_MODEL` empty and `LLM_MODE=fake` until announced.
+- **P-004: Common model name (Resolved — see D-008)**
+  - Resolved by **D-008**: the course-imposed model is `openai/gpt-oss-120b` served via Groq (`LLM_MODEL` default in `config.py`). Keep `LLM_MODE=fake` for tests and CI, and set personal `GROQ_API_KEY` in `.env` only when running real calls.
 - **P-005: UI language vs answer language (Open decision)**
   - **UI language vs answer language**: whether the backend should return generated answer prose in the user's selected UI language (`EN` / `FR`) while keeping cited excerpts in French, or always generate in French. For now, the UI supports both via bilingual fixture fields (`{ en, fr }`) and explicitly badges French legal source blocks with `"Source text · French"` / `"Texte source · français"`.
 - **P-006: Norm rank of décret législatif vs ordonnance**
