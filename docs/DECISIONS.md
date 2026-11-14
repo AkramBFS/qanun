@@ -105,6 +105,21 @@ This document records the architectural and engineering decisions for Jurideazor
 
 ---
 
+### D-009: Contracts: shared models, language policy, snapshot semantics
+- **Status**: Accepted
+- **Context**: Multiple feature owners implement F2, F3, F4, F5, F7, and the REST API in parallel across separate branches. Before feature code lands, the repository needs frozen boundary types, signatures, and behavioral invariants.
+- **Decision**: Define and enforce the shared contracts across backend components and tools:
+  1. *Centralized schema models*: all shared domain, retrieval, reasoning, rule/calculator, graph, and evaluation Pydantic v2 models live in `backend/app/common/models.py` (with API-only payloads in `backend/app/api/schemas.py`).
+  2. *Compact LLM-facing schemas*: the four models passed into model calls (`Analysis`, `Fact`, `Claim`, `GeneratedAnswer`) use flat shapes without `Field(description=...)` and `extra="ignore"`, capped at 2,500 JSON-schema characters so structured prompts stay well within the ~4,000-token course budget.
+  3. *Language policy*: text language (`Literal["fr", "ar"]`) is derived from `source_document.language` (defaulting to `"fr"` when NULL), retrieval searches both languages unless a language filter is supplied, and the answer language follows the detected language of the question (`detect_language`).
+  4. *Temporal `VersionLookup` semantics*: `as_of` never returns a bare article version; it returns `VersionLookup` with explicit `VersionStatus` (`in_force`, `abrogated`, `not_yet_existing`, `before_snapshot`, `not_found`) and `reliable=False` when querying consolidated snapshots before `snapshot_not_before`.
+  5. *Canonical article references and eval naming*: tests, APIs, and cross-module interfaces pass `<ref_key>#<number>` strings (via `format_article_ref` / `split_article_ref`) instead of raw database primary keys; benchmark question models are named `EvalQuestion` (never `TestQuestion`) so pytest does not collect them as test classes.
+  6. *Implemented foundational helpers and read queries*: `refs.py`, `temporal.py`, `textutil.py`, `rrf_fuse`, `fetch_version_views`, and `list_version_ids` are implemented and unit-tested immediately alongside contract generation (`tools/gen_contracts.py` -> `docs/CONTRACTS.md`).
+  7. *Signature lock and 501 REST stubs*: contract tests assert exact `inspect.signature` parameter lists so any interface change fails tests until updated intentionally; pending service methods raise `NotImplementedError` naming their owner, and unwired API endpoints return HTTP `501` with typed `response_model` OpenAPI schemas.
+- **Consequences**: Feature teams code against one source of truth without merge-time schema drift; LLM schemas stay within token limits; `docs/CONTRACTS.md` stays synchronized via CI drift checks.
+
+---
+
 ## Pending Decisions
 
 - **P-001: Effective-date rule for amendments**
@@ -121,6 +136,10 @@ This document records the architectural and engineering decisions for Jurideazor
   - Norm rank of `decret_legislatif` vs `ordonnance` (Status: Pending, Lead to confirm whether `decret_legislatif` should share norm rank 2 with `ordonnance` and `loi` or be ranked separately).
 - **P-007: Policy for splitting consolidated snapshots into individual article versions**
   - Policy for splitting consolidated snapshots into individual article versions when amending texts are added to the corpus (Status: Pending, Lead to confirm).
+- **P-008: migration 0003: legal_text.language, legal_text.parallel_of_id, qa_test.language (needed for the Arabic edition and parallel_ref)**
+  - Pending schema migration `0003` to store text-level language, parallel edition links (`parallel_ref`), and question language on `qa_test`.
+- **P-009: how the Arabic edition is modelled (separate legal_text with the same article numbers) — confirm with Lead**
+  - Confirm with Lead that the Arabic JORADP edition is modelled as a separate `legal_text` sharing canonical article numbers and linked via `parallel_of_id`.
 
 ---
 
