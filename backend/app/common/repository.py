@@ -9,6 +9,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from app.common.models import ArticleVersionView
+from app.common.refs import format_article_ref
+
 REF_KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 ALLOWED_TABLES = frozenset(
@@ -936,3 +939,136 @@ def llm_cache_insert_if_absent(
         (cache_key, model, prompt_hash, response, tokens_in, tokens_out),
     )
     return cur.rowcount == 1
+
+
+_VIEW_BATCH_SIZE = 500
+_VIEW_SELECT_SQL = (
+    "SELECT av.id AS version_id, av.article_id, av.content, av.paragraphs_json, "
+    "av.valid_from, av.valid_to, av.version_kind, av.page_start, av.page_end, "
+    "av.is_abrogated_marker, a.unit_id, a.number, lt.ref_key, lt.norm_rank, "
+    "lt.is_interpretation, lt.kind AS text_kind, lt.is_consolidated, "
+    "lt.snapshot_not_before, lt.source_document_id, "
+    "COALESCE(sd.language, 'fr') AS language "
+    "FROM article_version av "
+    "JOIN article a ON av.article_id = a.id "
+    "JOIN legal_text lt ON a.legal_text_id = lt.id "
+    "LEFT JOIN source_document sd ON lt.source_document_id = sd.id "
+)
+
+
+def _fetch_heading_path(conn: sqlite3.Connection, unit_id: int | None) -> list[str]:
+    """Return structural unit labels from root down to unit_id."""
+    path: list[str] = []
+    seen: set[int] = set()
+    curr = unit_id
+    while curr is not None and curr not in seen:
+        seen.add(curr)
+        row = conn.execute(
+            "SELECT parent_id, label FROM structural_unit WHERE id = ?;", (curr,)
+        ).fetchone()
+        if row is None:
+            break
+        path.append(str(row["label"]))
+        curr = int(row["parent_id"]) if row["parent_id"] is not None else None
+    path.reverse()
+    return path
+
+
+def _row_to_version_view(row: sqlite3.Row, heading_path: list[str]) -> ArticleVersionView:
+    """Convert a joined version SQL row and heading path into ArticleVersionView."""
+    ref_key = str(row["ref_key"])
+    number = str(row["number"])
+    return ArticleVersionView(
+        version_id=int(row["version_id"]),
+        article_id=int(row["article_id"]),
+        ref=format_article_ref(ref_key, number),
+        ref_key=ref_key,
+        number=number,
+        language=row["language"],
+        content=str(row["content"]),
+        paragraphs=list(json.loads(str(row["paragraphs_json"]))),
+        heading_path=list(heading_path),
+        valid_from=row["valid_from"],
+        valid_to=row["valid_to"],
+        version_kind=str(row["version_kind"]),
+        page_start=row["page_start"],
+        page_end=row["page_end"],
+        is_abrogated_marker=bool(row["is_abrogated_marker"]),
+        norm_rank=int(row["norm_rank"]),
+        is_interpretation=bool(row["is_interpretation"]),
+        text_kind=str(row["text_kind"]),
+        is_consolidated=bool(row["is_consolidated"]),
+        snapshot_not_before=row["snapshot_not_before"],
+        source_document_id=row["source_document_id"],
+        parallel_ref=None,
+    )
+
+
+# @feature X2  fetch_version_views - fetches ArticleVersionView records in input ID order
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def fetch_version_views(
+    conn: sqlite3.Connection, version_ids: Sequence[int]
+) -> list[ArticleVersionView]:
+    """Fetch ArticleVersionView records in the order of version_ids.
+
+    Unknown ids are silently omitted; duplicates are preserved; queries run in batches of 500.
+    Inputs: open SQLite connection and sequence of version primary keys.
+    Outputs: list of ArticleVersionView matching input order and multiplicities.
+    Example: fetch_version_views(conn, [3, 1, 3])
+    """
+    if not version_ids:
+        return []
+    unique_ids = list(dict.fromkeys(int(vid) for vid in version_ids))
+    headings: dict[int | None, list[str]] = {None: []}
+    by_id: dict[int, ArticleVersionView] = {}
+    for start in range(0, len(unique_ids), _VIEW_BATCH_SIZE):
+        batch = unique_ids[start : start + _VIEW_BATCH_SIZE]
+        ph = ",".join("?" for _ in batch)
+        rows = conn.execute(f"{_VIEW_SELECT_SQL} WHERE av.id IN ({ph});", batch).fetchall()
+        for row in rows:
+            uid = int(row["unit_id"]) if row["unit_id"] is not None else None
+            if uid not in headings:
+                headings[uid] = _fetch_heading_path(conn, uid)
+            view = _row_to_version_view(row, headings[uid])
+            by_id[view.version_id] = view
+    return [by_id[int(vid)].model_copy(deep=True) for vid in version_ids if int(vid) in by_id]
+
+
+# @feature X2  list_version_ids - lists article version ids with optional filters
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def list_version_ids(
+    conn: sqlite3.Connection,
+    *,
+    languages: Sequence[str] | None = None,
+    ref_keys: Sequence[str] | None = None,
+) -> list[int]:
+    """List article_version ids ordered by legal_text.id, article.order_idx, version.id.
+
+    Inputs: open SQLite connection and optional non-empty language / ref_key filter sequences.
+    Outputs: sorted list of article_version ids. ValueError on empty filter sequence.
+    Example: list_version_ids(conn, languages=['fr'])
+    """
+    clauses: list[str] = []
+    params: list[Any] = []
+    for col, values, name in (
+        ("COALESCE(sd.language, 'fr')", languages, "languages"),
+        ("lt.ref_key", ref_keys, "ref_keys"),
+    ):
+        if values is not None:
+            seq = list(values)
+            if not seq:
+                raise ValueError(f"{name} filter must not be empty; use None for no filter")
+            ph = ",".join("?" for _ in seq)
+            clauses.append(f"{col} IN ({ph})")
+            params.extend(seq)
+    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    sql = (
+        "SELECT av.id FROM article_version av "
+        "JOIN article a ON av.article_id = a.id "
+        "JOIN legal_text lt ON a.legal_text_id = lt.id "
+        "LEFT JOIN source_document sd ON lt.source_document_id = sd.id"
+        f"{where} ORDER BY lt.id ASC, a.order_idx ASC, av.id ASC;"
+    )
+    return [int(r["id"]) for r in conn.execute(sql, params).fetchall()]

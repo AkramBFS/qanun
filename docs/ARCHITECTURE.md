@@ -70,7 +70,7 @@ source: article_version #<id>
 The engine loops: find rules whose conditions hold on the current facts → fire them → add conclusions to the facts → stop when nothing new fires. That is forward chaining, exactly the course’s algorithm, and the trace of fired rules is the Proof Trace. **Pick the one calculation family after the corpus is built** (trial period, seniority-based leave, or notice are the candidates); choose whichever the texts support most cleanly.
 
 ## API Contract
-TODO
+The shared Pydantic models, service interfaces, and REST endpoint stubs are documented in [CONTRACTS.md](CONTRACTS.md) (generated) and at `/docs` on the running server.
 
 ## Data Model
 TODO (See [Entity-Relationship Diagram](diagrams/er.mmd))
