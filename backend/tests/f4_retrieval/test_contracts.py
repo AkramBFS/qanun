@@ -35,10 +35,9 @@ def test_bm25_contracts(tmp_path: Path) -> None:
     assert bm25.name == "bm25"
     assert isinstance(bm25, Retriever)
     assert isinstance(HybridRetriever([bm25]), Retriever)
-    with pytest.raises(NotImplementedError, match="Lead"):
-        build_fts_query("conge annuel")
-    with pytest.raises(NotImplementedError, match="Lead"):
-        bm25.search("conge annuel")
+    assert build_fts_query("conge annuel") == '"conge" OR "annuel"'
+    with pytest.raises(ValueError, match="k must be an int"):
+        bm25.search("conge annuel", k=0)
 
 
 def test_dense_contracts(tmp_path: Path) -> None:
