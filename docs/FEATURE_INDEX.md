@@ -16,15 +16,15 @@ Regenerate using `python tools/run.py index` (do not edit manually).
 | F2.4 | relation extraction | - | - | - |
 | F2.5 | ontology tagging | - | - | - |
 | F2.6 | review queue | frontend/src/components/pages/AtelierPages.jsx:373 | frontend/tests/AtelierPages.test.jsx | npm run dev |
-| F3.1 | amendment parsing | - | - | - |
-| F3.2 | timeline application | - | - | - |
-| F3.3 | as_of | frontend/src/components/pages/BibliothequePage.jsx:12 | frontend/tests/BibliothequePage.test.jsx | npm run dev |
-| F3.4 | diff | frontend/src/components/pane/WorkbenchTabs.jsx:475 | frontend/tests/WorkbenchTabs.test.jsx | npm run dev |
-| F4.1 | BM25 | - | - | - |
-| F4.2 | dense | - | - | - |
-| F4.3 | RRF fusion | frontend/src/components/turn/TurnOutcomes.jsx:279 | frontend/tests/TurnOutcomes.test.jsx | npm run dev |
-| F4.4 | ontology expansion | - | - | - |
-| F4.5 | graph expansion and norm ranking | - | - | - |
+| F3.1 | amendment parsing | backend/app/f3_versions/amendment_parser.py:6 | backend/tests/f3_versions/test_contracts.py | make demo F=F3.1 |
+| F3.2 | timeline application | backend/app/f3_versions/version_manager.py:79 | backend/tests/f3_versions/test_contracts.py | make demo F=F3.2 |
+| F3.3 | as_of | backend/app/f3_versions/version_manager.py:8<br>backend/app/f3_versions/version_manager.py:24<br>backend/app/f3_versions/version_manager.py:39<br>backend/app/f3_versions/version_manager.py:51<br>frontend/src/components/pages/BibliothequePage.jsx:12 | backend/tests/f3_versions/test_contracts.py<br>frontend/tests/BibliothequePage.test.jsx | make demo F=F3.3<br>npm run dev |
+| F3.4 | diff | backend/app/f3_versions/version_manager.py:67<br>frontend/src/components/pane/WorkbenchTabs.jsx:475 | backend/tests/f3_versions/test_contracts.py<br>frontend/tests/WorkbenchTabs.test.jsx | make demo F=F3.4<br>npm run dev |
+| F4.1 | BM25 | backend/app/f4_retrieval/bm25.py:9<br>backend/app/f4_retrieval/bm25.py:23<br>backend/app/f4_retrieval/bm25.py:42<br>backend/app/f4_retrieval/retriever.py:8<br>backend/app/f4_retrieval/retriever.py:22 | backend/tests/f4_retrieval/test_contracts.py | make demo F=F4.1 |
+| F4.2 | dense | backend/app/f4_retrieval/dense.py:16<br>backend/app/f4_retrieval/dense.py:31<br>backend/app/f4_retrieval/dense.py:43<br>backend/app/f4_retrieval/dense.py:63<br>backend/app/f4_retrieval/dense.py:75<br>backend/app/f4_retrieval/dense.py:102<br>backend/app/f4_retrieval/dense.py:122<br>backend/app/f4_retrieval/dense.py:140 | backend/tests/f4_retrieval/test_contracts.py | make demo F=F4.2 |
+| F4.3 | RRF fusion | backend/app/f4_retrieval/fusion.py:9<br>backend/app/f4_retrieval/fusion.py:49<br>backend/app/f4_retrieval/fusion.py:68<br>frontend/src/components/turn/TurnOutcomes.jsx:279 | backend/tests/f4_retrieval/test_fusion.py<br>frontend/tests/TurnOutcomes.test.jsx | make demo F=F4.3<br>npm run dev |
+| F4.4 | ontology expansion | backend/app/f4_retrieval/ontology.py:8<br>backend/app/f4_retrieval/ontology.py:24 | backend/tests/f4_retrieval/test_contracts.py | make demo F=F4.4 |
+| F4.5 | graph expansion and norm ranking | backend/app/f4_retrieval/graph.py:9<br>backend/app/f4_retrieval/graph.py:25<br>backend/app/f4_retrieval/graph.py:37<br>backend/app/f4_retrieval/graph.py:54<br>backend/app/f4_retrieval/graph.py:68 | backend/tests/f4_retrieval/test_contracts.py | make demo F=F4.5 |
 | F4.6 | retrieval evaluation | backend/app/f4_retrieval/f4_6_metrics.py:7<br>backend/app/f4_retrieval/f4_6_metrics.py:37<br>backend/app/f4_retrieval/f4_6_metrics.py:60<br>backend/app/f4_retrieval/f4_6_metrics.py:93<br>backend/app/f4_retrieval/f4_6_metrics.py:127<br>backend/app/f4_retrieval/f4_6_metrics.py:158 | backend/tests/f4_retrieval/test_metrics.py | make demo F=F4.6 |
 | F5.1 | query analysis | - | - | - |
 | F5.2 | generation | - | - | - |
