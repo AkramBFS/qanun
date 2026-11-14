@@ -13,6 +13,7 @@ from app.common.repository import (
     count_rows,
     delete_source_document,
     fetch_article_versions,
+    fetch_version_views,
     find_legal_text_id,
     find_source_document_by_sha,
     get_or_create_source,
@@ -22,6 +23,7 @@ from app.common.repository import (
     insert_source_document,
     insert_structural_unit,
     insert_text_relation,
+    list_version_ids,
     llm_cache_all,
     llm_cache_get,
     llm_cache_insert_if_absent,
@@ -604,3 +606,191 @@ def test_llm_cache_insert_if_absent_never_overwrites(repo_db: sqlite3.Connection
     assert llm_cache_insert_if_absent(repo_db, **_cache_row("k", "second")) is False
     repo_db.commit()
     assert llm_cache_get(repo_db, "k")["response"] == "first"
+
+
+def _seed_tree_and_art(conn: sqlite3.Connection, lt_id: int) -> tuple[int, dict[str, int]]:
+    """Insert a 3-level structural tree and articles 33 and 33 bis."""
+    u1 = insert_structural_unit(
+        conn, legal_text_id=lt_id, parent_id=None, level=1, label="T1", order_idx=1
+    )
+    u2 = insert_structural_unit(
+        conn, legal_text_id=lt_id, parent_id=u1, level=2, label="C1", order_idx=2
+    )
+    u3 = insert_structural_unit(
+        conn, legal_text_id=lt_id, parent_id=u2, level=3, label="S1", order_idx=3
+    )
+    a33 = insert_article(
+        conn,
+        legal_text_id=lt_id,
+        unit_id=u3,
+        number="33",
+        base_number=33,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    a33b = insert_article(
+        conn,
+        legal_text_id=lt_id,
+        unit_id=None,
+        number="33 bis",
+        base_number=33,
+        sub_number=None,
+        suffix="bis",
+        order_idx=2,
+    )
+    v1 = insert_article_version(
+        conn, article_id=a33, content="v33", paragraphs=["p1", "p2"], valid_from="2020-01-01"
+    )
+    v2 = insert_article_version(conn, article_id=a33b, content="v33bis", paragraphs=["q1"])
+    return lt_id, {"33": v1, "33 bis": v2}
+
+
+def _seed_ar_fake_law(conn: sqlite3.Connection) -> tuple[int, dict[str, int]]:
+    """Insert a fake Arabic source document and delegate tree/article seeding."""
+    doc_id = insert_source_document(
+        conn,
+        source_id=None,
+        kind="jo_issue",
+        title="FAKE JO AR",
+        language="ar",
+        url=None,
+        local_path=None,
+        sha256="fake-ar-sha",
+        extraction_method="manual",
+        page_count=4,
+    )
+    lt_id = insert_legal_text(
+        conn, ref_key="fake-ar-law", kind="loi", norm_rank=2, source_document_id=doc_id
+    )
+    _, ver_map = _seed_tree_and_art(conn, lt_id)
+    return doc_id, ver_map
+
+
+def _seed_fr_default_law(conn: sqlite3.Connection) -> dict[str, int]:
+    """Insert a fake legal text without source_document and an article with two versions."""
+    lt_id = insert_legal_text(
+        conn,
+        ref_key="fake-law",
+        kind="loi",
+        norm_rank=2,
+        is_consolidated=True,
+        snapshot_not_before="2022-01-01",
+    )
+    a73 = insert_article(
+        conn,
+        legal_text_id=lt_id,
+        unit_id=None,
+        number="73-1",
+        base_number=73,
+        sub_number=1,
+        suffix=None,
+        order_idx=1,
+    )
+    v1 = insert_article_version(
+        conn,
+        article_id=a73,
+        content="old",
+        paragraphs=["old"],
+        valid_from="2020-01-01",
+        valid_to="2021-12-31",
+    )
+    v2 = insert_article_version(
+        conn, article_id=a73, content="new", paragraphs=["new1", "new2"], valid_from="2022-01-01"
+    )
+    return {"v1": v1, "v2": v2}
+
+
+def test_fetch_version_views_order_duplicates_and_fields(db_path: Path) -> None:
+    """Verify field joins, heading_path tree, default fr language, order, and duplicates."""
+    conn = connect(db_path)
+    try:
+        doc_id, ar_ids = _seed_ar_fake_law(conn)
+        fr_ids = _seed_fr_default_law(conn)
+        conn.commit()
+        req = [fr_ids["v2"], ar_ids["33"], 999999, ar_ids["33"], ar_ids["33 bis"]]
+        views = fetch_version_views(conn, req)
+        assert [v.version_id for v in views] == [
+            fr_ids["v2"],
+            ar_ids["33"],
+            ar_ids["33"],
+            ar_ids["33 bis"],
+        ]
+        assert (views[0].ref, views[0].language, views[0].heading_path) == (
+            "fake-law#73-1",
+            "fr",
+            [],
+        )
+        assert (views[0].paragraphs, views[0].snapshot_not_before) == (
+            ["new1", "new2"],
+            "2022-01-01",
+        )
+        assert (views[1].ref, views[1].language, views[1].source_document_id) == (
+            "fake-ar-law#33",
+            "ar",
+            doc_id,
+        )
+        assert (views[1].heading_path, views[1].paragraphs, views[1].parallel_ref) == (
+            ["T1", "C1", "S1"],
+            ["p1", "p2"],
+            None,
+        )
+        assert views[3].ref == "fake-ar-law#33 bis"
+        assert fetch_version_views(conn, []) == []
+    finally:
+        conn.close()
+
+
+def test_list_version_ids_ordering_filters_and_empty_error(db_path: Path) -> None:
+    """Verify ordering, language and ref_key filters, and ValueError on empty filters."""
+    conn = connect(db_path)
+    try:
+        _, ar_ids = _seed_ar_fake_law(conn)
+        fr_ids = _seed_fr_default_law(conn)
+        conn.commit()
+        assert list_version_ids(conn) == [
+            ar_ids["33"],
+            ar_ids["33 bis"],
+            fr_ids["v1"],
+            fr_ids["v2"],
+        ]
+        assert list_version_ids(conn, languages=["ar"]) == [ar_ids["33"], ar_ids["33 bis"]]
+        assert list_version_ids(conn, languages=["fr"]) == [fr_ids["v1"], fr_ids["v2"]]
+        assert list_version_ids(conn, ref_keys=["fake-law"]) == [fr_ids["v1"], fr_ids["v2"]]
+        assert list_version_ids(conn, languages=["ar"], ref_keys=["fake-law"]) == []
+        with pytest.raises(ValueError):
+            list_version_ids(conn, languages=[])
+        with pytest.raises(ValueError):
+            list_version_ids(conn, ref_keys=())
+    finally:
+        conn.close()
+
+
+def test_fetch_version_views_batching_over_600_ids(db_path: Path) -> None:
+    """Verify queries with 600 version ids cross batch boundaries without losing order."""
+    conn = connect(db_path)
+    try:
+        lt_id = insert_legal_text(conn, ref_key="fake-batch", kind="loi", norm_rank=2)
+        vids: list[int] = []
+        for idx in range(1, 601):
+            aid = insert_article(
+                conn,
+                legal_text_id=lt_id,
+                unit_id=None,
+                number=str(idx),
+                base_number=idx,
+                sub_number=None,
+                suffix=None,
+                order_idx=idx,
+            )
+            vids.append(
+                insert_article_version(
+                    conn, article_id=aid, content=f"B{idx}", paragraphs=[f"B{idx}"]
+                )
+            )
+        conn.commit()
+        reversed_ids = list(reversed(vids))
+        views = fetch_version_views(conn, reversed_ids)
+        assert [v.version_id for v in views] == reversed_ids
+    finally:
+        conn.close()
