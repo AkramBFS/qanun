@@ -166,13 +166,45 @@ def _has_not_implemented_error(node: ast.AST) -> bool:
     )
 
 
-def _service_row(name: str, obj: Any, node: ast.AST, source_lines: list[str]) -> str:
+def _service_row(
+    name: str,
+    obj: Any,
+    node: ast.AST,
+    source_lines: list[str],
+    *,
+    is_protocol: bool = False,
+) -> str:
     """Format one Markdown row for a service class, method or function."""
     sig = _clean_cell(str(inspect.signature(obj)))
     feature = _leading_feature_tag(source_lines, node.lineno)
     owner = _extract_owner(obj)
-    status = "stub" if _has_not_implemented_error(node) else "implemented"
+    if is_protocol:
+        status = "protocol"
+    else:
+        status = "stub" if _has_not_implemented_error(node) else "implemented"
     return f"| {name} | `{sig}` | {feature} | {owner} | {status} |"
+
+
+def _class_service_rows(
+    cls: Any, node: ast.ClassDef, source_lines: list[str]
+) -> list[str]:
+    """Render service rows for a class and its public methods."""
+    is_proto = bool(getattr(cls, "_is_protocol", False))
+    rows = [_service_row(node.name, cls, node, source_lines)]
+    for sub in node.body:
+        if isinstance(
+            sub, (ast.FunctionDef, ast.AsyncFunctionDef)
+        ) and not sub.name.startswith("_"):
+            rows.append(
+                _service_row(
+                    f"{node.name}.{sub.name}",
+                    getattr(cls, sub.name),
+                    sub,
+                    source_lines,
+                    is_protocol=is_proto,
+                )
+            )
+    return rows
 
 
 def render_module_services(mod: ModuleType) -> list[str]:
@@ -191,19 +223,7 @@ def render_module_services(mod: ModuleType) -> list[str]:
             )
         elif isinstance(node, ast.ClassDef) and not node.name.startswith("_"):
             cls = getattr(mod, node.name)
-            rows.append(_service_row(node.name, cls, node, source_lines))
-            for sub in node.body:
-                if isinstance(
-                    sub, (ast.FunctionDef, ast.AsyncFunctionDef)
-                ) and not sub.name.startswith("_"):
-                    rows.append(
-                        _service_row(
-                            f"{node.name}.{sub.name}",
-                            getattr(cls, sub.name),
-                            sub,
-                            source_lines,
-                        )
-                    )
+            rows.extend(_class_service_rows(cls, node, source_lines))
     if not rows:
         return []
     header = [

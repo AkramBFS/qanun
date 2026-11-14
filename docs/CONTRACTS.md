@@ -704,7 +704,7 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | TextEmbedder | `(*args, **kwargs)` | F4.2 | Lead | implemented |
-| TextEmbedder.encode | `(self, texts: 'Sequence[str]', *, is_query: 'bool' = False) -> 'np.ndarray'` | F4.2 | Lead | implemented |
+| TextEmbedder.encode | `(self, texts: 'Sequence[str]', *, is_query: 'bool' = False) -> 'np.ndarray'` | F4.2 | Lead | protocol |
 | BgeM3Embedder | `(*, device: 'str' = 'cpu', max_length: 'int' = 1024) -> 'None'` | F4.2 | Lead | implemented |
 | BgeM3Embedder.encode | `(self, texts: 'Sequence[str]', *, is_query: 'bool' = False) -> 'np.ndarray'` | F4.2 | Lead | stub |
 | DenseRetriever | `(db_path: 'Path', embedder: 'TextEmbedder', vectors_path: 'Path', version_manager: 'VersionManager \| None' = None) -> 'None'` | F4.2 | Lead | implemented |
@@ -753,7 +753,7 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | Retriever | `(*args, **kwargs)` | F4.1-F4.3 | Lead | implemented |
-| Retriever.search | `(self, query: str, *, as_of: str \| None = None, k: int = 10, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> list[app.common.models.RetrievedArticle]` | F4.1-F4.3 |  | implemented |
+| Retriever.search | `(self, query: str, *, as_of: str \| None = None, k: int = 10, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> list[app.common.models.RetrievedArticle]` | F4.1-F4.3 |  | protocol |
 
 ### app.f5_reasoning.calculator
 
