@@ -699,6 +699,7 @@ extra='forbid'
 | build_fts_query | `(text: str) -> str` | F4.1 | Lead | implemented |
 | Bm25Retriever | `(db_path: pathlib.Path, version_manager: app.f3_versions.version_manager.VersionManager \| None = None) -> None` | F4.1 | Lead | implemented |
 | Bm25Retriever.search | `(self, query: str, *, as_of: str \| None = None, k: int = 10, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> list[app.common.models.RetrievedArticle]` | F4.1 | Lead | implemented |
+| main | `(argv: list[str] \| None = None) -> int` | F4.1 | Lead | implemented |
 
 ### app.f4_retrieval.dense
 

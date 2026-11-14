@@ -27,6 +27,9 @@ from app.f4_retrieval.bm25 import (
     build_fts_query,
     tokenize_query,
 )
+from app.f4_retrieval.bm25 import (
+    main as bm25_main,
+)
 from app.f4_retrieval.retriever import Retriever
 
 DEMO_QUESTIONS = [
@@ -445,3 +448,52 @@ def test_real_database_integration() -> None:
             _assert_real_results_valid(conn, first, today)
     finally:
         conn.close()
+
+
+def test_cli_search_outputs(
+    fake_corpus: tuple[Path, dict[str, int]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify CLI search output formatting and 'no result' handling."""
+    db_file, _ = fake_corpus
+    monkeypatch.setenv("DB_PATH", str(db_file))
+    get_settings.cache_clear()
+    try:
+        rc = bm25_main(["zorbax", "--k", "2", "--as-of", "2020-01-01", "--lang", "fr"])
+        out = capsys.readouterr().out.strip().splitlines()
+        assert rc == 0 and len(out) == 2
+        assert out[0].startswith("1 | ") and "| fake-law#1 | Chapitre des Horloges |" in out[0]
+
+        rc_empty = bm25_main(["introuvableword"])
+        assert rc_empty == 0
+        assert capsys.readouterr().out.strip() == "no result"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_cli_missing_db_and_bad_args(
+    fake_corpus: tuple[Path, dict[str, int]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify CLI returns 2 on missing database and on invalid --as-of date."""
+    db_file, _ = fake_corpus
+    monkeypatch.setenv("DB_PATH", str(db_file))
+    get_settings.cache_clear()
+    try:
+        rc_bad = bm25_main(["zorbax", "--as-of", "not-a-date"])
+        assert rc_bad == 2 and "ISO" in capsys.readouterr().out
+    finally:
+        get_settings.cache_clear()
+
+    missing = tmp_path / "does_not_exist.sqlite"
+    monkeypatch.setenv("DB_PATH", str(missing))
+    get_settings.cache_clear()
+    try:
+        rc_missing = bm25_main(["zorbax"])
+        expected = "database not found: run python tools/run.py db-init and db-load"
+        assert rc_missing == 2 and capsys.readouterr().out.strip() == expected
+    finally:
+        get_settings.cache_clear()

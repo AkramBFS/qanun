@@ -289,6 +289,12 @@ def cmd_llm_ask(args: list[str]) -> int:
     return run_command([py, "-m", "app.common.llm_gateway", "ask", *args])
 
 
+def cmd_search(args: list[str]) -> int:
+    """Run BM25 keyword search CLI (F4.1)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f4_retrieval.bm25", *args])
+
+
 def cmd_llm_baseline(args: list[str]) -> int:
     """Run the LLM-alone baseline questions and write the results table (X1)."""
     py = str(get_venv_python())
@@ -325,6 +331,7 @@ COMMANDS = {
     "llm-ping": cmd_llm_ping,
     "llm-stats": cmd_llm_stats,
     "llm-ask": cmd_llm_ask,
+    "search": cmd_search,
     "llm-baseline": cmd_llm_baseline,
     "llm-cache-export": cmd_llm_cache_export,
     "llm-cache-import": cmd_llm_cache_import,

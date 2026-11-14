@@ -1,9 +1,12 @@
 """BM25 full-text retrieval over SQLite FTS5 (Feature F4.1)."""
 
+import argparse
 import re
+import sys
 import unicodedata
 from pathlib import Path
 
+from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.models import ArticleVersionView, Language, RetrievedArticle
 from app.common.repository import fetch_version_views
@@ -259,3 +262,59 @@ class Bm25Retriever:
             _to_retrieved_article(view, score, rank)
             for rank, (view, score) in enumerate(filtered[:k], start=1)
         ]
+
+
+def _parse_cli_args(
+    argv: list[str] | None,
+) -> tuple[str, int, str | None, tuple[Language, ...] | None]:
+    """Parse CLI arguments for F4.1 BM25 search."""
+    parser = argparse.ArgumentParser(prog="python -m app.f4_retrieval.bm25")
+    parser.add_argument("query", help="Search query string")
+    parser.add_argument("--k", type=int, default=10, help="Maximum results (1..100)")
+    parser.add_argument("--as-of", dest="as_of", default=None, help="ISO date YYYY-MM-DD")
+    parser.add_argument("--lang", choices=("fr", "ar", "both"), default="both")
+    ns = parser.parse_args(argv)
+    langs: tuple[Language, ...] | None = None if ns.lang == "both" else (ns.lang,)
+    return ns.query, ns.k, ns.as_of, langs
+
+
+def _format_result_line(res: RetrievedArticle) -> str:
+    """Format one RetrievedArticle as rank, score, ref, heading prefix and snippet."""
+    heading = (res.heading_path[-1] if res.heading_path else "-")[:40]
+    snippet = res.snippet[:100]
+    return f"{res.rank} | {res.score:.3f} | {res.ref} | {heading} | {snippet}"
+
+
+# @feature F4.1  main - CLI entry point for BM25 keyword search
+# @tests   backend/tests/f4_retrieval/test_bm25.py
+# @demo    make demo F=F4.1
+def main(argv: list[str] | None = None) -> int:
+    """Run CLI BM25 search against the configured SQLite database.
+
+    Owner: Lead. Feature F4.1.
+    Inputs: Optional CLI argument list (defaults to sys.argv[1:]). Outputs: exit code 0 or 2.
+    Example: main(["periode d'essai", "--k", "5"])
+    """
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    query, k, as_of, languages = _parse_cli_args(argv)
+    try:
+        _validate_search_args(as_of, k, languages)
+    except ValueError as exc:
+        print(str(exc))
+        return 2
+    db_path = resolve_db_path(get_settings())
+    if not db_path.is_file():
+        print("database not found: run python tools/run.py db-init and db-load")
+        return 2
+    results = Bm25Retriever(db_path).search(query, as_of=as_of, k=k, languages=languages)
+    if not results:
+        print("no result")
+        return 0
+    for res in results:
+        print(_format_result_line(res))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
