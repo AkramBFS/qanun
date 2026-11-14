@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.common.config import Settings
 from app.common.db import connect
-from app.common.llm_backends import FakeBackend, FlakyBackend, GroqBackend
+from app.common.llm_backends import FAKE_MODEL_NAME, FakeBackend, FlakyBackend, GroqBackend
 from app.common.llm_budget import BudgetLimiter
 from app.common.llm_gateway import (
     BASELINE_SYSTEM,
@@ -928,15 +928,25 @@ def test_run_baseline_stops_on_daily_budget_exceeded(
     assert "| 2 | Q2 ? |" in data_rows[1]
 
 
-def test_cache_export_deterministic_and_import_roundtrip(db_path: Path, tmp_path: Path) -> None:
+class _ShareableBackend(FakeBackend):
+    """Test backend producing rows with a non-fake model name."""
+
+    model = "openai/gpt-oss-120b"
+
+
+def test_cache_export_deterministic_and_import_roundtrip(
+    db_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """Export is deterministic and byte-identical; import populates a fresh DB identically."""
-    gw = LLMGateway(FakeBackend({"t": "resp-1"}), db_path=db_path)
+    gw = LLMGateway(_ShareableBackend({"t": "resp-1"}), db_path=db_path)
     gw.generate_text(LLMRequest(task="t", prompt="alpha"))
     gw.generate_text(LLMRequest(task="t", prompt="beta"))
 
     export1 = tmp_path / "sub" / "cache1.jsonl"
     export2 = tmp_path / "cache2.jsonl"
     assert main(["cache-export", "--db", str(db_path), "--out", str(export1)]) == 0
+    out_text = capsys.readouterr().out
+    assert "fake rows" not in out_text
     assert main(["cache-export", "--db", str(db_path), "--out", str(export2)]) == 0
     bytes1 = export1.read_bytes()
     assert bytes1 == export2.read_bytes()
@@ -1059,3 +1069,65 @@ def test_cache_import_empty_and_missing_file(
 
     with closing(connect(db_path)) as conn:
         assert export_cache(conn, tmp_path / "out.jsonl") == 0
+
+
+def test_cache_export_skips_fake_rows_and_is_byte_identical(
+    db_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Export writes only non-fake rows, reports skipped fake rows, and is byte-identical."""
+    fake_gw = LLMGateway(FakeBackend({"t": "fake-ans"}), db_path=db_path)
+    real_gw = LLMGateway(_ShareableBackend({"t": "real-ans"}), db_path=db_path)
+    fake_gw.generate_text(LLMRequest(task="t", prompt="p-fake"))
+    real_gw.generate_text(LLMRequest(task="t", prompt="p-real"))
+
+    out1 = tmp_path / "export1.jsonl"
+    out2 = tmp_path / "export2.jsonl"
+    assert main(["cache-export", "--db", str(db_path), "--out", str(out1)]) == 0
+    stdout1 = capsys.readouterr().out
+    assert "Exported 1 cache rows" in stdout1
+    assert "skipped 1 fake rows" in stdout1
+
+    assert main(["cache-export", "--db", str(db_path), "--out", str(out2)]) == 0
+    capsys.readouterr()
+    assert out1.read_bytes() == out2.read_bytes()
+
+    lines = out1.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0])["model"] == "openai/gpt-oss-120b"
+    assert FAKE_MODEL_NAME not in out1.read_text(encoding="utf-8")
+
+
+def test_cache_import_skips_fake_lines(
+    db_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Import skips FAKE_MODEL_NAME lines, inserts non-fake rows, and reports skipped_fake."""
+    fake_key = "d" * 64
+    real_key = "e" * 64
+    rows = [
+        {
+            "cache_key": fake_key,
+            "model": FAKE_MODEL_NAME,
+            "prompt_hash": "h1",
+            "response": "fake-response",
+            "tokens_in": 1,
+            "tokens_out": 2,
+        },
+        {
+            "cache_key": real_key,
+            "model": "openai/gpt-oss-120b",
+            "prompt_hash": "h2",
+            "response": "real-response",
+            "tokens_in": 5,
+            "tokens_out": 7,
+        },
+    ]
+    jsonl = tmp_path / "mixed.jsonl"
+    jsonl.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+    assert main(["cache-import", "--db", str(db_path), "--in", str(jsonl)]) == 0
+    stdout = capsys.readouterr().out
+    assert "inserted=1 skipped=0 skipped_fake=1" in stdout
+    with closing(connect(db_path)) as conn:
+        stored = llm_cache_all(conn)
+        assert [row["cache_key"] for row in stored] == [real_key]
+        assert llm_cache_get(conn, fake_key) is None

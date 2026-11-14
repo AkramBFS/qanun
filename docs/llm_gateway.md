@@ -64,6 +64,7 @@ One real call whose prompt is near `4,000` tokens plus `~1,000–1,500` completi
 - `python tools/run.py llm-baseline [--questions PATH] [--out PATH]`: run `data/questions/baseline_questions.txt` without retrieval in `real` mode and write `docs/results/llm_alone_baseline.md` (exits `2` in `fake` mode).
 - `python tools/run.py llm-cache-export [--out PATH]`: export sorted `llm_cache` rows as deterministic LF JSON Lines (`data/llm_cache/llm_cache.jsonl`).
 - `python tools/run.py llm-cache-import [--in PATH]`: validate every line, then insert unseen cache rows without overwriting.
+- Both `llm-cache-export` and `llm-cache-import` skip rows whose `model` is `fake-model` (`FAKE_MODEL_NAME`) so fake offline outputs are never exported or imported.
 - `python tools/run.py demo X1` (`make demo F=X1`): offline demonstration with a temporary SQLite DB.
 
 | Variable | Default | Purpose |

@@ -23,6 +23,8 @@ from app.common.llm_types import (
     RawResponse,
 )
 
+FAKE_MODEL_NAME = "fake-model"
+
 
 # @feature X1  LLMBackend - protocol every model backend implements
 # @tests   backend/tests/common/test_llm_backends.py
@@ -172,7 +174,7 @@ class FakeBackend:
     """
 
     mode = "fake"
-    model = "fake-model"
+    model = FAKE_MODEL_NAME
 
     def __init__(
         self,

@@ -13,3 +13,4 @@ This folder holds exported `llm_cache` snapshots (`llm_cache.jsonl`) containing 
   python tools/run.py llm-cache-import
   ```
 - **Pre-commit size limit**: pre-commit rejects added files larger than **500 KB**. If `llm_cache.jsonl` grows past 500 KB, stop and tell the Lead before committing.
+- **No fake rows**: both `llm-cache-export` and `llm-cache-import` skip rows whose `model` equals `fake-model` (`FAKE_MODEL_NAME`), so fake offline responses are never shared or imported.

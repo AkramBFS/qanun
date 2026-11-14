@@ -11,6 +11,7 @@ import pytest
 from pydantic import BaseModel, Field
 
 from app.common.llm_backends import (
+    FAKE_MODEL_NAME,
     FakeBackend,
     FlakyBackend,
     GroqBackend,
@@ -278,6 +279,7 @@ def test_flaky_raises_in_order_then_delegates() -> None:
 
 def test_fake_mode_argument_and_cache_options() -> None:
     """FakeBackend can report mode 'real'; fake and flaky backends have no cache options."""
+    assert FakeBackend.model == FAKE_MODEL_NAME
     assert FakeBackend().mode == "fake"
     assert FakeBackend(mode="real").mode == "real"
     assert FakeBackend().cache_options() == {}

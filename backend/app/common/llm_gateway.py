@@ -24,7 +24,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.common.config import Settings, get_settings, resolve_db_path
 from app.common.db import connect
-from app.common.llm_backends import FakeBackend, GroqBackend, LLMBackend
+from app.common.llm_backends import FAKE_MODEL_NAME, FakeBackend, GroqBackend, LLMBackend
 from app.common.llm_budget import BudgetLimiter, estimate_tokens
 from app.common.llm_types import (
     BackendError,
@@ -915,21 +915,29 @@ def _cmd_baseline(db_arg: Path | None, questions_path: Path, out_path: Path) -> 
     return status
 
 
-# @feature X1  export_cache - write every cache row as sorted JSON lines
-# @tests   backend/tests/common/test_llm_gateway.py
-# @demo    make demo F=X1
-def export_cache(conn: sqlite3.Connection, out_path: Path) -> int:
-    """Write llm_cache as one JSON object per line, sorted by cache_key, LF endings.
-
-    Deterministic: two exports of the same database are byte-identical.
-    Inputs: connection and output path (parent folders are created). Outputs: row count.
-    Example: export_cache(conn, Path('data/llm_cache/llm_cache.jsonl')) -> 3
-    """
-    rows = llm_cache_all(conn)
+def _export_cache_counts(conn: sqlite3.Connection, out_path: Path) -> tuple[int, int]:
+    """Write non-fake llm_cache rows as sorted JSON lines; return (exported, skipped_fake)."""
+    all_rows = llm_cache_all(conn)
+    rows = [row for row in all_rows if row["model"] != FAKE_MODEL_NAME]
+    skipped_fake = len(all_rows) - len(rows)
     lines = [json.dumps(row, ensure_ascii=False, sort_keys=True) for row in rows]
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     Path(out_path).write_bytes("".join(line + "\n" for line in lines).encode("utf-8"))
-    return len(rows)
+    return len(rows), skipped_fake
+
+
+# @feature X1  export_cache - write every shareable cache row as sorted JSON lines
+# @tests   backend/tests/common/test_llm_gateway.py
+# @demo    make demo F=X1
+def export_cache(conn: sqlite3.Connection, out_path: Path) -> int:
+    """Write non-fake llm_cache rows as one JSON object per line, sorted by cache_key, LF endings.
+
+    Rows whose model equals FAKE_MODEL_NAME are skipped. Two exports are byte-identical.
+    Inputs: connection and output path (parent folders are created). Outputs: row count.
+    Example: export_cache(conn, Path('data/llm_cache/llm_cache.jsonl')) -> 3
+    """
+    exported, _ = _export_cache_counts(conn, out_path)
+    return exported
 
 
 def _check_cache_line(number: int, line: str) -> dict[str, Any]:
@@ -954,32 +962,44 @@ def _check_cache_line(number: int, line: str) -> dict[str, Any]:
     return {key: row[key] for key in _CACHE_KEYS}
 
 
-# @feature X1  import_cache - load shared cache rows without overwriting
-# @tests   backend/tests/common/test_llm_gateway.py
-# @demo    make demo F=X1
-def import_cache(conn: sqlite3.Connection, in_path: Path) -> tuple[int, int]:
-    """Validate EVERY line first, then insert missing rows in one transaction.
-
-    Inputs: connection and a JSON-lines file written by export_cache.
-    Outputs: (inserted, skipped). Raises ValueError naming the first bad line, in which
-        case nothing is imported. Existing keys are never overwritten.
-    Example: import_cache(conn, Path('data/llm_cache/llm_cache.jsonl')) -> (3, 0)
-    """
+def _import_cache_counts(conn: sqlite3.Connection, in_path: Path) -> tuple[int, int, int]:
+    """Validate lines, then insert non-fake rows; return (inserted, skipped, skipped_fake)."""
     text = Path(in_path).read_text(encoding="utf-8")
     rows = [
         _check_cache_line(number, line)
         for number, line in enumerate(text.splitlines(), start=1)
         if line.strip()
     ]
-    inserted = 0
+    inserted, skipped, skipped_fake = 0, 0, 0
     try:
         for row in rows:
-            inserted += 1 if llm_cache_insert_if_absent(conn, **row) else 0
+            if row["model"] == FAKE_MODEL_NAME:
+                skipped_fake += 1
+            elif llm_cache_insert_if_absent(conn, **row):
+                inserted += 1
+            else:
+                skipped += 1
         conn.commit()
     except Exception:
         conn.rollback()
         raise
-    return inserted, len(rows) - inserted
+    return inserted, skipped, skipped_fake
+
+
+# @feature X1  import_cache - load shared cache rows without overwriting
+# @tests   backend/tests/common/test_llm_gateway.py
+# @demo    make demo F=X1
+def import_cache(conn: sqlite3.Connection, in_path: Path) -> tuple[int, int]:
+    """Validate EVERY line first, then insert missing non-fake rows in one transaction.
+
+    Lines whose model equals FAKE_MODEL_NAME are skipped.
+    Inputs: connection and a JSON-lines file written by export_cache.
+    Outputs: (inserted, skipped). Raises ValueError naming the first bad line, in which
+        case nothing is imported. Existing keys are never overwritten.
+    Example: import_cache(conn, Path('data/llm_cache/llm_cache.jsonl')) -> (3, 0)
+    """
+    inserted, skipped, _ = _import_cache_counts(conn, in_path)
+    return inserted, skipped
 
 
 def _cmd_cache(command: str, db_arg: Path | None, path: Path) -> int:
@@ -991,10 +1011,16 @@ def _cmd_cache(command: str, db_arg: Path | None, path: Path) -> int:
     conn = connect(db_file)
     try:
         if command == "cache-export":
-            print(f"Exported {export_cache(conn, path)} cache rows to {path}")
+            exported, skipped_fake = _export_cache_counts(conn, path)
+            print(f"Exported {exported} cache rows to {path}")
+            if skipped_fake > 0:
+                print(f"skipped {skipped_fake} fake rows")
             return 0
-        inserted, skipped = import_cache(conn, path)
-        print(f"Imported cache rows: inserted={inserted} skipped={skipped}")
+        inserted, skipped, skipped_fake = _import_cache_counts(conn, path)
+        print(
+            f"Imported cache rows: inserted={inserted} skipped={skipped} "
+            f"skipped_fake={skipped_fake}"
+        )
         return 0
     except FileNotFoundError:
         print(f"Cache file not found: {path}", file=sys.stderr)
