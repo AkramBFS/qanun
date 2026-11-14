@@ -11,7 +11,7 @@ def main() -> None:
     print(f"DB_PATH: {settings.db_path}")
     print(f"LLM_MODE: {settings.llm_mode}")
     print(f"LLM_MODEL: {settings.llm_model or '(unset)'}")
-    print(f"GEMINI_API_KEY (masked): {settings.masked_gemini_api_key or '(unset)'}")
+    print(f"GROQ_API_KEY (masked): {settings.masked_groq_api_key or '(unset)'}")
 
 
 if __name__ == "__main__":

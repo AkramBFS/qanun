@@ -1,6 +1,6 @@
 # Use cases and their exceptions
 
-**Actors.** *User* (non-lawyer asking a practical question) · *Legal reviewer* (a teammate validating extractions; the CDC says you do not need to be a jurist, so this role validates against the text, not against legal expertise) · *Operator* (a teammate running ingestion and processing) · *Evaluator* (the professor, or you, replaying the test set). **External systems:** JORADP / WIPO Lex, Gemini API.
+**Actors.** *User* (non-lawyer asking a practical question) · *Legal reviewer* (a teammate validating extractions; the CDC says you do not need to be a jurist, so this role validates against the text, not against legal expertise) · *Operator* (a teammate running ingestion and processing) · *Evaluator* (the professor, or you, replaying the test set). **External systems:** JORADP / WIPO Lex, Groq API (`openai/gpt-oss-120b`).
 
 **Draw the use-case diagram** with the actors on the left, one system boundary “Jurideazor”, UC1–UC10 inside. Relations: UC10 *extends* UC1 (refusal branch); UC4 *extends* UC1, UC2, UC3 (optional drill-down); UC1, UC2 and UC3 *include* “verify citations” (always runs); UC6 and UC7 are chained (collect, then process); UC8 feeds UC7 and UC2 (validated relations and rule cards).
 
@@ -86,7 +86,7 @@ The system replies that no rule was found in the corpus, lists the closest artic
 | E09 | No effective date found in the amending text | JORADP publication date used and flagged |
 | E10 | Asked date is before the first version | “No version existed on that date”, with the first available date |
 | E11 | Article abrogated at the asked date | Message with abrogation date and text; old content shown only as history, labelled |
-| E12 | Gemini quota exhausted (429) or API down | Backoff, then serve from cache; if no cache, **retrieval-only mode** (articles listed, no generated answer); warn the teacher as the CDC requires, do not switch models |
+| E12 | Groq `openai/gpt-oss-120b` quota exhausted (429) or API down | Backoff, then serve from cache; if no cache, **retrieval-only mode** (articles listed, no generated answer); warn the teacher as the CDC requires, do not switch models |
 | E13 | LLM returns invalid JSON | One repair attempt, then treat as a generation failure (E14) |
 | E14 | Verifier fails | One regeneration with the failure reasons; second failure → refusal with reasons |
 | E15 | Retrieval confidence under threshold | Refusal (UC10) |

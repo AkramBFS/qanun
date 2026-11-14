@@ -14,8 +14,8 @@ def test_settings_defaults() -> None:
     assert settings.llm_mode == "fake"
     assert settings.env == "dev"
     assert settings.db_path == "data/db/jurideazor.sqlite"
-    assert settings.gemini_api_key == ""
-    assert settings.llm_model == ""
+    assert settings.groq_api_key == ""
+    assert settings.llm_model == "openai/gpt-oss-120b"
 
 
 def test_settings_is_immutable() -> None:
@@ -25,24 +25,24 @@ def test_settings_is_immutable() -> None:
         settings.env = "prod"  # type: ignore[misc]
 
 
-def test_masked_gemini_api_key_empty() -> None:
+def test_masked_groq_api_key_empty() -> None:
     """Verify masking when API key is empty."""
-    settings = Settings(gemini_api_key="")
-    assert settings.masked_gemini_api_key == ""
+    settings = Settings(groq_api_key="")
+    assert settings.masked_groq_api_key == ""
 
 
-def test_masked_gemini_api_key_short() -> None:
+def test_masked_groq_api_key_short() -> None:
     """Verify masking when API key is short (<= 8 characters)."""
-    settings = Settings(gemini_api_key="secret")
-    assert settings.masked_gemini_api_key == "***"
+    settings = Settings(groq_api_key="secret")
+    assert settings.masked_groq_api_key == "***"
 
 
-def test_masked_gemini_api_key_long() -> None:
+def test_masked_groq_api_key_long() -> None:
     """Verify masking when API key is standard length (> 8 characters)."""
-    raw_key = "AIzaSySecretLongKey12345"
-    settings = Settings(gemini_api_key=raw_key)
-    masked = settings.masked_gemini_api_key
-    assert masked == "AIza...2345"
+    raw_key = "gsk" + "_" + "FakeLongKey12345"  # built by concatenation: no key-like literal
+    settings = Settings(groq_api_key=raw_key)
+    masked = settings.masked_groq_api_key
+    assert masked == "gsk_...2345"
     assert raw_key not in repr(settings)
     assert masked in repr(settings)
 
@@ -67,3 +67,123 @@ def test_resolve_db_path() -> None:
     abs_settings = Settings(db_path=str(abs_path))
     resolved_abs = resolve_db_path(abs_settings)
     assert resolved_abs == abs_path
+
+
+_LLM_ENV_VARS = (
+    "LLM_MODEL",
+    "LLM_MIN_INTERVAL_S",
+    "LLM_MAX_RETRIES",
+    "LLM_NATIVE_SCHEMA",
+    "LLM_TIMEOUT_S",
+    "LLM_REASONING_EFFORT",
+    "LLM_MAX_COMPLETION_TOKENS",
+    "LLM_MAX_PROMPT_TOKENS",
+    "LLM_TPM_LIMIT",
+    "LLM_DAILY_REQUESTS",
+    "LLM_DAILY_TOKENS",
+)
+
+_DEFAULTS = {
+    "llm_model": "openai/gpt-oss-120b",
+    "llm_min_interval_s": 2.5,
+    "llm_max_retries": 2,
+    "llm_native_schema": True,
+    "llm_timeout_s": 60.0,
+    "llm_reasoning_effort": "low",
+    "llm_max_completion_tokens": 1500,
+    "llm_max_prompt_tokens": 4000,
+    "llm_tpm_limit": 7000,
+    "llm_daily_requests": 900,
+    "llm_daily_tokens": 180000,
+}
+
+
+@pytest.fixture
+def clean_llm_env(monkeypatch: pytest.MonkeyPatch):
+    """Remove the LLM tuning variables and reset the get_settings cache around a test."""
+    for name in _LLM_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+    get_settings.cache_clear()
+    yield monkeypatch
+    get_settings.cache_clear()
+
+
+def test_llm_tuning_defaults(clean_llm_env: pytest.MonkeyPatch) -> None:
+    """Defaults of every LLM tuning field, from the dataclass and from the loader."""
+    for settings in (Settings(), get_settings()):
+        for field, expected in _DEFAULTS.items():
+            assert getattr(settings, field) == expected, field
+
+
+def test_llm_tuning_overrides(clean_llm_env: pytest.MonkeyPatch) -> None:
+    """Environment overrides are parsed with the right types."""
+    clean_llm_env.setenv("LLM_MODEL", "other/model")
+    clean_llm_env.setenv("LLM_MIN_INTERVAL_S", "0")
+    clean_llm_env.setenv("LLM_MAX_RETRIES", "3")
+    clean_llm_env.setenv("LLM_NATIVE_SCHEMA", "No")
+    clean_llm_env.setenv("LLM_TIMEOUT_S", "12.5")
+    clean_llm_env.setenv("LLM_REASONING_EFFORT", "HIGH")
+    clean_llm_env.setenv("LLM_MAX_COMPLETION_TOKENS", "8000")
+    clean_llm_env.setenv("LLM_MAX_PROMPT_TOKENS", "100")
+    clean_llm_env.setenv("LLM_TPM_LIMIT", "1000")
+    clean_llm_env.setenv("LLM_DAILY_REQUESTS", "1")
+    clean_llm_env.setenv("LLM_DAILY_TOKENS", "10000000")
+    settings = get_settings()
+    assert settings.llm_model == "other/model"
+    assert settings.llm_min_interval_s == 0.0
+    assert settings.llm_max_retries == 3
+    assert settings.llm_native_schema is False
+    assert settings.llm_timeout_s == 12.5
+    assert settings.llm_reasoning_effort == "high"
+    assert settings.llm_max_completion_tokens == 8000
+    assert settings.llm_max_prompt_tokens == 100
+    assert settings.llm_tpm_limit == 1000
+    assert settings.llm_daily_requests == 1
+    assert settings.llm_daily_tokens == 10000000
+
+
+@pytest.mark.parametrize("raw", ["1", "true", "TRUE", "yes", "Yes"])
+def test_llm_native_schema_true_spellings(clean_llm_env: pytest.MonkeyPatch, raw: str) -> None:
+    """All accepted true spellings give True."""
+    clean_llm_env.setenv("LLM_NATIVE_SCHEMA", raw)
+    assert get_settings().llm_native_schema is True
+
+
+@pytest.mark.parametrize("raw", ["0", "false", "False", "no", "NO"])
+def test_llm_native_schema_false_spellings(clean_llm_env: pytest.MonkeyPatch, raw: str) -> None:
+    """All accepted false spellings give False."""
+    clean_llm_env.setenv("LLM_NATIVE_SCHEMA", raw)
+    assert get_settings().llm_native_schema is False
+
+
+@pytest.mark.parametrize(
+    ("name", "raw"),
+    [
+        ("LLM_MIN_INTERVAL_S", "-0.1"),
+        ("LLM_MIN_INTERVAL_S", "abc"),
+        ("LLM_MAX_RETRIES", "-1"),
+        ("LLM_MAX_RETRIES", "4"),
+        ("LLM_MAX_RETRIES", "2.5"),
+        ("LLM_NATIVE_SCHEMA", "maybe"),
+        ("LLM_TIMEOUT_S", "0"),
+        ("LLM_TIMEOUT_S", "-5"),
+        ("LLM_TIMEOUT_S", "soon"),
+        ("LLM_REASONING_EFFORT", "ultra"),
+        ("LLM_MAX_COMPLETION_TOKENS", "0"),
+        ("LLM_MAX_COMPLETION_TOKENS", "8001"),
+        ("LLM_MAX_PROMPT_TOKENS", "99"),
+        ("LLM_MAX_PROMPT_TOKENS", "8001"),
+        ("LLM_TPM_LIMIT", "999"),
+        ("LLM_TPM_LIMIT", "100001"),
+        ("LLM_DAILY_REQUESTS", "0"),
+        ("LLM_DAILY_REQUESTS", "100001"),
+        ("LLM_DAILY_TOKENS", "999"),
+        ("LLM_DAILY_TOKENS", "10000001"),
+        ("LLM_DAILY_TOKENS", "many"),
+    ],
+)
+def test_llm_tuning_invalid_values(clean_llm_env: pytest.MonkeyPatch, name: str, raw: str) -> None:
+    """Each invalid value raises ValueError naming the variable."""
+    clean_llm_env.setenv(name, raw)
+    with pytest.raises(ValueError, match=name):
+        get_settings()

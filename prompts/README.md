@@ -1,6 +1,6 @@
 # LLM Prompts
 
-Prompts sent to the generative model (Gemini) are managed in this directory.
+Prompts sent to the generative model (Groq openai/gpt-oss-120b) are managed in this directory.
 
 ## Rules
 

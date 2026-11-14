@@ -10,6 +10,9 @@ from dotenv import load_dotenv
 # Load .env file if present at repository root
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
+# The course model (single source of this default).
+DEFAULT_LLM_MODEL = "openai/gpt-oss-120b"
+
 
 # @feature X3  Settings - immutable application settings loaded from environment
 # @tests   backend/tests/test_config.py
@@ -19,47 +22,67 @@ class Settings:
     """Immutable application settings container.
 
     Inputs:
-        gemini_api_key: Secret API key for Gemini LLM calls.
-        llm_model: Model name identifier for generative calls.
-        llm_mode: Mode of operation ('fake' for testing/CI, 'real' for production).
+        groq_api_key: Secret Groq API key (personal, starts with gsk_).
+        llm_model: Model identifier for generative calls (course model by default).
+        llm_mode: 'fake' for testing/CI, 'real' for production.
         db_path: Path to the SQLite database file.
         env: Current runtime environment name ('dev', 'test', 'prod').
+        llm_min_interval_s: Minimum seconds between two real calls (>= 0).
+        llm_max_retries: Retries after a retryable backend error (0 to 3).
+        llm_native_schema: Ask the API for a json_schema response format.
+        llm_timeout_s: Timeout of one real call in seconds (> 0).
+        llm_reasoning_effort: 'low', 'medium' or 'high' (reasoning tokens count).
+        llm_max_completion_tokens: Default cap on generated tokens per call.
+        llm_max_prompt_tokens: Largest estimated prompt accepted (course: about 4000).
+        llm_tpm_limit: Local tokens-per-minute budget (course: about 8000).
+        llm_daily_requests: Local requests-per-day budget (course: 1000).
+        llm_daily_tokens: Local tokens-per-day budget (course: 200000).
 
     Outputs:
         Configured Settings instance.
 
     Example:
         >>> settings = Settings()
-        >>> settings.llm_mode
-        'fake'
+        >>> settings.llm_model
+        'openai/gpt-oss-120b'
     """
 
-    gemini_api_key: str = ""
-    llm_model: str = ""
+    groq_api_key: str = ""
+    llm_model: str = DEFAULT_LLM_MODEL
     llm_mode: str = "fake"
     db_path: str = "data/db/jurideazor.sqlite"
     env: str = "dev"
+    llm_min_interval_s: float = 2.5
+    llm_max_retries: int = 2
+    llm_native_schema: bool = True
+    llm_timeout_s: float = 60.0
+    llm_reasoning_effort: str = "low"
+    llm_max_completion_tokens: int = 1500
+    llm_max_prompt_tokens: int = 4000
+    llm_tpm_limit: int = 7000
+    llm_daily_requests: int = 900
+    llm_daily_tokens: int = 180000
 
-    # @feature X3  masked_gemini_api_key - returns a masked representation of the API key
+    # @feature X3  masked_groq_api_key - returns a masked representation of the API key
     # @tests   backend/tests/test_config.py
     # @demo    make demo F=X3
     @property
-    def masked_gemini_api_key(self) -> str:
-        """Return a masked representation of the Gemini API key.
+    def masked_groq_api_key(self) -> str:
+        """Return a masked representation of the Groq API key.
 
         Outputs:
             Masked string representation or empty string if unset.
 
         Example:
-            >>> s = Settings(gemini_api_key="secret123456")
-            >>> s.masked_gemini_api_key
+            >>> s = Settings(groq_api_key="secret123456")
+            >>> s.masked_groq_api_key
             'secr...3456'
         """
-        if not self.gemini_api_key:
+        if not self.groq_api_key:
             return ""
-        if len(self.gemini_api_key) <= 8:
+        if len(self.groq_api_key) <= 8:
             return "***"
-        return f"{self.gemini_api_key[:4]}...{self.gemini_api_key[-4:]}"
+        return f"{self.groq_api_key[:4]}...{self.groq_api_key[-4:]}"
 
     def __repr__(self) -> str:
         """Return safe string representation never revealing secret keys."""
@@ -68,8 +91,101 @@ class Settings:
             f"db_path={self.db_path!r}, "
             f"llm_mode={self.llm_mode!r}, "
             f"llm_model={self.llm_model!r}, "
-            f"gemini_api_key={self.masked_gemini_api_key!r})"
+            f"groq_api_key={self.masked_groq_api_key!r})"
         )
+
+
+def _env_float(name: str, default: float, *, minimum: float, strict: bool) -> float:
+    """Read a float environment variable and check its lower bound.
+
+    Inputs: variable name, default, minimum, strict (True means value must be > minimum).
+    Outputs: the float value. Raises ValueError when not a number or out of range.
+    Example: _env_float("LLM_TIMEOUT_S", 60.0, minimum=0.0, strict=True) -> 60.0
+    """
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be a number, got {raw!r}") from None
+    if value != value or (value <= minimum if strict else value < minimum):
+        bound = f"> {minimum}" if strict else f">= {minimum}"
+        raise ValueError(f"{name} must be {bound}, got {raw!r}")
+    return value
+
+
+def _env_int(name: str, default: int, *, low: int, high: int) -> int:
+    """Read an integer environment variable and check low <= value <= high.
+
+    Inputs: variable name, default, inclusive bounds.
+    Outputs: the int value. Raises ValueError when not an integer or out of range.
+    Example: _env_int("LLM_MAX_RETRIES", 3, low=0, high=10) -> 3
+    """
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be an integer, got {raw!r}") from None
+    if not low <= value <= high:
+        raise ValueError(f"{name} must be between {low} and {high}, got {raw!r}")
+    return value
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    """Read a boolean environment variable (1/0/true/false/yes/no, any case).
+
+    Inputs: variable name and default.
+    Outputs: the bool value. Raises ValueError for any other text.
+    Example: _env_bool("LLM_NATIVE_SCHEMA", True) -> True
+    """
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    if raw in {"1", "true", "yes"}:
+        return True
+    if raw in {"0", "false", "no"}:
+        return False
+    raise ValueError(f"{name} must be one of 1/0/true/false/yes/no, got {raw!r}")
+
+
+def _env_choice(name: str, default: str, *, choices: tuple[str, ...]) -> str:
+    """Read a text environment variable that must be one of choices (any case).
+
+    Inputs: variable name, default, allowed values.
+    Outputs: the lowercase value. Raises ValueError for any other text.
+    Example: _env_choice("LLM_REASONING_EFFORT", "low", choices=("low", "high")) -> "low"
+    """
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    if raw not in choices:
+        raise ValueError(f"{name} must be one of {'/'.join(choices)}, got {raw!r}")
+    return raw
+
+
+def _load_llm_limits() -> dict[str, object]:
+    """Read and validate every LLM tuning variable; return Settings keyword arguments.
+
+    Inputs: none (reads os.environ). Outputs: dict of Settings fields.
+    Example: _load_llm_limits()["llm_max_retries"] -> 2
+    """
+    return {
+        "llm_min_interval_s": _env_float("LLM_MIN_INTERVAL_S", 2.5, minimum=0.0, strict=False),
+        "llm_max_retries": _env_int("LLM_MAX_RETRIES", 2, low=0, high=3),
+        "llm_native_schema": _env_bool("LLM_NATIVE_SCHEMA", True),
+        "llm_timeout_s": _env_float("LLM_TIMEOUT_S", 60.0, minimum=0.0, strict=True),
+        "llm_reasoning_effort": _env_choice(
+            "LLM_REASONING_EFFORT", "low", choices=("low", "medium", "high")
+        ),
+        "llm_max_completion_tokens": _env_int("LLM_MAX_COMPLETION_TOKENS", 1500, low=1, high=8000),
+        "llm_max_prompt_tokens": _env_int("LLM_MAX_PROMPT_TOKENS", 4000, low=100, high=8000),
+        "llm_tpm_limit": _env_int("LLM_TPM_LIMIT", 7000, low=1000, high=100000),
+        "llm_daily_requests": _env_int("LLM_DAILY_REQUESTS", 900, low=1, high=100000),
+        "llm_daily_tokens": _env_int("LLM_DAILY_TOKENS", 180000, low=1000, high=10000000),
+    }
 
 
 # @feature X3  get_settings - loads and caches application settings
@@ -89,13 +205,13 @@ def get_settings() -> Settings:
     """
     raw_mode = os.getenv("LLM_MODE", "fake").strip().lower()
     llm_mode = "real" if raw_mode == "real" else "fake"
-
     return Settings(
-        gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
-        llm_model=os.getenv("LLM_MODEL", "").strip(),
+        groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
+        llm_model=os.getenv("LLM_MODEL", "").strip() or DEFAULT_LLM_MODEL,
         llm_mode=llm_mode,
         db_path=os.getenv("DB_PATH", "data/db/jurideazor.sqlite").strip(),
         env=os.getenv("ENV", "dev").strip(),
+        **_load_llm_limits(),  # type: ignore[arg-type]
     )
 
 

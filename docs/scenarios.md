@@ -1,6 +1,6 @@
 # Activity-diagram scenarios
 
-Eight scenarios; draw each with swim-lanes (UI / API / Pipeline / DB / Gemini). Two are given as flowcharts you can copy into the report; the others are step lists with the decision diamonds marked.
+Eight scenarios; draw each with swim-lanes (UI / API / Pipeline / DB / Groq openai/gpt-oss-120b). Two are given as flowcharts you can copy into the report; the others are step lists with the decision diamonds marked.
 
 **S1 — Ingest one Journal officiel issue (UC6, F1).** Lanes: Operator, Collector, Extractor, Filter, DB.
 
@@ -36,7 +36,7 @@ flowchart TD
   U --> C
 ```
 
-**S2 — Answer a question with verification (UC1, F4+F5).** Lanes: User, UI, API, Pipeline, DB, Gemini.
+**S2 — Answer a question with verification (UC1, F4+F5).** Lanes: User, UI, API, Pipeline, DB, Groq (openai/gpt-oss-120b).
 
 ```mermaid
 flowchart TD

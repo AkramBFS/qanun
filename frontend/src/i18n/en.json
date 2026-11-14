@@ -623,7 +623,7 @@
   "worklog.groupVerify": "Verify",
   "worklog.inputs": "Inputs",
   "worklog.latencyTitle": "Stage execution time",
-  "worklog.modelCacheInfo": "Model: Gemini (via LLMGateway) · Cache: hit (SHA-256 verified)",
+  "worklog.modelCacheInfo": "Model: Groq gpt-oss-120b (via LLMGateway) · Cache: hit (SHA-256 verified)",
   "worklog.output": "Output",
   "worklog.q1Concepts": "Concepts:",
   "worklog.q1Difficulty": "Mode:",

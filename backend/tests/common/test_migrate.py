@@ -33,23 +33,24 @@ EXPECTED_SCHEMA_TABLES = {
     "qa_run",
     "qa_result",
     "llm_cache",
+    "llm_call_log",
     "fts_article",
     "schema_migrations",
 }
 
 
 def test_fresh_db_init_and_idempotency(tmp_path: Path) -> None:
-    """Verify fresh db_init applies 0001 and subsequent call applies nothing."""
+    """Verify fresh db_init applies 0001 and 0002 and a second call applies nothing."""
     db_file = tmp_path / "test.sqlite"
     applied_first = db_init(db_file)
-    assert applied_first == ["0001_initial.sql"]
+    assert applied_first == ["0001_initial.sql", "0002_llm_call_log.sql"]
 
     applied_second = db_init(db_file)
     assert applied_second == []
 
     conn = connect(db_file)
     try:
-        assert current_version(conn) == "0001"
+        assert current_version(conn) == "0002"
     finally:
         conn.close()
 
@@ -159,5 +160,32 @@ def test_pragma_foreign_keys_enabled() -> None:
     try:
         row = conn.execute("PRAGMA foreign_keys;").fetchone()
         assert row[0] == 1
+    finally:
+        conn.close()
+
+
+def test_upgrade_from_0001_to_0002_keeps_data(tmp_path: Path) -> None:
+    """A database at version 0001 migrates to 0002 without touching existing rows."""
+    only_first = tmp_path / "only_0001"
+    only_first.mkdir()
+    shutil.copy(default_migrations_dir() / "0001_initial.sql", only_first / "0001_initial.sql")
+
+    db_file = tmp_path / "upgrade.sqlite"
+    assert db_init(db_file, migrations_dir=only_first) == ["0001_initial.sql"]
+    conn = connect(db_file)
+    try:
+        conn.execute("INSERT INTO source (id, name) VALUES (1, 'FAKE_SOURCE');")
+        conn.commit()
+        assert current_version(conn) == "0001"
+    finally:
+        conn.close()
+
+    assert db_init(db_file) == ["0002_llm_call_log.sql"]
+    conn = connect(db_file)
+    try:
+        assert current_version(conn) == "0002"
+        row = conn.execute("SELECT id, name FROM source;").fetchall()
+        assert [(r["id"], r["name"]) for r in row] == [(1, "FAKE_SOURCE")]
+        assert conn.execute("SELECT COUNT(*) FROM llm_call_log;").fetchone()[0] == 0
     finally:
         conn.close()

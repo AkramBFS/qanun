@@ -77,6 +77,34 @@ This document records the architectural and engineering decisions for Jurideazor
 - **Consequences**: Retrieval scores reflect only answerable questions that were actually evaluated, without distortion from unanswerable refusal cases or unexecuted skipped cases.
 
 
+### D-007: Centralized LLM gateway architecture and failure policy
+- **Status**: Accepted
+- **Context**: Feature X1 requires a single choke point for generative model calls across pipeline stages while enforcing offline CI, strict rate/retry budgets, prompt versioning, SQLite caching/logging, and JSON validation without orchestration frameworks.
+- **Decision**: Implement `LLMGateway` (`app.common.llm_gateway`) over pluggable synchronous `LLMBackend` implementations (`FakeBackend`, `FlakyBackend`, lazy `GeminiBackend`), backed by versioned `prompts/<name>.v<N>.txt` templates and SQLite `llm_cache` + `llm_call_log` (`0002_llm_call_log.sql`). Rejected alternatives:
+  1. *LangChain / LlamaIndex / LiteLLM orchestration wrappers* — forbidden by repository rules and obscures retry, cache and repair behaviour during oral defence.
+  2. *Calling `google.genai` directly inside Q1/Q6 pipeline stages* — fragments rate limiting, caching, logging and fake-mode substitution.
+  3. *Storing prompts as inline Python f-strings or accepting unvalidated JSON* — breaks prompt versioning in cache keys and violates deterministic schema guarantees.
+  4. *Switching models or opening extra accounts on 429 quota exhaustion* — violates course rules; raise `QuotaExhausted` referencing the teacher instead.
+- **Consequences**: All tests and CI run offline (`LLM_MODE=fake`) without importing `google.genai`; every real call is metered, cached, redacted, and capped to explicit retries and one JSON repair attempt.
+
+---
+
+### D-008: Common model is Groq openai/gpt-oss-120b
+- **Status**: Accepted (supersedes the Gemini statements of D-007 and the CDC)
+- **Context**: The course replaced Gemini with `openai/gpt-oss-120b` served via Groq's OpenAI-compatible HTTP API under strict per-account free-tier quotas (30 requests/minute, 1,000 requests/day, ~8,000 tokens/minute, 200,000 tokens/day, and prompts kept under ~4,000 tokens).
+- **Decision**: Rework Feature X1 (`app.common.llm_gateway`, `llm_backends`, `llm_budget`, `config`, `repository`) around Groq as follows:
+  1. *HTTP adapter with `requests` (no SDK)*: `GroqBackend` calls `/chat/completions` directly via lazily imported `requests.post`; no provider SDK is installed because the API is standard HTTP JSON and `LLM_MODE=fake` imports zero HTTP libraries.
+  2. *`json_schema` best-effort mode with `LLM_NATIVE_SCHEMA` fallback*: structured requests send `response_format={"type": "json_schema", "json_schema": {"name": ..., "strict": False, "schema": ...}}` by default and include the schema instruction in the system message, falling back to `{"type": "json_object"}` when `LLM_NATIVE_SCHEMA=0`.
+  3. *Reasoning effort `low` and completion cap*: default `LLM_REASONING_EFFORT=low` (`include_reasoning=False`) and `LLM_MAX_COMPLETION_TOKENS=1500` because reasoning tokens count against both completion length and the 8,000 TPM / 200,000 TPD limits.
+  4. *Local daily and per-minute budgets with safety margins*: `BudgetLimiter` enforces `LLM_MIN_INTERVAL_S=2.5` (30 RPM margin) and sliding-window `LLM_TPM_LIMIT=7000` (8,000 TPM margin), settling with actual reported tokens; the gateway daily guard enforces `LLM_DAILY_REQUESTS=900` (1,000 RPD margin) and `LLM_DAILY_TOKENS=180000` (200,000 TPD margin) over 24 hours of `llm_call_log`, logging one warning at 80%.
+  5. *`PromptTooLarge` enforced in all modes*: `estimate_tokens(system + prompt + schema)` above `LLM_MAX_PROMPT_TOKENS` (4,000) fails fast in both `fake` and `real` modes so oversized prompts are caught offline in CI.
+  6. *Cache key v2 with backend options*: `_canonical_payload` (`v: 2`) incorporates `backend.cache_options()` and the resolved effective `max_output_tokens`.
+  7. *Shared cache export and import*: `llm-cache-export` and `llm-cache-import` exchange public-text `llm_cache` entries as sorted, deterministic LF JSON Lines (`data/llm_cache/llm_cache.jsonl`) using insert-if-absent semantics. *Rejected alternatives*: sharing personal `gsk_` API keys across teammates (forbidden by security and course rules), or sharing a single binary SQLite database file in Git (causes merge conflicts and leaks local state).
+  8. *`quota_daily` is terminal*: a 429 response indicating a daily limit (`per day`, `TPD`, `RPD`) maps to `BackendError('quota_daily')` and immediately raises `QuotaExhausted` with no sleep or retry; non-daily 429s retry at most `LLM_MAX_RETRIES` (default 2, max 3). Never switch model or provider.
+- **Consequences**: Automated tests and CI remain 100% offline with zero network calls; real-mode spending is bounded per minute and per day per personal key; team members reuse real answers safely via Git-tracked JSON Lines.
+
+---
+
 ## Pending Decisions
 
 - **P-001: Effective-date rule for amendments**
@@ -85,8 +113,8 @@ This document records the architectural and engineering decisions for Jurideazor
   - Establish exact splitting methodology and ratio for the curated evaluation test set (F7.1).
 - **P-003: Language of code and documentation**
   - Retain English as the sole language for code, comments, docstrings, commit messages, and PRs per AGENTS.md, with Arabic/French reserved for legal domain text.
-- **P-004: Gemini model name**
-  - The professor will announce the real Gemini model identifier. Leave `LLM_MODEL` empty and `LLM_MODE=fake` until announced.
+- **P-004: Common model name (Resolved — see D-008)**
+  - Resolved by **D-008**: the course-imposed model is `openai/gpt-oss-120b` served via Groq (`LLM_MODEL` default in `config.py`). Keep `LLM_MODE=fake` for tests and CI, and set personal `GROQ_API_KEY` in `.env` only when running real calls.
 - **P-005: UI language vs answer language (Open decision)**
   - **UI language vs answer language**: whether the backend should return generated answer prose in the user's selected UI language (`EN` / `FR`) while keeping cited excerpts in French, or always generate in French. For now, the UI supports both via bilingual fixture fields (`{ en, fr }`) and explicitly badges French legal source blocks with `"Source text · French"` / `"Texte source · français"`.
 - **P-006: Norm rank of décret législatif vs ordonnance**
