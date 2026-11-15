@@ -228,7 +228,7 @@ def cmd_demo(args: list[str]) -> int:
         return 0
 
     py = str(get_venv_python())
-    return run_command([py, "-m", f"app.demos.{module_name}"])
+    return run_command([py, "-m", f"app.demos.{module_name}", *args[1:]])
 
 
 def cmd_drill(args: list[str]) -> int:
