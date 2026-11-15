@@ -20,7 +20,7 @@ FRENCH_STOPWORDS = frozenset(
     "le la les l un une des de du d et ou en au aux ce ces cette est sont etre a ont "
     "que qui quoi quel quelle quels quelles dans par pour sur sous avec sans il elle ils "
     "elles on ne pas se sa son ses leur leurs mon ma mes ton ta tes comment combien peut "
-    "peuvent doit dois".split()
+    "peuvent doit dois me te moi toi je tu nous vous lui eux si mais donc car ni".split()
 )
 ARABIC_STOPWORDS = frozenset(
     "في من على إلى الى عن أن ان إن هذا هذه ذلك التي الذي ما هل كم كيف لا لم لن هو هي "

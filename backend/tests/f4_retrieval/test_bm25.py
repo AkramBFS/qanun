@@ -258,6 +258,11 @@ def test_tokenize_query_rules() -> None:
     assert tokenize_query("PÉRIODE d’Essai") == ["période", "essai"]
     assert tokenize_query("73-1") == ["73", "1"]
     assert tokenize_query("à être où de la le zorbax") == ["zorbax"]
+    assert tokenize_query("me te moi toi je tu nous vous lui eux si mais donc car ni zorbax") == [
+        "zorbax"
+    ]
+    tokens_me = tokenize_query("Mon employeur peut-il me renvoyer ?")
+    assert "me" not in tokens_me and tokens_me == ["employeur", "renvoyer"]
     assert tokenize_query("foo_bar_baz foo") == ["foo", "bar", "baz"]
     assert tokenize_query("في مـــن هل شمس قمر") == ["شمس", "قمر"]
     assert tokenize_query("ما هو في من") == []
@@ -274,6 +279,8 @@ def test_build_fts_query_exact_strings() -> None:
     assert build_fts_query("") == ""
     assert build_fts_query("?!") == ""
     assert build_fts_query("NEAR AND OR NOT") == '"near" OR "and" OR "or" OR "not"'
+    fts_me = build_fts_query("Mon employeur peut-il me renvoyer ?")
+    assert '"me"' not in fts_me and fts_me == '"employeur" OR "renvoyer"'
 
 
 def test_search_basics(fake_corpus: tuple[Path, dict[str, int]]) -> None:
