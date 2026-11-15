@@ -78,3 +78,44 @@ def today_iso(now: Callable[[], datetime.date] | None = None) -> str:
     """
     clock = now if now is not None else datetime.date.today
     return clock().isoformat()
+
+
+# @feature X2  version_reliably_in_force - single source of truth for reliable in-force status
+# @tests   backend/tests/common/test_temporal.py
+# @demo    make demo F=X2
+def version_reliably_in_force(
+    *,
+    valid_from: str | None,
+    valid_to: str | None,
+    version_kind: str,
+    snapshot_not_before: str | None,
+    abrogated_on: str | None,
+    on: str,
+) -> tuple[bool, str]:
+    """Single source of truth for the in-force rule. VersionManager (F3.3) must use it.
+
+    Inputs: version bounds, version_kind, snapshot_not_before, abrogated_on, and query date.
+    Outputs: (True, 'in force') or (False, reason); raises ValueError on invalid dates.
+    Example: version_reliably_in_force(valid_from=None, valid_to=None,
+        version_kind='consolidated_snapshot', snapshot_not_before='1997-01-11',
+        abrogated_on=None, on='2025-01-01') -> (True, 'in force')
+    """
+    on_d = parse_iso_date(on)
+    abr_d = parse_iso_date(abrogated_on) if abrogated_on is not None else None
+    snap_d = parse_iso_date(snapshot_not_before) if snapshot_not_before is not None else None
+    if valid_from is not None:
+        parse_iso_date(valid_from)
+    if valid_to is not None:
+        parse_iso_date(valid_to)
+    if abr_d is not None and on_d >= abr_d:
+        return False, f"abrogated on {abrogated_on}"
+    if (
+        valid_from is None
+        and version_kind == "consolidated_snapshot"
+        and snap_d is not None
+        and on_d < snap_d
+    ):
+        return False, f"before snapshot: wording before {snapshot_not_before} is unknown"
+    if not is_in_force(valid_from, valid_to, on):
+        return False, f"not in force on {on}"
+    return True, "in force"

@@ -945,7 +945,7 @@ _VIEW_BATCH_SIZE = 500
 _VIEW_SELECT_SQL = (
     "SELECT av.id AS version_id, av.article_id, av.content, av.paragraphs_json, "
     "av.valid_from, av.valid_to, av.version_kind, av.page_start, av.page_end, "
-    "av.is_abrogated_marker, a.unit_id, a.number, lt.ref_key, lt.norm_rank, "
+    "av.is_abrogated_marker, a.unit_id, a.number, a.abrogated_on, lt.ref_key, lt.norm_rank, "
     "lt.is_interpretation, lt.kind AS text_kind, lt.is_consolidated, "
     "lt.snapshot_not_before, lt.source_document_id, "
     "COALESCE(sd.language, 'fr') AS language "
@@ -999,6 +999,7 @@ def _row_to_version_view(row: sqlite3.Row, heading_path: list[str]) -> ArticleVe
         text_kind=str(row["text_kind"]),
         is_consolidated=bool(row["is_consolidated"]),
         snapshot_not_before=row["snapshot_not_before"],
+        abrogated_on=row["abrogated_on"],
         source_document_id=row["source_document_id"],
         parallel_ref=None,
     )

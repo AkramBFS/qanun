@@ -1,4 +1,4 @@
-.PHONY: setup dev-backend dev-frontend test lint format index where demo drill eval db-init db-load audit-gray llm-ping llm-stats llm-ask llm-baseline llm-cache-export llm-cache-import smoke
+.PHONY: setup dev-backend dev-frontend test lint format index where demo drill eval db-init db-load audit-gray llm-ping llm-stats llm-ask llm-baseline llm-cache-export llm-cache-import search smoke
 
 setup:
 	python tools/run.py setup
@@ -53,6 +53,9 @@ llm-stats:
 
 llm-ask:
 	python tools/run.py llm-ask $(Q)
+
+search:
+	python tools/run.py search $(Q)
 
 llm-baseline:
 	python tools/run.py llm-baseline

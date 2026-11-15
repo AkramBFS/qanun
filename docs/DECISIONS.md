@@ -70,13 +70,6 @@ This document records the architectural and engineering decisions for Jurideazor
   9. *Full-text index*: `fts_article` is a standalone FTS5 table (no `content=` option, no triggers) with columns `body` and `headings`, tokenizer `unicode61 remove_diacritics 2`; its rowid is `article_version.id`; it is refilled by `rebuild_fts`.
 - **Consequences**: Consolidated snapshots load without invented dates; tests cite articles by ref, which survives a database rebuild. Because the FTS table has no triggers, any change to article text must be followed by `rebuild_fts`.
 
-### D-007: Recall@k and MRR definitions
-- **Status**: Accepted
-- **Context**: Retrieval evaluation (F4.6) needs unambiguous metric definitions across questions with single or multiple expected `article_version` IDs, as well as refusal and skipped questions.
-- **Decision**: A question is a hit at k if at least one expected `article_version` ID is in the top k. MRR uses 1/rank of the highest-ranked expected ID (0 if absent). Refusal and skipped questions are excluded. Reason: keeps the numbers honest.
-- **Consequences**: Retrieval scores reflect only answerable questions that were actually evaluated, without distortion from unanswerable refusal cases or unexecuted skipped cases.
-
-
 ### D-007: Centralized LLM gateway architecture and failure policy
 - **Status**: Accepted
 - **Context**: Feature X1 requires a single choke point for generative model calls across pipeline stages while enforcing offline CI, strict rate/retry budgets, prompt versioning, SQLite caching/logging, and JSON validation without orchestration frameworks.
@@ -117,6 +110,26 @@ This document records the architectural and engineering decisions for Jurideazor
   6. *Implemented foundational helpers and read queries*: `refs.py`, `temporal.py`, `textutil.py`, `rrf_fuse`, `fetch_version_views`, and `list_version_ids` are implemented and unit-tested immediately alongside contract generation (`tools/gen_contracts.py` -> `docs/CONTRACTS.md`).
   7. *Signature lock and 501 REST stubs*: contract tests assert exact `inspect.signature` parameter lists so any interface change fails tests until updated intentionally; pending service methods raise `NotImplementedError` naming their owner, and unwired API endpoints return HTTP `501` with typed `response_model` OpenAPI schemas.
 - **Consequences**: Feature teams code against one source of truth without merge-time schema drift; LLM schemas stay within token limits; `docs/CONTRACTS.md` stays synchronized via CI drift checks.
+
+### D-010: Recall@k and MRR definitions
+- **Status**: Accepted
+- **Context**: Retrieval evaluation (F4.6) needs unambiguous metric definitions across questions with single or multiple expected `article_version` IDs, as well as refusal and skipped questions.
+- **Decision**: A question is a hit at k if at least one expected `article_version` ID is in the top k. MRR uses 1/rank of the highest-ranked expected ID (0 if absent). Refusal and skipped questions are excluded. Reason: keeps the numbers honest.
+- **Consequences**: Retrieval scores reflect only answerable questions that were actually evaluated, without distortion from unanswerable refusal cases or unexecuted skipped cases.
+Renumbered from D-007 (duplicate number).
+
+### D-011: BM25 retrieval over FTS5
+- **Status**: Accepted
+- **Context**: Feature F4.1 implements keyword retrieval (`Bm25Retriever`) over SQLite FTS5 (`fts_article`) as a deterministic baseline that enforces language and temporal in-force guarantees without LLM or external dependencies.
+- **Decision**:
+  1. *Column weights*: Score `fts_article` using `bm25(fts_article, 1.0, 0.5)` (negated to higher-is-better) weighting `body` at `1.0` and `headings` at `0.5`; heading matches supply section/chapter topic vocabulary that articles often omit in their body text while giving body text primary weight.
+  2. *OR query of quoted tokens*: `tokenize_query` extracts NFC lowercased tokens (`[^\W_]+`, max 32 unique tokens) and `build_fts_query` wraps every token in doubled-escaped quotes joined with `OR` so FTS5 operators (`AND`, `OR`, `NOT`, `NEAR`, `:`, `*`) and unbalanced quotes never raise syntax errors.
+  3. *Small stopword lists*: `FRENCH_STOPWORDS` and `ARABIC_STOPWORDS` are kept deliberately small (high-frequency grammatical words compared after Latin NFD folding or Arabic diacritic/tatweel stripping) so domain terms are preserved while preserving diacritics in the returned tokens.
+  4. *Over-fetch and post-filter*: Query up to `MAX_CANDIDATES = 1000` FTS candidates ordered deterministically by `(score ASC, rowid ASC)`, hydrate via `fetch_version_views`, filter by `languages` and in-force status, then slice top `k` and assign 1-based `rank` only after filtering.
+  5. *Shared in-force rule*: When no `VersionManager` is injected, filter via `temporal.version_reliably_in_force`, which serves as the single source of truth shared with `VersionManager` (F3.3).
+- **Consequences**:
+  - Historical `as_of` queries strictly prior to a consolidated text's `snapshot_not_before` date return zero snapshot results rather than speculating about unknown earlier wording.
+  - Known limits: article numbers in queries match digits appearing inside body/heading text rather than article number metadata; Arabic text lacks alef/diacritic normalisation until the Arabic edition is ingested; keyword matching cannot bridge French lexical synonyms (e.g., `'renvoi'` versus `'licenciement'`), motivating ontology expansion (`F4.4`) and dense retrieval (`F4.2`).
 
 ---
 
