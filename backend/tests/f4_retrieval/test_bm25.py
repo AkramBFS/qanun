@@ -273,6 +273,21 @@ def test_tokenize_query_rules() -> None:
     assert capped[0] == "mot0" and capped[-1] == f"mot{MAX_TOKENS - 1}"
 
 
+def test_tokenize_query_arabic_marks() -> None:
+    """Verify Arabic diacritics, superscript alef and tatweel are stripped cleanly."""
+    vocalized = "\u0634\u064e\u0645\u0652\u0633\u064c"
+    assert tokenize_query(vocalized) == tokenize_query("شمس") == ["شمس"]
+    superscript = "\u0643\u0650\u062a\u064e\u0670\u0628"
+    assert tokenize_query(superscript) == tokenize_query("كتب") == ["كتب"]
+    with_tatweel = "ش\u0640\u0640\u0640م\u0640\u0640\u0640س"
+    assert tokenize_query(with_tatweel) == ["شمس"]
+    marked_sentence = "ه\u0670ذَا الطَّالِبُ يَقْرَأُ دَرْس\u0640ًا طَوِيلًا فِي المَكْتَبَةِ"
+    plain_sentence = "هذا الطالب يقرأ درسا طويلا في المكتبة"
+    tokens = tokenize_query(marked_sentence)
+    assert tokens == tokenize_query(plain_sentence)
+    assert tokens == ["الطالب", "يقرأ", "درسا", "طويلا", "المكتبة"]
+
+
 def test_build_fts_query_exact_strings() -> None:
     """Verify exact FTS5 query formatting including boolean keyword quoting."""
     assert build_fts_query("période d’essai") == '"période" OR "essai"'

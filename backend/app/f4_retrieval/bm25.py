@@ -33,6 +33,7 @@ _FTS_SQL = (
 )
 _TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 _ARABIC_MARKS_RE = re.compile(r"[\u0640\u064b-\u0652]")
+_ARABIC_TEXT_STRIP_RE = re.compile(r"[\u0640\u064b-\u0652\u0670]")
 
 
 def _is_stopword(token: str) -> bool:
@@ -56,7 +57,8 @@ def tokenize_query(text: str) -> list[str]:
     Inputs: Free user query text. Outputs: deduplicated lowercased NFC tokens.
     Example: tokenize_query("La période d’essai")
     """
-    normalized = unicodedata.normalize("NFC", text).lower()
+    nfc = unicodedata.normalize("NFC", text)
+    normalized = _ARABIC_TEXT_STRIP_RE.sub("", nfc).lower()
     seen: set[str] = set()
     tokens: list[str] = []
     for token in _TOKEN_RE.findall(normalized):
