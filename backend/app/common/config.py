@@ -37,6 +37,11 @@ class Settings:
         llm_tpm_limit: Local tokens-per-minute budget (course: about 8000).
         llm_daily_requests: Local requests-per-day budget (course: 1000).
         llm_daily_tokens: Local tokens-per-day budget (course: 200000).
+        collect_contact: E-mail or URL placed in User-Agent for polite JORADP collection.
+        collect_min_interval_s: Minimum seconds between collection requests (>= 1.0).
+        collect_max_retries: Maximum retries after retryable HTTP/network errors (0 to 5).
+        collect_timeout_s: HTTP request timeout for collection in seconds (> 0).
+        tesseract_cmd: Optional path to the Tesseract executable (empty uses PATH).
 
     Outputs:
         Configured Settings instance.
@@ -62,6 +67,11 @@ class Settings:
     llm_tpm_limit: int = 7000
     llm_daily_requests: int = 900
     llm_daily_tokens: int = 180000
+    collect_contact: str = ""
+    collect_min_interval_s: float = 5.0
+    collect_max_retries: int = 2
+    collect_timeout_s: float = 60.0
+    tesseract_cmd: str = ""
 
     # @feature X3  masked_groq_api_key - returns a masked representation of the API key
     # @tests   backend/tests/test_config.py
@@ -188,6 +198,23 @@ def _load_llm_limits() -> dict[str, object]:
     }
 
 
+def _load_collect_settings() -> dict[str, object]:
+    """Read and validate collection and OCR settings from environment variables.
+
+    Inputs: none (reads os.environ). Outputs: dict of Settings fields.
+    Example: _load_collect_settings()["collect_min_interval_s"] -> 5.0
+    """
+    return {
+        "collect_contact": os.getenv("COLLECT_CONTACT", "").strip(),
+        "collect_min_interval_s": _env_float(
+            "COLLECT_MIN_INTERVAL_S", 5.0, minimum=1.0, strict=False
+        ),
+        "collect_max_retries": _env_int("COLLECT_MAX_RETRIES", 2, low=0, high=5),
+        "collect_timeout_s": _env_float("COLLECT_TIMEOUT_S", 60.0, minimum=0.0, strict=True),
+        "tesseract_cmd": os.getenv("TESSERACT_CMD", "").strip(),
+    }
+
+
 # @feature X3  get_settings - loads and caches application settings
 # @tests   backend/tests/test_config.py
 # @demo    make demo F=X3
@@ -212,6 +239,7 @@ def get_settings() -> Settings:
         db_path=os.getenv("DB_PATH", "data/db/jurideazor.sqlite").strip(),
         env=os.getenv("ENV", "dev").strip(),
         **_load_llm_limits(),  # type: ignore[arg-type]
+        **_load_collect_settings(),  # type: ignore[arg-type]
     )
 
 
