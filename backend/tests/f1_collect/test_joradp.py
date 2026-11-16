@@ -11,6 +11,8 @@ from pathlib import Path
 import pymupdf
 import pytest
 
+import app.f1_collect.joradp as joradp_mod
+from app.common.config import get_settings
 from app.common.db import connect
 from app.common.migrate import db_init
 from app.common.repository import count_rows, get_or_create_source
@@ -27,9 +29,11 @@ from app.f1_collect.joradp import (
     download_issue,
     issue_filename,
     load_source_config,
+    main,
     parse_issue_filename,
     parse_issue_spec,
     probe_pdf,
+    register_local_files,
     register_pdf,
 )
 
@@ -798,3 +802,184 @@ def test_collect_dry_run_config_errors_and_circuit_breaker(tmp_path: Path) -> No
         "failed",
     ]
     assert not (tmp_path / "cb_raw").exists() or not list((tmp_path / "cb_raw").glob("*.pdf"))
+
+
+def test_register_local_files_and_failures(tmp_path: Path) -> None:
+    """register_local_files handles issues, extra manifest, skips, replay, and corrupt PDFs."""
+    db_file = tmp_path / "local.sqlite"
+    db_init(db_file)
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
+    (raw_dir / "A1990017.pdf").write_bytes(_make_pdf_bytes(1, _long_fake_lines()))
+    (raw_dir / "F1990017.pdf").write_bytes(_make_pdf_bytes(1, ["FAKE french line"], pad_bytes=True))
+    (raw_dir / "AConsti.pdf").write_bytes(_make_pdf_bytes(2, _long_fake_lines()))
+    (raw_dir / "notes.pdf").write_bytes(_make_pdf_bytes(1, ["FAKE notes"], pad_bytes=True))
+
+    manifest_path = tmp_path / "local_files.json"
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "AConsti.pdf": {
+                    "kind": "other",
+                    "language": "ar",
+                    "title": "FAKE Constitution",
+                    "jo_year": 2020,
+                    "jo_number": "82",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    first = register_local_files(db_file, raw_dir, extra_manifest=manifest_path, repo_root=tmp_path)
+    assert [(r.file, r.status) for r in first] == [
+        ("A1990017.pdf", "registered"),
+        ("AConsti.pdf", "registered"),
+        ("F1990017.pdf", "registered"),
+        ("notes.pdf", "skipped"),
+    ]
+    assert "does not match an issue pattern" in first[3].message
+
+    second = register_local_files(
+        db_file, raw_dir, extra_manifest=manifest_path, repo_root=tmp_path
+    )
+    assert [(r.file, r.status) for r in second] == [
+        ("A1990017.pdf", "already_registered"),
+        ("AConsti.pdf", "already_registered"),
+        ("F1990017.pdf", "already_registered"),
+        ("notes.pdf", "skipped"),
+    ]
+
+    (raw_dir / "A1990018.pdf").write_text("not a pdf", encoding="utf-8")
+    third = register_local_files(db_file, raw_dir, extra_manifest=manifest_path, repo_root=tmp_path)
+    by_name = {r.file: r for r in third}
+    assert by_name["A1990018.pdf"].status == "failed"
+
+
+def test_committed_source_manifests() -> None:
+    """Committed real source config stays incomplete while example config is ready."""
+    repo_root = Path(__file__).resolve().parents[3]
+    real_cfg = load_source_config(repo_root / "data" / "manifests" / "joradp.sources.json")
+    assert real_cfg.automatic_download_ok is False
+    assert len(config_problems(real_cfg)) >= 1
+
+    example_cfg = load_source_config(
+        repo_root / "data" / "manifests" / "joradp.sources.example.json"
+    )
+    assert config_problems(example_cfg) == []
+
+
+def test_cli_collect_and_register_local(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """CLI handles dry-run, fake client, missing contact, FILL config, bad spec, register-local."""
+    repo_root = Path(__file__).resolve().parents[3]
+    example_src = repo_root / "data" / "manifests" / "joradp.sources.example.json"
+    tmp_cfg = tmp_path / "sources.example.json"
+    tmp_cfg.write_text(example_src.read_text(encoding="utf-8"), encoding="utf-8")
+    db_file = tmp_path / "cli.sqlite"
+
+    monkeypatch.setenv("DB_PATH", str(db_file))
+    monkeypatch.delenv("COLLECT_CONTACT", raising=False)
+    monkeypatch.setenv("COLLECT_MIN_INTERVAL_S", "1.0")
+    get_settings.cache_clear()
+
+    try:
+        # 1. Dry run works even without COLLECT_CONTACT and creates no DB
+        rc_dry = main(
+            [
+                "collect",
+                "--issues",
+                "1990:17",
+                "--editions",
+                "ar",
+                "--config",
+                str(tmp_cfg),
+                "--out",
+                str(tmp_path / "raw"),
+                "--db",
+                str(db_file),
+                "--dry-run",
+            ]
+        )
+        out_dry = capsys.readouterr().out
+        assert rc_dry == 0
+        assert "AR 1990/017 planned" in out_dry
+        assert not db_file.exists()
+
+        # 2. Missing COLLECT_CONTACT returns 2 with hint on real run
+        rc_nocontact = main(
+            ["collect", "--issues", "1990:17", "--config", str(tmp_cfg), "--db", str(db_file)]
+        )
+        out_nocontact = capsys.readouterr().out
+        assert rc_nocontact == 2
+        assert "COLLECT_CONTACT" in out_nocontact
+
+        # 3. Real run with monkeypatched _make_client
+        monkeypatch.setenv("COLLECT_CONTACT", "team@example.invalid")
+        get_settings.cache_clear()
+        pdf_bytes = _make_pdf_bytes(1, _long_fake_lines())
+        target_url = "https://example.invalid/jo/ar/1990/A1990017.pdf"
+        fake_client = _FakeHttpClient(
+            {
+                "https://example.invalid/robots.txt": [_FakeResponse(404)],
+                target_url: [_FakeResponse(200, pdf_bytes, url=target_url)],
+            }
+        )
+        monkeypatch.setattr(joradp_mod, "_make_client", lambda _s: fake_client)
+
+        rc_real = main(
+            [
+                "collect",
+                "--issues",
+                "1990:17",
+                "--editions",
+                "ar",
+                "--config",
+                str(tmp_cfg),
+                "--out",
+                str(tmp_path / "raw"),
+                "--db",
+                str(db_file),
+                "--log",
+                str(tmp_path / "log.jsonl"),
+            ]
+        )
+        out_real = capsys.readouterr().out
+        assert rc_real == 0
+        assert "AR 1990/017 downloaded (1 pages, text_layer) id=" in out_real
+        assert "Summary: downloaded=1" in out_real
+
+        # 4. Config with FILL returns 2 and lists problems
+        fill_cfg = repo_root / "data" / "manifests" / "joradp.sources.json"
+        rc_fill = main(["collect", "--issues", "1990:17", "--config", str(fill_cfg), "--dry-run"])
+        out_fill = capsys.readouterr().out
+        assert rc_fill == 2
+        assert "FILL" in out_fill
+
+        # 5. Bad --issues returns 2
+        rc_bad = main(["collect", "--issues", "bad", "--config", str(tmp_cfg), "--dry-run"])
+        capsys.readouterr()
+        assert rc_bad == 2
+
+        # 6. register-local prints one line per file
+        (tmp_path / "raw" / "F1990017.pdf").write_bytes(
+            _make_pdf_bytes(1, ["FAKE french"], pad_bytes=True)
+        )
+        rc_reg = main(
+            [
+                "register-local",
+                "--raw",
+                str(tmp_path / "raw"),
+                "--extra",
+                str(repo_root / "data" / "manifests" / "local_files.json"),
+                "--db",
+                str(db_file),
+            ]
+        )
+        out_reg = capsys.readouterr().out
+        assert rc_reg == 0
+        assert "A1990017.pdf: already_registered" in out_reg
+        assert "F1990017.pdf: registered" in out_reg
+    finally:
+        get_settings.cache_clear()

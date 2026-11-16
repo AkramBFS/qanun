@@ -313,6 +313,18 @@ def cmd_llm_cache_import(args: list[str]) -> int:
     return run_command([py, "-m", "app.common.llm_gateway", "cache-import", *args])
 
 
+def cmd_collect(args: list[str]) -> int:
+    """Run JORADP collector CLI (F1.2)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f1_collect.joradp", "collect", *args])
+
+
+def cmd_register_local(args: list[str]) -> int:
+    """Register local PDFs in source_document (F1.1)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f1_collect.joradp", "register-local", *args])
+
+
 COMMANDS = {
     "setup": cmd_setup,
     "dev-backend": cmd_dev_backend,
@@ -335,6 +347,8 @@ COMMANDS = {
     "llm-baseline": cmd_llm_baseline,
     "llm-cache-export": cmd_llm_cache_export,
     "llm-cache-import": cmd_llm_cache_import,
+    "collect": cmd_collect,
+    "register-local": cmd_register_local,
     "smoke": cmd_smoke,
 }
 

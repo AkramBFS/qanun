@@ -1,0 +1,12 @@
+{
+  "name": "JORADP",
+  "base_url": "FILL: https://<host>",
+  "url_template_ar": "FILL: https://<host>/<folder>/{year}/{filename}",
+  "url_template_fr": "FILL: https://<host>/<folder>/{year}/{filename}",
+  "licence": "FILL: licence or terms summary",
+  "terms_url": "FILL",
+  "terms_checked_on": null,
+  "terms_summary": "FILL",
+  "automatic_download_ok": false,
+  "notes": "Journal officiel de la Republique algerienne. Filled by the Lead from docs/results/source_terms.md."
+}

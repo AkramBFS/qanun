@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import importlib
 import json
@@ -9,10 +10,12 @@ import random
 import re
 import sqlite3
 import string
+import sys
 import threading
 import time
 import urllib.parse
 import urllib.robotparser
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,7 +24,9 @@ from typing import Any, Literal, Protocol
 import pymupdf
 from pydantic import BaseModel, ConfigDict
 
+from app.common.config import Settings, get_settings, resolve_db_path
 from app.common.db import connect
+from app.common.migrate import db_init
 from app.common.repository import (
     find_source_document_by_sha,
     get_or_create_source,
@@ -1342,3 +1347,297 @@ def collect(
     paths = (db_path, out_dir, log_path, repo_root)
     net = (client, user_agent, limiter, timeout_s, max_retries, sleep, rand)
     return _run_collect_loop(issues, cfg, paths, net)
+
+
+# @feature F1.1  LocalRegistration - per-file registration outcome for local PDFs
+# @tests   backend/tests/f1_collect/test_joradp.py
+# @demo    make demo F=F1.2
+@dataclass
+class LocalRegistration:
+    """Result of trying to register one local PDF file into source_document.
+
+    Inputs:
+        file: PDF file name inside raw_dir.
+        status: 'registered', 'already_registered', 'skipped', or 'failed'.
+        document_id: source_document primary key if registered/present, else None.
+        message: Status explanation.
+
+    Outputs:
+        LocalRegistration instance.
+
+    Example:
+        >>> LocalRegistration("A1990017.pdf", "registered", 1, "ok").status
+        'registered'
+    """
+
+    file: str
+    status: str
+    document_id: int | None
+    message: str
+
+
+def _load_extra_manifest(extra_manifest: Path | None) -> dict[str, dict[str, Any]]:
+    """Load optional JSON mapping filename -> document metadata."""
+    if extra_manifest is None:
+        return {}
+    if not extra_manifest.is_file():
+        raise CollectError(f"Extra manifest not found: {extra_manifest}")
+    data = json.loads(extra_manifest.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise CollectError(f"Extra manifest must be a JSON object: {extra_manifest}")
+    return {str(k): dict(v) for k, v in data.items()}
+
+
+def _local_pdf_metadata(
+    pdf_path: Path, extra_map: Mapping[str, Mapping[str, Any]]
+) -> dict[str, Any] | None:
+    """Resolve metadata for a local PDF from filename pattern or extra_map."""
+    ref = parse_issue_filename(pdf_path.name)
+    if ref is not None:
+        lang_label = "Arabic" if ref.edition == "ar" else "French"
+        return {
+            "kind": "jo_issue",
+            "language": ref.edition,
+            "title": f"JORADP {lang_label} edition n°{ref.number}/{ref.year}",
+            "jo_year": ref.year,
+            "jo_number": str(ref.number),
+        }
+    if pdf_path.name in extra_map:
+        entry = extra_map[pdf_path.name]
+        return {
+            "kind": str(entry["kind"]),
+            "language": str(entry["language"]),
+            "title": str(entry["title"]),
+            "jo_year": entry.get("jo_year"),
+            "jo_number": entry.get("jo_number"),
+        }
+    return None
+
+
+def _register_one_local(
+    conn: sqlite3.Connection,
+    pdf_path: Path,
+    meta: Mapping[str, Any],
+    source_name: str,
+    repo_root: Path,
+) -> LocalRegistration:
+    """Register one local PDF inside its own database transaction."""
+    try:
+        with conn:
+            src_id = get_or_create_source(conn, name=source_name)
+            doc_id, created = register_pdf(
+                conn,
+                pdf_path,
+                source_id=src_id,
+                kind=str(meta["kind"]),
+                title=str(meta["title"]),
+                language=str(meta["language"]),
+                url=None,
+                jo_year=meta["jo_year"],
+                jo_number=meta["jo_number"],
+                repo_root=repo_root,
+            )
+        status = "registered" if created else "already_registered"
+        msg = "registered" if created else "already registered (matching sha256)"
+        return LocalRegistration(pdf_path.name, status, doc_id, msg)
+    except Exception as exc:
+        return LocalRegistration(pdf_path.name, "failed", None, str(exc))
+
+
+# @feature F1.1  register_local_files - registers local PDFs in raw_dir into SQLite
+# @tests   backend/tests/f1_collect/test_joradp.py
+# @demo    make demo F=F1.2
+def register_local_files(
+    db_path: Path,
+    raw_dir: Path,
+    *,
+    extra_manifest: Path | None,
+    repo_root: Path,
+    source_name: str = "Local files",
+) -> list[LocalRegistration]:
+    """Scan raw_dir for *.pdf and register matching or manifest-listed files idempotently.
+
+    Inputs: db_path, raw_dir, optional extra_manifest path, repo_root, source_name.
+    Outputs: Sorted list of LocalRegistration entries per PDF file in raw_dir.
+    Example: register_local_files(db, raw_dir, extra_manifest=None, repo_root=root)
+    """
+    extra_map = _load_extra_manifest(extra_manifest)
+    if not raw_dir.is_dir():
+        return []
+    pdfs = sorted(raw_dir.glob("*.pdf"), key=lambda p: p.name)
+    results: list[LocalRegistration] = []
+    conn = connect(db_path)
+    try:
+        for pdf_path in pdfs:
+            meta = _local_pdf_metadata(pdf_path, extra_map)
+            if meta is None:
+                results.append(
+                    LocalRegistration(
+                        pdf_path.name,
+                        "skipped",
+                        None,
+                        "name does not match an issue pattern and is not in the extra manifest",
+                    )
+                )
+                continue
+            results.append(_register_one_local(conn, pdf_path, meta, source_name, repo_root))
+    finally:
+        conn.close()
+    return results
+
+
+def _make_client(_settings: Settings) -> HttpClient:
+    """Create the default HTTP client (module hook monkeypatched in tests)."""
+    return RequestsClient()
+
+
+class _DryRunClient:
+    """Placeholder HttpClient that never performs network requests during --dry-run."""
+
+    def get(
+        self,
+        url: str,
+        *,
+        headers: Mapping[str, str],
+        timeout: float,
+        stream: bool = True,
+    ) -> HttpResponseLike:
+        raise CollectError(f"Unexpected network call during dry-run: {url}")
+
+
+def _resolve_repo_path(path: Path, repo_root: Path) -> Path:
+    """Resolve a path relative to repo_root when not already absolute."""
+    return path if path.is_absolute() else repo_root / path
+
+
+def _parse_editions_arg(raw: str) -> list[Edition]:
+    """Parse comma-separated editions CLI flag into validated Edition list."""
+    parts = [p.strip().lower() for p in raw.split(",") if p.strip()]
+    return _validate_editions(parts)  # type: ignore[arg-type]
+
+
+def _format_collect_line(line: CollectLine) -> str:
+    """Format one CollectLine for CLI stdout."""
+    prefix = f"{line.ref.edition.upper()} {line.ref.year}/{line.ref.number:03d} {line.status}"
+    if (
+        line.pages is not None
+        and line.extraction_method is not None
+        and line.source_document_id is not None
+    ):
+        return (
+            f"{prefix} ({line.pages} pages, {line.extraction_method}) id={line.source_document_id}"
+        )
+    return f"{prefix} ({line.message})"
+
+
+def _print_collect_report(report: CollectReport) -> int:
+    """Print per-issue collect lines and summary counts; return CLI exit code."""
+    for line in report.lines:
+        print(_format_collect_line(line))
+    if report.stopped_reason:
+        print(f"Stopped: {report.stopped_reason}")
+    counts = Counter(line.status for line in report.lines)
+    summary = ", ".join(f"{k}={counts[k]}" for k in sorted(counts))
+    print(f"Summary: {summary or 'none'}")
+    has_failure = report.stopped_reason is not None or any(
+        line.status == "failed" for line in report.lines
+    )
+    return 1 if has_failure else 0
+
+
+def _run_collect_cli(args: argparse.Namespace, repo_root: Path) -> int:
+    """Execute the 'collect' CLI subcommand and return its exit code."""
+    settings = get_settings()
+    if not args.dry_run and not settings.collect_contact:
+        print("set COLLECT_CONTACT in .env (an e-mail or URL for site operators)")
+        return 2
+    editions = _parse_editions_arg(args.editions)
+    issues = parse_issue_spec(args.issues, editions)
+    cfg_path = _resolve_repo_path(args.config, repo_root)
+    if not cfg_path.is_file():
+        raise CollectError(f"Source config not found: {cfg_path}")
+    cfg = load_source_config(cfg_path)
+    out_dir = _resolve_repo_path(args.out, repo_root)
+    db_path = _resolve_repo_path(args.db, repo_root) if args.db else resolve_db_path(settings)
+    log_path = _resolve_repo_path(args.log, repo_root) if args.log else None
+    contact = settings.collect_contact or "dry-run"
+    ua = f"JurideazorStudentProject/0.1 (university coursework; contact: {contact})"
+    client: HttpClient = _DryRunClient() if args.dry_run else _make_client(settings)
+    if not args.dry_run:
+        db_init(db_path)
+    report = collect(
+        issues,
+        cfg,
+        db_path=db_path,
+        out_dir=out_dir,
+        client=client,
+        user_agent=ua,
+        limiter=MinIntervalLimiter(settings.collect_min_interval_s),
+        timeout_s=settings.collect_timeout_s,
+        max_retries=settings.collect_max_retries,
+        log_path=log_path,
+        repo_root=repo_root,
+        dry_run=args.dry_run,
+    )
+    return _print_collect_report(report)
+
+
+def _run_register_local_cli(args: argparse.Namespace, repo_root: Path) -> int:
+    """Execute the 'register-local' CLI subcommand and return its exit code."""
+    settings = get_settings()
+    raw_dir = _resolve_repo_path(args.raw, repo_root)
+    extra_path = _resolve_repo_path(args.extra, repo_root) if args.extra else None
+    db_path = _resolve_repo_path(args.db, repo_root) if args.db else resolve_db_path(settings)
+    db_init(db_path)
+    results = register_local_files(db_path, raw_dir, extra_manifest=extra_path, repo_root=repo_root)
+    for item in results:
+        id_part = f" id={item.document_id}" if item.document_id is not None else ""
+        print(f"{item.file}: {item.status}{id_part} ({item.message})")
+    return 1 if any(item.status == "failed" for item in results) else 0
+
+
+def _build_cli_parser() -> argparse.ArgumentParser:
+    """Build argument parser for JORADP collection and local registration CLI."""
+    parser = argparse.ArgumentParser(description="JORADP collection and local PDF registration.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    p_col = sub.add_parser("collect", help="Collect JORADP issues")
+    p_col.add_argument("--issues", required=True, help="Issue spec, e.g. 1990:17,1994:20-22")
+    p_col.add_argument("--editions", default="ar,fr", help="Comma-separated editions (ar,fr)")
+    p_col.add_argument("--config", type=Path, default=Path("data/manifests/joradp.sources.json"))
+    p_col.add_argument("--out", type=Path, default=Path("data/raw"))
+    p_col.add_argument("--db", type=Path, default=None)
+    p_col.add_argument("--dry-run", action="store_true")
+    p_col.add_argument("--log", type=Path, default=Path("data/interim/collect_log.jsonl"))
+    p_reg = sub.add_parser("register-local", help="Register local PDFs into database")
+    p_reg.add_argument("--raw", type=Path, default=Path("data/raw"))
+    p_reg.add_argument("--extra", type=Path, default=Path("data/manifests/local_files.json"))
+    p_reg.add_argument("--db", type=Path, default=None)
+    return parser
+
+
+# @feature F1.1  main - CLI entrypoint for JORADP collection and local registration
+# @tests   backend/tests/f1_collect/test_joradp.py
+# @demo    make demo F=F1.2
+def main(argv: list[str] | None = None) -> int:
+    """Run 'collect' or 'register-local' subcommands from the command line.
+
+    Inputs: optional argv list (defaults to sys.argv[1:]).
+    Outputs: exit code 0 on success, 1 on partial failure, 2 on config/arg error.
+    Example: main(["collect", "--issues", "1997:3", "--dry-run"])
+    """
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    repo_root = Path(__file__).resolve().parents[3]
+    parser = _build_cli_parser()
+    try:
+        args = parser.parse_args(argv if argv is not None else sys.argv[1:])
+        if args.command == "collect":
+            return _run_collect_cli(args, repo_root)
+        return _run_register_local_cli(args, repo_root)
+    except (CollectError, ValueError) as exc:
+        print(f"Error: {exc}")
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

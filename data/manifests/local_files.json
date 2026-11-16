@@ -1,0 +1,16 @@
+{
+  "AConsti.pdf": {
+    "kind": "other",
+    "language": "ar",
+    "title": "Constitution (2020), Arabic text, JORADP n°82 of 30 December 2020",
+    "jo_year": 2020,
+    "jo_number": "82"
+  },
+  "FConsti.pdf": {
+    "kind": "other",
+    "language": "fr",
+    "title": "Constitution (2020), French text, JORADP n°82 of 30 December 2020",
+    "jo_year": 2020,
+    "jo_number": "82"
+  }
+}
