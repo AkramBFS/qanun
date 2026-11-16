@@ -325,6 +325,18 @@ def cmd_register_local(args: list[str]) -> int:
     return run_command([py, "-m", "app.f1_collect.joradp", "register-local", *args])
 
 
+def cmd_ocr_eval(args: list[str]) -> int:
+    """Run OCR evaluation harness over hand-typed reference pages (F1.3)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f1_collect.ocr_eval", *args])
+
+
+def cmd_ocr_pdf(args: list[str]) -> int:
+    """Extract OCR text from PDF pages (F1.3)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f1_collect.ocr", *args])
+
+
 COMMANDS = {
     "setup": cmd_setup,
     "dev-backend": cmd_dev_backend,
@@ -349,6 +361,8 @@ COMMANDS = {
     "llm-cache-import": cmd_llm_cache_import,
     "collect": cmd_collect,
     "register-local": cmd_register_local,
+    "ocr-eval": cmd_ocr_eval,
+    "ocr-pdf": cmd_ocr_pdf,
     "smoke": cmd_smoke,
 }
 
