@@ -1,33 +1,73 @@
 # F1 Collect
 
 ## Purpose
-Collects official legal texts from the Journal officiel (JORADP), manages source registries, downloads PDFs politely within rate limits, extracts text or OCR, splits gazette issues, and filters for labour-law relevance.
+Collects official legal texts from the Journal officiel (JORADP) politely and idempotently, registers downloaded and local PDFs in `source_document`, extracts PDF text layers, measures Arabic/French OCR quality (with dedicated metrics for legal numbers) against hand-typed references, selects preprocessing empirically, and runs Tesseract OCR over scanned PDF pages.
 
 ## Input
-Raw PDF files of the Journal officiel located in `data/raw/` (e.g. `loi90-11_1990.pdf`).
+- Issue specifications (`1990:17,1994:20-22`) and source registry configuration (`data/manifests/joradp.sources.json`, or `data/manifests/joradp.sources.example.json` for offline dry-runs).
+- Local PDFs under `data/raw/` and optional metadata manifest (`data/manifests/local_files.json`).
+- Hand-typed ground-truth reference pages under `data/ocr_reference/<stem>_p<NNN>.txt` for OCR evaluation.
 
 ## Output
-Extracted ordered page texts (`list[PageText]`) and text-layer statistical metrics.
+- Downloaded PDF files in `data/raw/` (`A<YYYY><NNN>.pdf` / `F<YYYY><NNN>.pdf`), JSONL download logs in `data/interim/collect_log.jsonl`, and `source` / `source_document` database rows with `extraction_method` (`text_layer` vs `ocr`).
+- Extracted ordered page texts (`list[PageText]`), text-layer statistics, OCR page text dumps in `data/interim/ocr/`, OCR evaluation reports in `docs/results/ocr_arabic_eval.md`, and optional chosen variant manifest `data/manifests/ocr.chosen.json`.
 
 ## Key functions
+- `# @feature F1.1 IssueRef - canonical identifier for one JORADP issue edition`
+- `# @feature F1.1 issue_filename - formats canonical JORADP PDF file name`
+- `# @feature F1.1 parse_issue_filename - parses canonical JORADP file name into IssueRef`
+- `# @feature F1.1 parse_issue_spec - parses CLI issue spec into ordered IssueRef list`
+- `# @feature F1.1 SourceConfig - JSON configuration for a JORADP download source`
+- `# @feature F1.1 load_source_config - loads and validates a JORADP source JSON file`
+- `# @feature F1.1 build_url - builds download URL for an IssueRef from SourceConfig`
+- `# @feature F1.1 config_problems - validates whether a SourceConfig is ready to download`
+- `# @feature F1.1 register_pdf - records a local PDF in source_document idempotently`
+- `# @feature F1.1 register_local_files - registers local PDFs in raw_dir into SQLite`
+- `# @feature F1.1 main - CLI entrypoint for JORADP collection and local registration`
+- `# @feature F1.2 MinIntervalLimiter - thread-safe minimum-interval rate limiter`
+- `# @feature F1.2 HttpClient / RequestsClient - HTTP GET abstraction with lazy requests import`
+- `# @feature F1.2 RobotsChecker - per-origin cached robots.txt checker`
+- `# @feature F1.2 download_issue - downloads one JORADP PDF with robots, limiter, and retries`
+- `# @feature F1.2 probe_pdf - inspects PDF pages to choose text_layer or ocr`
+- `# @feature F1.2 collect - orchestrates JORADP download, DB registration, and logging`
 - `# @feature F1.3 PageText - text content of a single extracted PDF page`
 - `# @feature F1.3 extract_pages - extract text from all pages of a PDF document`
 - `# @feature F1.3 text_layer_stats - compute statistical metrics on extracted pages`
+- `# @feature F1.3 normalize_for_eval - normalizes Arabic/Latin OCR text for evaluation`
+- `# @feature F1.3 levenshtein - exact unit-cost edit distance via two-row DP`
+- `# @feature F1.3 numeric_tokens - extracts normalized numeric tokens from text`
+- `# @feature F1.3 score_pair - computes OcrScores for one reference/hypothesis pair`
+- `# @feature F1.3 mean_scores - averages OCR rates across multiple OcrScores items`
+- `# @feature F1.3 OcrVariant / default_variants - DPI, Pillow preprocessor, and PSM grid`
+- `# @feature F1.3 render_page / otsu_threshold / estimate_skew / apply_preprocess`
+- `# @feature F1.3 run_tesseract / ocr_page / load_chosen_variant / extract_pages_ocr`
+- `# @feature F1.3 load_reference_pages / evaluate_variants / choose_variant / render_report`
+
+## Commands
+- `python tools/run.py collect --issues SPEC [--editions ar,fr] [--config PATH] [--dry-run]`
+- `python tools/run.py register-local [--raw DIR] [--extra PATH] [--db PATH]`
+- `python tools/run.py ocr-eval [--reference DIR] [--raw DIR] [--write-chosen]`
+- `python tools/run.py ocr-pdf --pdf PATH [--pages 1-3,7] [--lang ara] [--variant NAME] [--out DIR]`
 
 ## Tests
 - `backend/tests/f1_collect/test_pdf_text.py`
+- `backend/tests/f1_collect/test_joradp.py`
+- `backend/tests/f1_collect/test_ocr_metrics.py`
+- `backend/tests/f1_collect/test_ocr.py`
+- `backend/tests/f1_collect/test_ocr_eval.py`
 
 ## Demo
-`make demo F=F2.1` or `python tools/run.py demo F2.1`
+`make demo F=F1.2` or `python tools/run.py demo F1.2`
 
 ## Known limits
-- Alinea detection is a heuristic.
-- Two-column PDFs are not supported.
-- Scanned PDFs need OCR (F1.3, not done).
-- Amendments are not applied (F3).
+- No relevance filter yet (`F1.5`).
+- No issue splitting yet (`F1.4`).
+- OCR quality is unmeasured until hand-typed reference pages exist in `data/ocr_reference/`.
+- Tesseract must be installed separately with `ara` and `fra` language data (with `TESSERACT_CMD` set in `.env` when not on `PATH`).
+- Real JORADP collection stays refused until `data/manifests/joradp.sources.json` has verified URLs, reviewed terms, and `automatic_download_ok: true`.
 
 ## Owner
-SOUKI
+Souki (collector and OCR)
 
 ## Buddy
-ANAS
+Anas

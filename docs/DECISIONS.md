@@ -131,6 +131,23 @@ Renumbered from D-007 (duplicate number).
   - Historical `as_of` queries strictly prior to a consolidated text's `snapshot_not_before` date return zero snapshot results rather than speculating about unknown earlier wording.
   - Known limits: article numbers in queries match digits appearing inside body/heading text rather than article number metadata; Arabic text lacks alef/diacritic normalisation until the Arabic edition is ingested; keyword matching cannot bridge French lexical synonyms (e.g., `'renvoi'` versus `'licenciement'`), motivating ontology expansion (`F4.4`) and dense retrieval (`F4.2`).
 
+### D-012: Collector and OCR measurement
+- **Status**: Accepted
+- **Context**: Feature F1 needs polite, reproducible JORADP PDF collection, local PDF registration in SQLite, and empirical selection of Arabic/French Tesseract OCR preprocessing without adding heavy vision dependencies or inventing legal numbers.
+- **Decision**:
+  1. *Explicit configuration & robots gate*: `collect` refuses any run (including `--dry-run`) unless `config_problems(cfg)` is empty (HTTPS URLs, host consistency, `terms_checked_on` ISO date recorded, no `FILL` markers, `automatic_download_ok` set true after reading terms and `robots.txt`). Real runs additionally enforce `robots.txt` per origin (`RobotsChecker`) and fail with status `blocked_by_robots` or `robots.txt unavailable` whenever robots cannot be fetched.
+  2. *Fixed minimum interval & identifiable User-Agent*: `MinIntervalLimiter` enforces a fixed 5.0 s minimum interval by default (`COLLECT_MIN_INTERVAL_S >= 1.0`), and real runs require `COLLECT_CONTACT` in `.env` so `User-Agent` carries a real contact address or URL for site operators.
+  3. *Protocol-isolated HTTP client*: `requests` is the sole HTTP client, lazily imported inside `RequestsClient` behind the `HttpClient` / `HttpResponseLike` protocols so tests, dry-runs, and CI stay 100% offline with zero network calls.
+  4. *Idempotency, overwrite protection & circuit breaker*: Existing valid PDFs (`> 1024` bytes starting with `%PDF-`) are never overwritten (`already_present`), downloads stream to `.pdf.part` and atomically rename only after validation, database registration deduplicates by SHA-256 (`find_source_document_by_sha`), and `collect` stops after 3 consecutive `'failed'` statuses (`404`/`410` do not trip the breaker).
+  5. *`source_document` registration & text-layer probe*: Both `collect` and `register-local` record documents in the existing `source` and `source_document` tables; `probe_pdf` samples up to the first 40 pages and chooses `'text_layer'` only when `chars_median >= 500` and `pages_below_200 <= 10%` of probed pages, else `'ocr'`.
+  6. *Number-aware OCR metrics*: `ocr_metrics` measures `cer`, `wer`, `number_recall`, `number_precision`, and `digit_cer` after Unicode/diacritic/digit normalization. Legal figures (article numbers, law numbers like `90-11`, dates, durations) receive dedicated recall/precision and digit-CER metrics because a single misread digit silently corrupts a legal rule.
+  7. *Measurement-driven, Pillow-only preprocessing*: Preprocessing variants (`raw`, `gray`, `autocontrast`, `otsu`, `median_otsu`, `deskew_autocontrast`, `deskew_otsu` across DPIs/PSMs) are implemented purely with Pillow (`PIL.Image`, `ImageOps`, `ImageFilter`, no OpenCV or NumPy) for cross-platform portability and oral-defence readability; the active variant (`data/manifests/ocr.chosen.json`) is chosen solely by measured evaluation on hand-typed references in `data/ocr_reference/` (`highest number recall, then lowest digit CER, then lowest CER, then fastest`, recorded in `docs/results/ocr_arabic_eval.md`).
+- **Rejected Alternatives**:
+  - *Scraping with a headless browser*: Rejected because JORADP serves direct PDF URLs and headless browsers add brittle runtime dependencies where polite HTTP `requests` with `robots.txt` and rate limiting suffices.
+  - *OpenCV (`cv2`)*: Rejected to avoid heavy native binary dependencies when Pillow covers grayscale, autocontrast, Otsu binarization, median filtering, and projection-variance deskew cleanly.
+  - *OCR through a language model*: Rejected because generative models can hallucinate digits/text, exhaust free-tier course token/RPM limits on gazette scans, and violate deterministic extraction.
+  - *Copying an OCR draft as reference*: Rejected because editing a machine draft biases ground truth toward the baseline engine's errors instead of measuring printed page accuracy.
+
 ---
 
 ## Pending Decisions
