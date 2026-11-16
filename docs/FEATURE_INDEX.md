@@ -5,8 +5,8 @@ Regenerate using `python tools/run.py index` (do not edit manually).
 
 | Feature | Title | Location | Tests | Demo |
 | :--- | :--- | :--- | :--- | :--- |
-| F1.1 | source registry and JO index | frontend/src/components/pages/AtelierPages.jsx:12 | frontend/tests/AtelierPages.test.jsx | npm run dev |
-| F1.2 | polite downloader | - | - | - |
+| F1.1 | source registry and JO index | backend/app/f1_collect/joradp.py:35<br>backend/app/f1_collect/joradp.py:60<br>backend/app/f1_collect/joradp.py:86<br>backend/app/f1_collect/joradp.py:145<br>backend/app/f1_collect/joradp.py:179<br>backend/app/f1_collect/joradp.py:224<br>backend/app/f1_collect/joradp.py:254<br>backend/app/f1_collect/joradp.py:309<br>frontend/src/components/pages/AtelierPages.jsx:12 | backend/tests/f1_collect/test_joradp.py<br>frontend/tests/AtelierPages.test.jsx | make demo F=F1.2<br>npm run dev |
+| F1.2 | polite downloader | backend/app/f1_collect/joradp.py:348<br>backend/app/f1_collect/joradp.py:382<br>backend/app/f1_collect/joradp.py:407<br>backend/app/f1_collect/joradp.py:424<br>backend/app/f1_collect/joradp.py:445<br>backend/app/f1_collect/joradp.py:452<br>backend/app/f1_collect/joradp.py:460<br>backend/app/f1_collect/joradp.py:478<br>backend/app/f1_collect/joradp.py:493<br>backend/app/f1_collect/joradp.py:518<br>backend/app/f1_collect/joradp.py:568<br>backend/app/f1_collect/joradp.py:619 | backend/tests/f1_collect/test_joradp.py | make demo F=F1.2 |
 | F1.3 | PDF extraction (text or OCR) | backend/app/f1_collect/pdf_text.py:10<br>backend/app/f1_collect/pdf_text.py:33<br>backend/app/f1_collect/pdf_text.py:61<br>frontend/src/components/pane/WorkbenchTabs.jsx:789 | backend/tests/f1_collect/test_pdf_text.py<br>frontend/tests/WorkbenchTabs.test.jsx | make demo F=F2.1<br>npm run dev |
 | F1.4 | issue splitting | - | - | - |
 | F1.5 | relevance filter | - | - | - |
