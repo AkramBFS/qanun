@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
+import pymupdf
 import pytest
 
+from app.common.db import connect
+from app.common.migrate import db_init
+from app.common.repository import count_rows, get_or_create_source
 from app.f1_collect.joradp import (
     CollectError,
     IssueRef,
@@ -17,11 +22,15 @@ from app.f1_collect.joradp import (
     RobotsChecker,
     SourceConfig,
     build_url,
+    collect,
     config_problems,
+    download_issue,
     issue_filename,
     load_source_config,
     parse_issue_filename,
     parse_issue_spec,
+    probe_pdf,
+    register_pdf,
 )
 
 
@@ -278,3 +287,514 @@ def test_robots_checker_rules_and_caching() -> None:
     ok_boom, msg_boom = rc_multi.check("https://boom.invalid/a.pdf")
     assert ok_boom is False and "network down" in msg_boom
     assert len(client_multi.calls) == 4
+
+
+class _CountingLimiter(MinIntervalLimiter):
+    """MinIntervalLimiter subclass counting how many times wait() was invoked."""
+
+    def __init__(self, min_interval_s: float, clock: _FakeClock) -> None:
+        super().__init__(min_interval_s, clock=clock.now, sleep=clock.sleep)
+        self.wait_calls = 0
+
+    def wait(self) -> float:
+        self.wait_calls += 1
+        return super().wait()
+
+
+def _make_pdf_bytes(
+    num_pages: int = 1,
+    lines_per_page: list[str] | None = None,
+    *,
+    pad_bytes: bool = False,
+) -> bytes:
+    """Create a tiny synthetic PDF document in memory using PyMuPDF."""
+    doc = pymupdf.open()
+    for i in range(num_pages):
+        page = doc.new_page()
+        if lines_per_page:
+            for idx, line in enumerate(lines_per_page):
+                page.insert_text((50, 72 + idx * 16), f"{line} [p{i + 1}]")
+        if pad_bytes:
+            page.draw_rect(pymupdf.Rect(50, 50, 500, 700))
+    data = doc.tobytes(deflate=False)
+    doc.close()
+    return data
+
+
+def _long_fake_lines() -> list[str]:
+    """Return 15 lines (~800 chars) of FAKE text so probe_pdf classifies as text_layer."""
+    return [f"FAKE synthetic legal line {i:02d} for offline testing." for i in range(15)]
+
+
+def _download_helper(
+    tmp_path: Path,
+    routes: dict[str, list[_FakeResponse | Exception]],
+    ref: IssueRef | None = None,
+    *,
+    max_retries: int = 2,
+    max_bytes: int = 200_000_000,
+):
+    """Run download_issue with fake client, clock, robots, and counting limiter."""
+    target_ref = ref or IssueRef("ar", 1990, 17)
+    cfg = _make_valid_config()
+    ua = "JurideazorStudentProject/0.1 (university coursework; contact: team@example.invalid)"
+    client = _FakeHttpClient(routes)
+    robots = RobotsChecker(client, ua)
+    clock = _FakeClock()
+    limiter = _CountingLimiter(0.0, clock)
+    res = download_issue(
+        target_ref,
+        cfg,
+        client=client,
+        robots=robots,
+        limiter=limiter,
+        out_dir=tmp_path,
+        user_agent=ua,
+        timeout_s=10.0,
+        max_retries=max_retries,
+        sleep=clock.sleep,
+        rand=lambda: 1.0,
+        max_bytes=max_bytes,
+    )
+    return res, client, clock, limiter, ua
+
+
+def test_download_issue_success_and_already_present(tmp_path: Path) -> None:
+    """Success writes file with matching sha256; second call skips network entirely."""
+    pdf_bytes = _make_pdf_bytes(1, _long_fake_lines())
+    assert len(pdf_bytes) > 1024
+    url = "https://example.invalid/ar/1990/A1990017.pdf"
+    routes = {
+        "https://example.invalid/robots.txt": [_FakeResponse(200, b"User-agent: *\nAllow: /\n")],
+        url: [_FakeResponse(200, pdf_bytes, url=url)],
+    }
+    res, client, _clock, limiter, ua = _download_helper(tmp_path, routes)
+    assert res.status == "downloaded"
+    assert res.http_status == 200
+    assert res.attempts == 1
+    assert res.size == len(pdf_bytes)
+    assert res.sha256 == hashlib.sha256(pdf_bytes).hexdigest()
+    assert res.path == tmp_path / "A1990017.pdf"
+    assert res.path.read_bytes() == pdf_bytes
+    assert not (tmp_path / "A1990017.pdf.part").exists()
+    assert limiter.wait_calls == 1
+    get_calls = [c for c in client.calls if c[0] == url]
+    assert len(get_calls) == 1
+    assert get_calls[0][1]["User-Agent"] == ua
+
+    # Already present makes zero network or robots calls
+    res2, client2, _c2, limiter2, _ua2 = _download_helper(tmp_path, {})
+    assert res2.status == "already_present"
+    assert res2.sha256 == res.sha256
+    assert res2.attempts == 0
+    assert client2.calls == []
+    assert limiter2.wait_calls == 0
+
+
+def test_download_issue_blocked_and_terminal_statuses(tmp_path: Path) -> None:
+    """Robots block, 404, 403, HTML 200, tiny PDF, cross-host redirect, and size cap."""
+    url = "https://example.invalid/ar/1990/A1990017.pdf"
+    robots_url = "https://example.invalid/robots.txt"
+
+    res_blk, cli_blk, *_ = _download_helper(
+        tmp_path, {robots_url: [_FakeResponse(200, b"User-agent: *\nDisallow: /ar/\n")]}
+    )
+    assert res_blk.status == "blocked_by_robots"
+    assert [c[0] for c in cli_blk.calls] == [robots_url]
+
+    res_404, cli_404, *_ = _download_helper(
+        tmp_path,
+        {robots_url: [_FakeResponse(404)], url: [_FakeResponse(404, url=url)]},
+    )
+    assert res_404.status == "not_found" and res_404.attempts == 1
+    assert len([c for c in cli_404.calls if c[0] == url]) == 1
+
+    res_403, cli_403, *_ = _download_helper(
+        tmp_path,
+        {robots_url: [_FakeResponse(404)], url: [_FakeResponse(403, url=url)]},
+    )
+    assert res_403.status == "failed" and "access refused: do not insist" in res_403.message
+    assert len([c for c in cli_403.calls if c[0] == url]) == 1
+
+    res_html, *_ = _download_helper(
+        tmp_path / "html",
+        {
+            robots_url: [_FakeResponse(404)],
+            url: [_FakeResponse(200, b"<html>error</html>", url=url)],
+        },
+    )
+    assert res_html.status == "not_pdf"
+    assert not (tmp_path / "html" / "A1990017.pdf").exists()
+    assert not (tmp_path / "html" / "A1990017.pdf.part").exists()
+
+    res_tiny, *_ = _download_helper(
+        tmp_path / "tiny",
+        {robots_url: [_FakeResponse(404)], url: [_FakeResponse(200, b"%PDF-1.4 tiny", url=url)]},
+    )
+    assert res_tiny.status == "not_pdf"
+
+    res_redir, *_ = _download_helper(
+        tmp_path / "redir",
+        {
+            robots_url: [_FakeResponse(404)],
+            url: [_FakeResponse(200, b"%PDF-1.4" + b"x" * 1500, url="https://other.invalid/x.pdf")],
+        },
+    )
+    assert res_redir.status == "failed" and "redirected" in res_redir.message
+
+    res_big, *_ = _download_helper(
+        tmp_path / "big",
+        {
+            robots_url: [_FakeResponse(404)],
+            url: [_FakeResponse(200, b"%PDF-1.4" + b"x" * 2000, url=url)],
+        },
+        max_bytes=1500,
+    )
+    assert res_big.status == "failed" and "larger than limit" in res_big.message
+    assert not (tmp_path / "big" / "A1990017.pdf.part").exists()
+
+
+def test_download_issue_retries_backoff_and_limiter_counts(tmp_path: Path) -> None:
+    """500/429/network retries honour backoff, Retry-After, and exact limiter counts."""
+    pdf_bytes = _make_pdf_bytes(1, _long_fake_lines())
+    url = "https://example.invalid/ar/1990/A1990017.pdf"
+    robots_url = "https://example.invalid/robots.txt"
+
+    res_500, cli_500, clk_500, lim_500, _ = _download_helper(
+        tmp_path / "r1",
+        {
+            robots_url: [_FakeResponse(404)],
+            url: [_FakeResponse(500, url=url), _FakeResponse(200, pdf_bytes, url=url)],
+        },
+    )
+    assert res_500.status == "downloaded" and clk_500.sleeps == [3.0]
+    assert lim_500.wait_calls == len([c for c in cli_500.calls if c[0] == url]) == 2
+
+    res_429, _c429, clk_429, lim_429, _ = _download_helper(
+        tmp_path / "r2",
+        {
+            robots_url: [_FakeResponse(404)],
+            url: [
+                _FakeResponse(429, url=url, headers={"Retry-After": "10"}),
+                _FakeResponse(200, pdf_bytes, url=url),
+            ],
+        },
+    )
+    assert res_429.status == "downloaded"
+    assert clk_429.sleeps == [10.0]
+    assert lim_429.wait_calls == 2
+
+    res_fail, cli_fail, clk_fail, lim_fail, _ = _download_helper(
+        tmp_path / "r3",
+        {
+            robots_url: [_FakeResponse(404)],
+            url: [
+                _FakeResponse(500, url=url),
+                _FakeResponse(500, url=url),
+                _FakeResponse(500, url=url),
+            ],
+        },
+        max_retries=2,
+    )
+    assert res_fail.status == "failed" and res_fail.attempts == 3
+    assert clk_fail.sleeps == [3.0, 6.0]
+    assert len([c for c in cli_fail.calls if c[0] == url]) == 3
+    assert lim_fail.wait_calls == 3
+
+    res_net, _cn, clk_net, lim_net, _ = _download_helper(
+        tmp_path / "r4",
+        {
+            robots_url: [_FakeResponse(404)],
+            url: [OSError("connection reset"), _FakeResponse(200, pdf_bytes, url=url)],
+        },
+    )
+    assert res_net.status == "downloaded" and clk_net.sleeps == [3.0] and lim_net.wait_calls == 2
+
+
+def test_probe_pdf_text_layer_ocr_and_corrupt(tmp_path: Path) -> None:
+    """probe_pdf detects text_layer vs ocr, caps page scan at 40, and handles corrupt files."""
+    text_pdf = tmp_path / "text.pdf"
+    text_pdf.write_bytes(_make_pdf_bytes(3, _long_fake_lines()))
+    p_text = probe_pdf(text_pdf)
+    assert p_text.ok is True
+    assert p_text.pages == 3
+    assert p_text.chars_median >= 500
+    assert p_text.pages_below_200 == 0
+    assert p_text.extraction_method == "text_layer"
+
+    blank_pdf = tmp_path / "blank.pdf"
+    blank_pdf.write_bytes(_make_pdf_bytes(2, None))
+    p_blank = probe_pdf(blank_pdf)
+    assert p_blank.ok is True
+    assert p_blank.pages == 2
+    assert p_blank.extraction_method == "ocr"
+
+    long_pdf = tmp_path / "long.pdf"
+    long_pdf.write_bytes(_make_pdf_bytes(42, _long_fake_lines()))
+    p_long = probe_pdf(long_pdf)
+    assert p_long.ok is True and p_long.pages == 42 and p_long.extraction_method == "text_layer"
+
+    bad_pdf = tmp_path / "not_really.pdf"
+    bad_pdf.write_text("plain text, not a pdf", encoding="utf-8")
+    p_bad = probe_pdf(bad_pdf)
+    assert p_bad.ok is False and p_bad.error != ""
+
+
+def test_register_pdf_idempotent_and_errors(tmp_path: Path) -> None:
+    """register_pdf inserts once, deduplicates by sha256, stores POSIX path, fails on bad PDF."""
+    db_file = tmp_path / "test.sqlite"
+    db_init(db_file)
+    raw_dir = tmp_path / "data" / "raw"
+    raw_dir.mkdir(parents=True)
+    pdf_path = raw_dir / "A1990017.pdf"
+    pdf_path.write_bytes(_make_pdf_bytes(2, _long_fake_lines()))
+
+    conn = connect(db_file)
+    try:
+        with conn:
+            src_id = get_or_create_source(conn, name="FAKE JORADP")
+            doc_id1, created1 = register_pdf(
+                conn,
+                pdf_path,
+                source_id=src_id,
+                kind="jo_issue",
+                title="JORADP Arabic edition n°17/1990",
+                language="ar",
+                url="https://example.invalid/ar/1990/A1990017.pdf",
+                jo_year=1990,
+                jo_number="17",
+                repo_root=tmp_path,
+            )
+            doc_id2, created2 = register_pdf(
+                conn,
+                pdf_path,
+                source_id=src_id,
+                kind="jo_issue",
+                title="duplicate",
+                language="ar",
+                url=None,
+                jo_year=1990,
+                jo_number="17",
+                repo_root=tmp_path,
+            )
+        assert created1 is True
+        assert created2 is False
+        assert doc_id2 == doc_id1
+        row = conn.execute(
+            "SELECT local_path, page_count FROM source_document WHERE id = ?", (doc_id1,)
+        ).fetchone()
+        assert row["local_path"] == "data/raw/A1990017.pdf"
+        assert row["page_count"] == 2
+
+        with pytest.raises(CollectError):
+            register_pdf(
+                conn,
+                raw_dir / "missing.pdf",
+                source_id=src_id,
+                kind="other",
+                title="missing",
+                language="fr",
+                url=None,
+                jo_year=None,
+                jo_number=None,
+                repo_root=tmp_path,
+            )
+    finally:
+        conn.close()
+
+
+def test_collect_end_to_end_idempotent_dedup_and_log(tmp_path: Path) -> None:
+    """collect downloads, registers, logs JSONL, deduplicates bytes, and is idempotent."""
+    db_file = tmp_path / "collect.sqlite"
+    db_init(db_file)
+    out_dir = tmp_path / "raw"
+    log_path = tmp_path / "logs" / "collect.jsonl"
+    cfg = _make_valid_config()
+    ua = "JurideazorStudentProject/0.1 (contact: team@example.invalid)"
+
+    pdf_a = _make_pdf_bytes(2, _long_fake_lines())
+    pdf_b = _make_pdf_bytes(3, ["FAKE short text"], pad_bytes=True)
+    assert len(pdf_b) > 1024
+    url_a = "https://example.invalid/ar/1990/A1990017.pdf"
+    url_f = "https://example.invalid/fr/1990/F1990017.pdf"
+    url_dup = "https://example.invalid/ar/1991/A1991001.pdf"
+
+    client = _FakeHttpClient(
+        {
+            "https://example.invalid/robots.txt": [
+                _FakeResponse(200, b"User-agent: *\nAllow: /\n")
+            ],
+            url_a: [_FakeResponse(200, pdf_a, url=url_a)],
+            url_f: [_FakeResponse(200, pdf_b, url=url_f)],
+            url_dup: [_FakeResponse(200, pdf_a, url=url_dup)],
+        }
+    )
+    clock = _FakeClock()
+    limiter = MinIntervalLimiter(0.0, clock=clock.now, sleep=clock.sleep)
+    refs = [IssueRef("ar", 1990, 17), IssueRef("fr", 1990, 17), IssueRef("ar", 1991, 1)]
+
+    report = collect(
+        refs,
+        cfg,
+        db_path=db_file,
+        out_dir=out_dir,
+        client=client,
+        user_agent=ua,
+        limiter=limiter,
+        timeout_s=10.0,
+        max_retries=1,
+        log_path=log_path,
+        repo_root=tmp_path,
+        sleep=clock.sleep,
+        rand=lambda: 1.0,
+    )
+    assert report.stopped_reason is None
+    assert [line.status for line in report.lines] == ["downloaded", "downloaded", "downloaded"]
+    assert report.lines[0].extraction_method == "text_layer"
+    assert report.lines[1].extraction_method == "ocr"
+    assert report.lines[2].source_document_id == report.lines[0].source_document_id
+
+    conn = connect(db_file)
+    try:
+        assert count_rows(conn, "source") == 1
+        assert count_rows(conn, "source_document") == 2
+        row = conn.execute(
+            "SELECT kind, title, language, jo_year, jo_number FROM source_document WHERE id = ?",
+            (report.lines[0].source_document_id,),
+        ).fetchone()
+        assert dict(row) == {
+            "kind": "jo_issue",
+            "title": "JORADP Arabic edition n°17/1990",
+            "language": "ar",
+            "jo_year": 1990,
+            "jo_number": "17",
+        }
+    finally:
+        conn.close()
+
+    log_lines = [json.loads(ln) for ln in log_path.read_text(encoding="utf-8").splitlines()]
+    assert len(log_lines) == 3
+    assert set(log_lines[0].keys()) == {
+        "edition",
+        "year",
+        "number",
+        "url",
+        "status",
+        "http_status",
+        "size",
+        "sha256",
+        "attempts",
+        "message",
+    }
+
+    # Second run is idempotent and writes no new DB rows
+    report2 = collect(
+        refs[:2],
+        cfg,
+        db_path=db_file,
+        out_dir=out_dir,
+        client=_FakeHttpClient({}),
+        user_agent=ua,
+        limiter=limiter,
+        timeout_s=10.0,
+        max_retries=1,
+        log_path=None,
+        repo_root=tmp_path,
+        sleep=clock.sleep,
+    )
+    assert [line.status for line in report2.lines] == ["already_present", "already_present"]
+    conn2 = connect(db_file)
+    try:
+        assert count_rows(conn2, "source_document") == 2
+    finally:
+        conn2.close()
+
+
+def test_collect_dry_run_config_errors_and_circuit_breaker(tmp_path: Path) -> None:
+    """Verify dry_run, config_problems refusal, 404 reset, and 3-failure circuit breaker."""
+    bad_cfg = _make_valid_config(automatic_download_ok=False, terms_url="http://FILL.invalid")
+    clock = _FakeClock()
+    limiter = MinIntervalLimiter(0.0, clock=clock.now, sleep=clock.sleep)
+
+    class _ExplodingClient:
+        def get(self, url: str, *, headers: Mapping[str, str], timeout: float, stream: bool = True):
+            raise AssertionError(f"Client must not be called in dry_run: {url}")
+
+    with pytest.raises(CollectError) as exc_info:
+        collect(
+            [IssueRef("ar", 1990, 17)],
+            bad_cfg,
+            db_path=tmp_path / "never.sqlite",
+            out_dir=tmp_path / "raw",
+            client=_ExplodingClient(),
+            user_agent="ua",
+            limiter=limiter,
+            timeout_s=5.0,
+            max_retries=0,
+            log_path=None,
+            repo_root=tmp_path,
+            dry_run=True,
+        )
+    assert "automatic_download_ok" in str(exc_info.value) and "FILL" in str(exc_info.value)
+
+    cfg = _make_valid_config()
+    dry_report = collect(
+        [IssueRef("ar", 1990, 17)],
+        cfg,
+        db_path=tmp_path / "never.sqlite",
+        out_dir=tmp_path / "raw",
+        client=_ExplodingClient(),
+        user_agent="ua",
+        limiter=limiter,
+        timeout_s=5.0,
+        max_retries=0,
+        log_path=tmp_path / "dry_log.jsonl",
+        repo_root=tmp_path,
+        dry_run=True,
+    )
+    assert len(dry_report.lines) == 1
+    assert dry_report.lines[0].status == "planned"
+    assert "https://example.invalid/ar/1990/A1990017.pdf" in dry_report.lines[0].message
+    assert not (tmp_path / "never.sqlite").exists()
+
+    # Circuit breaker: fail, fail, 404 (resets), fail, fail, fail -> stops before 7th issue
+    db_file = tmp_path / "cb.sqlite"
+    db_init(db_file)
+    refs = [IssueRef("ar", 1990, n) for n in range(1, 8)]
+    routes: dict[str, list[_FakeResponse | Exception]] = {
+        "https://example.invalid/robots.txt": [_FakeResponse(404)],
+        "https://example.invalid/ar/1990/A1990001.pdf": [_FakeResponse(403)],
+        "https://example.invalid/ar/1990/A1990002.pdf": [_FakeResponse(403)],
+        "https://example.invalid/ar/1990/A1990003.pdf": [_FakeResponse(404)],
+        "https://example.invalid/ar/1990/A1990004.pdf": [_FakeResponse(403)],
+        "https://example.invalid/ar/1990/A1990005.pdf": [_FakeResponse(403)],
+        "https://example.invalid/ar/1990/A1990006.pdf": [_FakeResponse(403)],
+        # 7th URL intentionally absent: must never be requested
+    }
+    cb_report = collect(
+        refs,
+        cfg,
+        db_path=db_file,
+        out_dir=tmp_path / "cb_raw",
+        client=_FakeHttpClient(routes),
+        user_agent="ua",
+        limiter=limiter,
+        timeout_s=5.0,
+        max_retries=0,
+        log_path=None,
+        repo_root=tmp_path,
+        sleep=clock.sleep,
+    )
+    assert (
+        cb_report.stopped_reason
+        == "site seems down or refusing: stopped after 3 consecutive failures"
+    )
+    assert [line.status for line in cb_report.lines] == [
+        "failed",
+        "failed",
+        "not_found",
+        "failed",
+        "failed",
+        "failed",
+    ]
+    assert not (tmp_path / "cb_raw").exists() or not list((tmp_path / "cb_raw").glob("*.pdf"))

@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib
+import json
+import random
 import re
+import sqlite3
 import string
 import threading
 import time
@@ -14,9 +18,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
+import pymupdf
 from pydantic import BaseModel, ConfigDict
 
+from app.common.db import connect
+from app.common.repository import (
+    find_source_document_by_sha,
+    get_or_create_source,
+    insert_source_document,
+)
 from app.common.temporal import parse_iso_date
+from app.f1_collect.pdf_text import PageText, extract_pages, text_layer_stats
 
 Edition = Literal["ar", "fr"]
 
@@ -644,3 +656,689 @@ class RobotsChecker:
         if entry.can_fetch(self._user_agent, url):
             return (True, "robots.txt allows")
         return (False, f"robots.txt disallows {path}")
+
+
+_PDF_MAGIC = b"%PDF-"
+_MIN_PDF_BYTES = 1024
+_CHUNK_BYTES = 65536
+_CIRCUIT_BREAKER_LIMIT = 3
+_STOPPED_MSG = "site seems down or refusing: stopped after 3 consecutive failures"
+
+
+# @feature F1.2  DownloadResult - outcome metadata for one issue download attempt
+# @tests   backend/tests/f1_collect/test_joradp.py
+# @demo    make demo F=F1.2
+@dataclass
+class DownloadResult:
+    """Result returned by download_issue describing outcome and file metadata.
+
+    Inputs:
+        status: One of downloaded, already_present, not_found, blocked_by_robots,
+            not_pdf, or failed.
+        ref: Target IssueRef.
+        url: Download URL attempted.
+        path: Local PDF path when available, else None.
+        http_status: Final HTTP status code or None.
+        size: File size in bytes (0 on failure).
+        sha256: Lowercase hex SHA-256 digest when file exists, else None.
+        attempts: Number of HTTP GET attempts performed.
+        message: Human-readable status explanation.
+
+    Outputs:
+        DownloadResult instance.
+
+    Example:
+        >>> DownloadResult("not_found", IssueRef("ar", 1990, 1), "u", None, 404, 0, None, 1, "404")
+        DownloadResult(...)
+    """
+
+    status: str
+    ref: IssueRef
+    url: str
+    path: Path | None
+    http_status: int | None
+    size: int
+    sha256: str | None
+    attempts: int
+    message: str
+
+
+def _file_sha256(path: Path) -> str:
+    """Compute SHA-256 hex digest of a file in 64 KB chunks."""
+    hasher = hashlib.sha256()
+    try:
+        with path.open("rb") as handle:
+            while True:
+                chunk = handle.read(_CHUNK_BYTES)
+                if not chunk:
+                    break
+                hasher.update(chunk)
+    except OSError as exc:
+        raise CollectError(f"Cannot read PDF {path}: {exc}") from exc
+    return hasher.hexdigest()
+
+
+def _is_valid_existing_pdf(path: Path) -> bool:
+    """Return True if path exists, exceeds 1024 bytes, and begins with %PDF-."""
+    if not path.is_file():
+        return False
+    try:
+        if path.stat().st_size <= _MIN_PDF_BYTES:
+            return False
+        with path.open("rb") as handle:
+            return handle.read(5) == _PDF_MAGIC
+    except OSError:
+        return False
+
+
+def _header_value(headers: Mapping[str, str] | None, name: str) -> str | None:
+    """Lookup an HTTP header value case-insensitively."""
+    if not headers:
+        return None
+    target = name.lower()
+    for key, val in headers.items():
+        if key.lower() == target:
+            return val
+    return None
+
+
+def _retry_delay(
+    headers: Mapping[str, str] | None,
+    status: int | None,
+    failures: int,
+    rand: Callable[[], float],
+) -> float:
+    """Compute bounded retry sleep duration, honouring numeric Retry-After on 429."""
+    backoff = min(60.0, 3.0 * (2 ** (failures - 1))) * (0.5 + 0.5 * rand())
+    if status == 429:
+        raw_after = _header_value(headers, "Retry-After")
+        if raw_after is not None:
+            try:
+                backoff = max(backoff, max(0.0, float(raw_after.strip())))
+            except ValueError:
+                pass
+        return min(120.0, backoff)
+    return backoff
+
+
+def _stream_to_part(
+    resp: HttpResponseLike, part_path: Path, max_bytes: int
+) -> tuple[str, int, str | None, str]:
+    """Stream response chunks into part_path, verifying %PDF- magic and byte bounds."""
+    hasher = hashlib.sha256()
+    total = 0
+    head = bytearray()
+    header_ok = False
+    with part_path.open("wb") as out:
+        for chunk in resp.iter_content(_CHUNK_BYTES):
+            if not chunk:
+                continue
+            if not header_ok:
+                head.extend(chunk[: 5 - len(head)])
+                if len(head) >= 5:
+                    if bytes(head) != _PDF_MAGIC:
+                        return ("not_pdf", 0, None, "response does not start with %PDF-")
+                    header_ok = True
+            total += len(chunk)
+            if total > max_bytes:
+                return ("failed", 0, None, "file larger than limit")
+            hasher.update(chunk)
+            out.write(chunk)
+    if not header_ok:
+        return ("not_pdf", 0, None, "response does not start with %PDF-")
+    if total <= _MIN_PDF_BYTES:
+        return ("not_pdf", 0, None, f"PDF body too small ({total} bytes)")
+    return ("downloaded", total, hasher.hexdigest(), "downloaded")
+
+
+def _cleanup_part(part_path: Path) -> None:
+    """Delete a temporary .part file if it exists."""
+    try:
+        part_path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _handle_200(
+    resp: HttpResponseLike,
+    ref: IssueRef,
+    url: str,
+    target: Path,
+    attempt: int,
+    max_bytes: int,
+) -> DownloadResult:
+    """Validate host, stream PDF body to .part, and atomically rename on success."""
+    req_host = urllib.parse.urlsplit(url).netloc.lower()
+    final_host = urllib.parse.urlsplit(resp.url).netloc.lower() if resp.url else req_host
+    if final_host != req_host:
+        return DownloadResult(
+            "failed", ref, url, None, 200, 0, None, attempt, "redirected to another host"
+        )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part_path = target.with_suffix(".pdf.part")
+    try:
+        status, size, digest, msg = _stream_to_part(resp, part_path, max_bytes)
+        if status != "downloaded":
+            _cleanup_part(part_path)
+            return DownloadResult(status, ref, url, None, 200, 0, None, attempt, msg)
+        part_path.replace(target)
+        return DownloadResult("downloaded", ref, url, target, 200, size, digest, attempt, msg)
+    except Exception as exc:
+        _cleanup_part(part_path)
+        return DownloadResult("failed", ref, url, None, 200, 0, None, attempt, str(exc))
+
+
+def _classify_non_200(
+    resp: HttpResponseLike, ref: IssueRef, url: str, attempt: int
+) -> tuple[DownloadResult | None, bool, str]:
+    """Classify non-200 status into (terminal_result, retryable, message)."""
+    code = resp.status_code
+    if code in (404, 410):
+        return (
+            DownloadResult("not_found", ref, url, None, code, 0, None, attempt, f"HTTP {code}"),
+            False,
+            f"HTTP {code}",
+        )
+    if code in (401, 403):
+        msg = "access refused: do not insist"
+        return (DownloadResult("failed", ref, url, None, code, 0, None, attempt, msg), False, msg)
+    if code == 429 or code == 408 or 500 <= code <= 599:
+        return (None, True, f"HTTP {code}")
+    msg = f"HTTP {code}"
+    return (DownloadResult("failed", ref, url, None, code, 0, None, attempt, msg), False, msg)
+
+
+def _run_one_attempt(
+    ref: IssueRef,
+    url: str,
+    target: Path,
+    client: HttpClient,
+    headers: Mapping[str, str],
+    timeout_s: float,
+    attempt: int,
+    max_bytes: int,
+) -> tuple[DownloadResult | None, int | None, Mapping[str, str] | None, str]:
+    """Execute one HTTP GET attempt and return (result_if_done, status, headers, message)."""
+    resp: HttpResponseLike | None = None
+    try:
+        resp = client.get(url, headers=headers, timeout=timeout_s, stream=True)
+        if resp.status_code == 200:
+            return (_handle_200(resp, ref, url, target, attempt, max_bytes), 200, resp.headers, "")
+        terminal, _retryable, msg = _classify_non_200(resp, ref, url, attempt)
+        return (terminal, resp.status_code, resp.headers, msg)
+    except Exception as exc:
+        return (None, None, None, str(exc))
+    finally:
+        if resp is not None:
+            resp.close()
+
+
+def _retry_loop(
+    ref: IssueRef,
+    url: str,
+    target: Path,
+    *,
+    client: HttpClient,
+    limiter: MinIntervalLimiter,
+    user_agent: str,
+    timeout_s: float,
+    max_retries: int,
+    sleep: Callable[[float], None],
+    rand: Callable[[], float],
+    max_bytes: int,
+) -> DownloadResult:
+    """Execute bounded GET retry attempts for download_issue."""
+    headers = {"User-Agent": user_agent, "Accept": "application/pdf,*/*;q=0.8"}
+    last_code: int | None = None
+    last_msg = "download failed"
+    for attempt in range(1, max_retries + 2):
+        limiter.wait()
+        res, last_code, resp_headers, msg = _run_one_attempt(
+            ref, url, target, client, headers, timeout_s, attempt, max_bytes
+        )
+        if res is not None:
+            return res
+        last_msg = msg
+        if attempt <= max_retries:
+            sleep(_retry_delay(resp_headers, last_code, attempt, rand))
+    return DownloadResult("failed", ref, url, None, last_code, 0, None, max_retries + 1, last_msg)
+
+
+def _precheck_download(
+    ref: IssueRef, url: str, target: Path, robots: RobotsChecker
+) -> DownloadResult | None:
+    """Return early DownloadResult if already present locally or blocked by robots.txt."""
+    if _is_valid_existing_pdf(target):
+        size = target.stat().st_size
+        digest = _file_sha256(target)
+        return DownloadResult(
+            "already_present", ref, url, target, None, size, digest, 0, "already present"
+        )
+    allowed, reason = robots.check(url)
+    if not allowed:
+        return DownloadResult("blocked_by_robots", ref, url, None, None, 0, None, 0, reason)
+    return None
+
+
+# @feature F1.2  download_issue - downloads one JORADP PDF with robots, limiter, and retries
+# @tests   backend/tests/f1_collect/test_joradp.py
+# @demo    make demo F=F1.2
+def download_issue(
+    ref: IssueRef,
+    cfg: SourceConfig,
+    *,
+    client: HttpClient,
+    robots: RobotsChecker,
+    limiter: MinIntervalLimiter,
+    out_dir: Path,
+    user_agent: str,
+    timeout_s: float,
+    max_retries: int,
+    sleep: Callable[[float], None] = time.sleep,
+    rand: Callable[[], float] = random.random,
+    max_bytes: int = 200_000_000,
+) -> DownloadResult:
+    """Politely download one JORADP PDF if absent, allowed by robots, and valid.
+
+    Inputs: ref, cfg, injected HTTP/robots/limiter/timing hooks, out_dir, limits.
+    Outputs: DownloadResult with status, file metadata, attempt count, and message.
+    Example: download_issue(ref, cfg, client=c, robots=r, limiter=l, ...)
+    """
+    url = build_url(cfg, ref)
+    target = out_dir / issue_filename(ref)
+    early = _precheck_download(ref, url, target, robots)
+    if early is not None:
+        return early
+    return _retry_loop(
+        ref,
+        url,
+        target,
+        client=client,
+        limiter=limiter,
+        user_agent=user_agent,
+        timeout_s=timeout_s,
+        max_retries=max_retries,
+        sleep=sleep,
+        rand=rand,
+        max_bytes=max_bytes,
+    )
+
+
+# @feature F1.2  PdfProbe - text-layer inspection result for a local PDF
+# @tests   backend/tests/f1_collect/test_joradp.py
+# @demo    make demo F=F1.2
+@dataclass
+class PdfProbe:
+    """Result of probing a PDF file for page count and text-layer sufficiency.
+
+    Inputs:
+        ok: True when PDF opened and was probed successfully.
+        pages: Total number of pages in the PDF.
+        chars_median: Median extracted characters per probed page.
+        pages_below_200: Count of probed pages with fewer than 200 characters.
+        extraction_method: 'text_layer' or 'ocr' (empty when ok is False).
+        error: Error text when ok is False.
+
+    Outputs:
+        PdfProbe instance.
+
+    Example:
+        >>> PdfProbe(True, 3, 600.0, 0, "text_layer", "").extraction_method
+        'text_layer'
+    """
+
+    ok: bool
+    pages: int
+    chars_median: float
+    pages_below_200: int
+    extraction_method: str
+    error: str
+
+
+def _extract_probed_pages(path: Path) -> tuple[int, list[PageText]]:
+    """Open PDF and extract up to the first 40 pages while reporting real page count."""
+    doc = pymupdf.open(str(path))
+    try:
+        total_pages = len(doc)
+        if total_pages <= 40:
+            doc.close()
+            return total_pages, extract_pages(path)
+        pages = [PageText(number=idx, text=doc[idx - 1].get_text("text")) for idx in range(1, 41)]
+        return total_pages, pages
+    finally:
+        if not doc.is_closed:
+            doc.close()
+
+
+# @feature F1.2  probe_pdf - inspects PDF pages to choose text_layer or ocr
+# @tests   backend/tests/f1_collect/test_joradp.py
+# @demo    make demo F=F1.2
+def probe_pdf(path: Path) -> PdfProbe:
+    """Probe up to the first 40 pages of a PDF to decide text_layer vs ocr.
+
+    Inputs: path to a local PDF file.
+    Outputs: PdfProbe with page count, text stats, and extraction_method; never raises.
+    Example: probe_pdf(Path("missing.pdf")).ok -> False
+    """
+    try:
+        total_pages, probed = _extract_probed_pages(path)
+        stats = text_layer_stats(probed)
+        below = int(stats["pages_below_200_chars"])
+        median = float(stats["chars_median"])
+        has_text = bool(probed) and median >= 500 and below * 10 <= len(probed)
+        method = "text_layer" if has_text else "ocr"
+        return PdfProbe(True, total_pages, median, below, method, "")
+    except Exception as exc:
+        return PdfProbe(False, 0, 0.0, 0, "", str(exc))
+
+
+def _relative_posix(path: Path, repo_root: Path) -> str:
+    """Return POSIX path relative to repo_root when inside it, else resolved POSIX path."""
+    resolved = path.resolve()
+    try:
+        return resolved.relative_to(repo_root.resolve()).as_posix()
+    except ValueError:
+        return resolved.as_posix()
+
+
+def _probe_and_insert(
+    conn: sqlite3.Connection,
+    path: Path,
+    digest: str,
+    meta: tuple[int, str, str, str, str | None, int | None, str | None],
+    repo_root: Path,
+) -> int:
+    """Probe PDF file and insert a source_document row."""
+    probe = probe_pdf(path)
+    if not probe.ok:
+        raise CollectError(f"Failed to probe PDF {path}: {probe.error}")
+    source_id, kind, title, language, url, jo_year, jo_number = meta
+    return insert_source_document(
+        conn,
+        source_id=source_id,
+        kind=kind,
+        title=title,
+        language=language,
+        url=url,
+        local_path=_relative_posix(path, repo_root),
+        sha256=digest,
+        extraction_method=probe.extraction_method,
+        page_count=probe.pages,
+        jo_year=jo_year,
+        jo_number=jo_number,
+    )
+
+
+# @feature F1.1  register_pdf - records a local PDF in source_document idempotently
+# @tests   backend/tests/f1_collect/test_joradp.py
+# @demo    make demo F=F1.2
+def register_pdf(
+    conn: sqlite3.Connection,
+    path: Path,
+    *,
+    source_id: int,
+    kind: str,
+    title: str,
+    language: str,
+    url: str | None,
+    jo_year: int | None,
+    jo_number: str | None,
+    repo_root: Path,
+) -> tuple[int, bool]:
+    """Register a PDF in source_document if its SHA-256 is absent.
+
+    Inputs: connection, PDF path, document metadata fields, repo_root.
+    Outputs: (source_document_id, created_bool); raises CollectError on unreadable PDF.
+    Example: doc_id, created = register_pdf(conn, pdf_path, source_id=1, ...)
+    """
+    digest = _file_sha256(path)
+    existing = find_source_document_by_sha(conn, digest)
+    if existing is not None:
+        return (existing, False)
+    meta = (source_id, kind, title, language, url, jo_year, jo_number)
+    return (_probe_and_insert(conn, path, digest, meta, repo_root), True)
+
+
+# @feature F1.2  CollectLine - per-issue outcome line produced by collect
+# @tests   backend/tests/f1_collect/test_joradp.py
+# @demo    make demo F=F1.2
+@dataclass
+class CollectLine:
+    """Outcome summary for one issue in a collection run.
+
+    Inputs:
+        ref: Target IssueRef.
+        status: Outcome status string.
+        message: Human-readable status details.
+        source_document_id: Registered DB row id if registered, else None.
+        pages: Page count from probe_pdf when available, else None.
+        extraction_method: 'text_layer' or 'ocr' when available, else None.
+
+    Outputs:
+        CollectLine instance.
+
+    Example:
+        >>> CollectLine(IssueRef("ar", 1990, 17), "planned", "https://example.invalid")
+        CollectLine(...)
+    """
+
+    ref: IssueRef
+    status: str
+    message: str
+    source_document_id: int | None = None
+    pages: int | None = None
+    extraction_method: str | None = None
+
+
+# @feature F1.2  CollectReport - aggregate report for one collect run
+# @tests   backend/tests/f1_collect/test_joradp.py
+# @demo    make demo F=F1.2
+@dataclass
+class CollectReport:
+    """Aggregate report returned by collect containing all attempted lines.
+
+    Inputs:
+        lines: Ordered list of CollectLine results.
+        stopped_reason: Circuit-breaker message if collection stopped early, else None.
+
+    Outputs:
+        CollectReport instance.
+
+    Example:
+        >>> CollectReport(lines=[], stopped_reason=None)
+        CollectReport(lines=[], stopped_reason=None)
+    """
+
+    lines: list[CollectLine]
+    stopped_reason: str | None = None
+
+
+def _dry_run_report(issues: Sequence[IssueRef], cfg: SourceConfig, out_dir: Path) -> CollectReport:
+    """Build a dry-run CollectReport without touching network or database."""
+    lines: list[CollectLine] = []
+    for ref in issues:
+        url = build_url(cfg, ref)
+        present = _is_valid_existing_pdf(out_dir / issue_filename(ref))
+        note = "already present locally" if present else "to download"
+        lines.append(CollectLine(ref=ref, status="planned", message=f"{url} ({note})"))
+    return CollectReport(lines=lines, stopped_reason=None)
+
+
+def _append_collect_log(
+    log_path: Path | None, ref: IssueRef, res: DownloadResult, line: CollectLine
+) -> None:
+    """Append one deterministic JSONL line for an attempted issue when log_path is set."""
+    if log_path is None:
+        return
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    record = {
+        "attempts": res.attempts,
+        "edition": ref.edition,
+        "http_status": res.http_status,
+        "message": line.message,
+        "number": ref.number,
+        "sha256": res.sha256,
+        "size": res.size,
+        "status": line.status,
+        "url": res.url,
+        "year": ref.year,
+    }
+    with log_path.open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(record, sort_keys=True, ensure_ascii=False) + "\n")
+
+
+def _write_issue_row(
+    conn: sqlite3.Connection, cfg: SourceConfig, res: DownloadResult, repo_root: Path
+) -> tuple[int, PdfProbe]:
+    """Probe res.path, ensure source row exists, and register source_document."""
+    assert res.path is not None
+    probe = probe_pdf(res.path)
+    if not probe.ok:
+        raise CollectError(f"Failed to probe PDF {res.path}: {probe.error}")
+    lang_label = "Arabic" if res.ref.edition == "ar" else "French"
+    title = f"JORADP {lang_label} edition n°{res.ref.number}/{res.ref.year}"
+    with conn:
+        src_id = get_or_create_source(
+            conn,
+            name=cfg.name,
+            base_url=cfg.base_url,
+            licence=cfg.licence,
+            robots_allowed=1,
+            notes=cfg.notes,
+        )
+        doc_id, _ = register_pdf(
+            conn,
+            res.path,
+            source_id=src_id,
+            kind="jo_issue",
+            title=title,
+            language=res.ref.edition,
+            url=res.url,
+            jo_year=res.ref.year,
+            jo_number=str(res.ref.number),
+            repo_root=repo_root,
+        )
+    return doc_id, probe
+
+
+def _register_issue_result(
+    conn: sqlite3.Connection, cfg: SourceConfig, res: DownloadResult, repo_root: Path
+) -> CollectLine:
+    """Register a downloaded or already_present issue in SQLite and return its CollectLine."""
+    if res.status not in ("downloaded", "already_present") or res.path is None:
+        return CollectLine(ref=res.ref, status=res.status, message=res.message)
+    try:
+        doc_id, probe = _write_issue_row(conn, cfg, res, repo_root)
+        return CollectLine(
+            res.ref, res.status, res.message, doc_id, probe.pages, probe.extraction_method
+        )
+    except Exception as exc:
+        return CollectLine(ref=res.ref, status="failed", message=str(exc))
+
+
+def _collect_one(
+    ref: IssueRef,
+    cfg: SourceConfig,
+    paths: tuple[Path, Path, Path | None, Path],
+    net: tuple[
+        HttpClient,
+        RobotsChecker,
+        str,
+        MinIntervalLimiter,
+        float,
+        int,
+        Callable[[float], None],
+        Callable[[], float],
+    ],
+    conn: sqlite3.Connection,
+) -> tuple[CollectLine, bool]:
+    """Download, register, and log one issue; return (line, failed_bool)."""
+    _db_path, out_dir, log_path, repo_root = paths
+    client, robots, user_agent, limiter, timeout_s, max_retries, sleep, rand = net
+    res = download_issue(
+        ref,
+        cfg,
+        client=client,
+        robots=robots,
+        limiter=limiter,
+        out_dir=out_dir,
+        user_agent=user_agent,
+        timeout_s=timeout_s,
+        max_retries=max_retries,
+        sleep=sleep,
+        rand=rand,
+    )
+    line = _register_issue_result(conn, cfg, res, repo_root)
+    _append_collect_log(log_path, ref, res, line)
+    return line, (line.status == "failed")
+
+
+def _run_collect_loop(
+    issues: Sequence[IssueRef],
+    cfg: SourceConfig,
+    paths: tuple[Path, Path, Path | None, Path],
+    net: tuple[
+        HttpClient,
+        str,
+        MinIntervalLimiter,
+        float,
+        int,
+        Callable[[float], None],
+        Callable[[], float],
+    ],
+) -> CollectReport:
+    """Execute download, registration, logging, and circuit breaker across issues."""
+    client, user_agent, limiter, timeout_s, max_retries, sleep, rand = net
+    robots = RobotsChecker(client, user_agent, timeout_s=timeout_s)
+    full_net = (client, robots, user_agent, limiter, timeout_s, max_retries, sleep, rand)
+    lines: list[CollectLine] = []
+    failures = 0
+    stopped: str | None = None
+    conn = connect(paths[0])
+    try:
+        for ref in issues:
+            line, failed = _collect_one(ref, cfg, paths, full_net, conn)
+            lines.append(line)
+            failures = failures + 1 if failed else 0
+            if failures >= _CIRCUIT_BREAKER_LIMIT:
+                stopped = _STOPPED_MSG
+                break
+    finally:
+        conn.close()
+    return CollectReport(lines=lines, stopped_reason=stopped)
+
+
+# @feature F1.2  collect - orchestrates JORADP download, DB registration, and logging
+# @tests   backend/tests/f1_collect/test_joradp.py
+# @demo    make demo F=F1.2
+def collect(
+    issues: Sequence[IssueRef],
+    cfg: SourceConfig,
+    *,
+    db_path: Path,
+    out_dir: Path,
+    client: HttpClient,
+    user_agent: str,
+    limiter: MinIntervalLimiter,
+    timeout_s: float,
+    max_retries: int,
+    log_path: Path | None,
+    repo_root: Path,
+    sleep: Callable[[float], None] = time.sleep,
+    rand: Callable[[], float] = random.random,
+    dry_run: bool = False,
+) -> CollectReport:
+    """Download, verify, and register JORADP issues in SQLite with circuit breaker.
+
+    Inputs: issues, validated cfg, local paths, HTTP/limiter/timing hooks, dry_run flag.
+    Outputs: CollectReport with per-issue CollectLines and optional stopped_reason.
+    Example: collect(refs, cfg, db_path=db, ..., dry_run=True) -> CollectReport(...)
+    """
+    problems = config_problems(cfg)
+    if problems:
+        raise CollectError("; ".join(problems))
+    if dry_run:
+        return _dry_run_report(issues, cfg, out_dir)
+    paths = (db_path, out_dir, log_path, repo_root)
+    net = (client, user_agent, limiter, timeout_s, max_retries, sleep, rand)
+    return _run_collect_loop(issues, cfg, paths, net)
