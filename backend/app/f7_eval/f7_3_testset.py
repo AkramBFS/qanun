@@ -1,6 +1,8 @@
 """Evaluation test set schema validation and loading (Feature F7.3)."""
 
+import json
 from datetime import date
+from pathlib import Path
 
 REQUIRED_FIELDS: frozenset[str] = frozenset(
     {"id", "question", "level", "expected_version_ids", "as_of_date", "should_refuse"}
@@ -101,6 +103,41 @@ def validate_test(test: dict) -> None:
     if "expected_answer" in test and not isinstance(test["expected_answer"], str):
         ans_type = type(test["expected_answer"]).__name__
         raise ValueError(f"Question {qid}: expected_answer must be a str, got {ans_type}")
+
+
+# @feature F7.3  load_tests - loads and validates a JSON test set file
+# @tests   backend/tests/f7_eval/test_testset.py
+# @demo    make demo F=F7.3
+def load_tests(path: str | Path) -> list[dict]:
+    """Read a UTF-8 JSON test set file and validate every test item.
+
+    Inputs:
+        path: Path to the JSON file as a string or Path object.
+
+    Outputs:
+        List of validated test question dictionaries.
+
+    Example:
+        >>> tests = load_tests("data/fixtures/fake_tests.json")  # doctest: +SKIP
+        >>> len(tests) >= 0
+        True
+    """
+    file_path = Path(path)
+    content = file_path.read_text(encoding="utf-8")
+    data = json.loads(content)
+
+    if type(data) is not list:
+        raise ValueError(f"JSON root must be a list, got {type(data).__name__} in {path}")
+
+    seen_ids: set[int] = set()
+    for item in data:
+        validate_test(item)
+        qid = item["id"]
+        if qid in seen_ids:
+            raise ValueError(f"Duplicate question id {qid} in {path}")
+        seen_ids.add(qid)
+
+    return data
 
 
 def _demo() -> None:

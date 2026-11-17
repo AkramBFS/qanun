@@ -1,9 +1,13 @@
 """Unit tests for evaluation test set validation and loading (Feature F7.3)."""
 
+import json
+from pathlib import Path
+
 import pytest
 
 from app.f7_eval.f7_3_testset import (
     REQUIRED_FIELDS,
+    load_tests,
     validate_test,
 )
 
@@ -117,3 +121,44 @@ def test_answerable_question_with_no_expected_ids_rejected() -> None:
     err_msg = "should_refuse is False but expected_version_ids is empty"
     with pytest.raises(ValueError, match=err_msg):
         validate_test(data)
+
+
+def test_load_tests_valid_file_and_empty_list(tmp_path: Path) -> None:
+    """Verify loading valid test set and empty list from JSON files."""
+    valid_file = tmp_path / "valid.json"
+    valid_file.write_text(json.dumps([good(1), good(2)]), encoding="utf-8")
+    loaded = load_tests(str(valid_file))
+    assert len(loaded) == 2
+    assert loaded[0]["id"] == 1
+    assert loaded[1]["id"] == 2
+
+    empty_file = tmp_path / "empty.json"
+    empty_file.write_text(json.dumps([]), encoding="utf-8")
+    assert load_tests(str(empty_file)) == []
+
+
+def test_load_tests_duplicate_ids_rejected(tmp_path: Path) -> None:
+    """Verify that duplicate question IDs in a test set raise ValueError."""
+    dup_file = tmp_path / "duplicate.json"
+    dup_file.write_text(json.dumps([good(1), good(1)]), encoding="utf-8")
+    with pytest.raises(ValueError, match="Duplicate question id 1"):
+        load_tests(str(dup_file))
+
+
+def test_load_tests_non_list_rejected(tmp_path: Path) -> None:
+    """Verify that a JSON object instead of a list raises ValueError."""
+    obj_file = tmp_path / "obj.json"
+    obj_file.write_text(json.dumps(good(1)), encoding="utf-8")
+    with pytest.raises(ValueError, match="JSON root must be a list"):
+        load_tests(str(obj_file))
+
+
+def test_load_tests_invalid_item_includes_id(tmp_path: Path) -> None:
+    """Verify that validating an invalid item raises ValueError including the item id."""
+    bad_file = tmp_path / "bad_item.json"
+    bad_file.write_text(
+        json.dumps([good(1), good(2, level="invalid_level")]),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match=r"Question 2:.*level must be one of"):
+        load_tests(str(bad_file))
