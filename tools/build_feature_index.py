@@ -68,7 +68,9 @@ def scan_codebase_tags(repo_root: Path) -> dict[str, list[TagEntry]]:
     for s_dir in search_dirs:
         if not s_dir.is_dir():
             continue
-        for path in sorted(s_dir.rglob("*")):
+        # Sort by POSIX string so ordering is case-sensitive on every OS
+        # (WindowsPath comparison is case-insensitive, PosixPath is not).
+        for path in sorted(s_dir.rglob("*"), key=lambda p: p.as_posix()):
             if path.is_file() and path.suffix in {".py", ".js", ".jsx", ".ts", ".tsx"}:
                 if path.name == "__init__.py" or "demos" in path.parts:
                     continue
