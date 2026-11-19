@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
+import os
 import re
 import sqlite3
 import threading
@@ -13,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
+from app.common.config import Settings, get_settings
 from app.common.db import connect
 from app.common.models import ArticleVersionView, Language, RetrievedArticle
 from app.common.repository import (
@@ -201,11 +204,11 @@ class HashingEmbedder:
         return np.stack([_encode_one_hash(txt, self.dim, np) for txt in texts]).astype(np.float32)
 
 
-# @feature F4.2  BgeM3Embedder - BAAI/bge-m3 embedder stub contract
-# @tests   backend/tests/f4_retrieval/test_contracts.py
+# @feature F4.2  BgeM3Embedder - BAAI/bge-m3 embedder adapter
+# @tests   backend/tests/f4_retrieval/test_dense.py
 # @demo    make demo F=F4.2
 class BgeM3Embedder:
-    """Stub local multilingual embedder backed by BAAI/bge-m3.
+    """Lazy local multilingual embedder backed by BAAI/bge-m3 via sentence-transformers.
 
     Owner: Lead. Feature F4.2.
     Inputs: torch device string and max_length token cap.
@@ -220,9 +223,31 @@ class BgeM3Embedder:
         """Store embedder runtime configuration lazily without loading model weights."""
         self.device = device
         self.max_length = max_length
+        self._lock = threading.Lock()
+        self._model: Any = None
+
+    def _load_model(self) -> Any:
+        """Lazily import sentence_transformers and instantiate BAAI/bge-m3 once."""
+        if self._model is not None:
+            return self._model
+        with self._lock:
+            if self._model is not None:
+                return self._model
+            os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+            try:
+                st_mod = importlib.import_module("sentence_transformers")
+            except ImportError as exc:
+                raise EmbedderUnavailable(
+                    "sentence-transformers is not installed; "
+                    "run: python -m pip install -r backend/requirements-embed.txt"
+                ) from exc
+            model = st_mod.SentenceTransformer(self.name, device=self.device)
+            model.max_seq_length = self.max_length
+            self._model = model
+            return model
 
     # @feature F4.2  BgeM3Embedder.encode - encodes strings using BAAI/bge-m3
-    # @tests   backend/tests/f4_retrieval/test_contracts.py
+    # @tests   backend/tests/f4_retrieval/test_dense.py
     # @demo    make demo F=F4.2
     def encode(self, texts: Sequence[str], *, is_query: bool = False) -> np.ndarray:
         """Load BAAI/bge-m3 lazily on first call and return L2-normalized embeddings.
@@ -230,7 +255,34 @@ class BgeM3Embedder:
         Owner: Lead. Feature F4.2. Real implementation imports heavy ML libraries inside call.
         Example: embedder.encode(["text"], is_query=False)
         """
-        raise NotImplementedError("BgeM3Embedder.encode: not implemented yet (Lead, F4.2)")
+        del is_query
+        import numpy as np
+
+        if not texts:
+            return np.zeros((0, self.dim), dtype=np.float32)
+        model = self._load_model()
+        vecs = model.encode(
+            list(texts),
+            batch_size=get_settings().embed_batch_size,
+            normalize_embeddings=True,
+            convert_to_numpy=True,
+            show_progress_bar=False,
+        )
+        return np.asarray(vecs, dtype=np.float32)
+
+
+# @feature F4.2  make_embedder - builds BgeM3Embedder from application settings
+# @tests   backend/tests/f4_retrieval/test_dense.py
+# @demo    make demo F=F4.2
+def make_embedder(settings: Settings | None = None) -> BgeM3Embedder:
+    """Construct a BgeM3Embedder from Settings (or get_settings() when omitted).
+
+    Owner: Lead. Feature F4.2.
+    Inputs: optional Settings. Outputs: configured BgeM3Embedder instance.
+    Example: make_embedder()
+    """
+    cfg = settings if settings is not None else get_settings()
+    return BgeM3Embedder(device=cfg.embed_device, max_length=cfg.embed_max_length)
 
 
 # @feature F4.2  DenseRetriever - NumPy cosine similarity retriever

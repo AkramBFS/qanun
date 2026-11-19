@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import sys
 import threading
+import types
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -12,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from app.common.config import Settings, get_settings
 from app.common.db import connect
 from app.common.migrate import db_init
 from app.common.repository import (
@@ -29,7 +33,9 @@ from app.common.repository import (
 )
 from app.f4_retrieval.dense import (
     TEXT_RECIPE_VERSION,
+    BgeM3Embedder,
     DenseRetriever,
+    EmbedderUnavailable,
     EmbeddingsMissing,
     HashingEmbedder,
     TextEmbedder,
@@ -39,6 +45,7 @@ from app.f4_retrieval.dense import (
     export_articles_jsonl,
     import_embeddings,
     import_embeddings_report,
+    make_embedder,
 )
 from app.f4_retrieval.retriever import Retriever
 
@@ -603,3 +610,81 @@ def test_dense_retriever_thread_safety_loads_matrix_once(
     assert loads == 1
     assert counting.calls == 4
     assert all(res == results[0] for res in results[1:])
+
+
+def _make_fake_st_module() -> tuple[types.ModuleType, list[dict[str, object]]]:
+    """Create a stub sentence_transformers module recording init and encode calls."""
+    calls: list[dict[str, object]] = []
+    lock = threading.Lock()
+
+    class _FakeSentenceTransformer:
+        def __init__(self, model_name: str, *, device: str = "cpu") -> None:
+            with lock:
+                calls.append({"kind": "init", "model_name": model_name, "device": device})
+            self.max_seq_length = 0
+
+        def encode(self, texts: list[str], **kwargs: object) -> np.ndarray:
+            with lock:
+                calls.append(
+                    {"kind": "encode", "texts": texts, "max_seq": self.max_seq_length, **kwargs}
+                )
+            out = np.zeros((len(texts), 1024), dtype=np.float64)
+            for idx in range(len(texts)):
+                out[idx, idx % 1024] = 1.0
+            return out
+
+    mod = types.ModuleType("sentence_transformers")
+    mod.SentenceTransformer = _FakeSentenceTransformer  # type: ignore[attr-defined]
+    return mod, calls
+
+
+def test_bge_m3_lazy_load_args_and_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify lazy loading, env var, model args, batch_size setting and float32 shape."""
+    fake_mod, calls = _make_fake_st_module()
+    monkeypatch.setitem(sys.modules, "sentence_transformers", fake_mod)
+    monkeypatch.delenv("HF_HUB_DISABLE_SYMLINKS_WARNING", raising=False)
+    monkeypatch.setenv("EMBED_BATCH_SIZE", "16")
+    get_settings.cache_clear()
+    try:
+        emb = BgeM3Embedder(device="cuda", max_length=512)
+        assert calls == []
+        out1 = emb.encode(["premier", "second"], is_query=True)
+        out2 = emb.encode(["troisieme"], is_query=False)
+    finally:
+        get_settings.cache_clear()
+
+    assert os.environ.get("HF_HUB_DISABLE_SYMLINKS_WARNING") == "1"
+    inits = [c for c in calls if c["kind"] == "init"]
+    encodes = [c for c in calls if c["kind"] == "encode"]
+    assert inits == [{"kind": "init", "model_name": "BAAI/bge-m3", "device": "cuda"}]
+    assert len(encodes) == 2 and encodes[0]["max_seq"] == 512
+    assert encodes[0]["batch_size"] == 16 and encodes[0]["normalize_embeddings"] is True
+    assert encodes[0]["convert_to_numpy"] is True and encodes[0]["show_progress_bar"] is False
+    assert out1.shape == (2, 1024) and out1.dtype == np.float32
+    assert out2.shape == (1, 1024) and out2.dtype == np.float32
+
+
+def test_bge_m3_missing_package_and_empty_input(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify EmbedderUnavailable install hint when missing and (0, 1024) on empty input."""
+    emb = BgeM3Embedder()
+    assert "sentence_transformers" not in sys.modules
+    empty = emb.encode([])
+    assert empty.shape == (0, 1024) and empty.dtype == np.float32
+
+    monkeypatch.setitem(sys.modules, "sentence_transformers", None)
+    with pytest.raises(EmbedderUnavailable, match="backend/requirements-embed.txt"):
+        emb.encode(["texte"])
+
+
+def test_bge_m3_thread_safety_and_make_embedder(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify 4 threads initialize model once and make_embedder reads settings."""
+    fake_mod, calls = _make_fake_st_module()
+    monkeypatch.setitem(sys.modules, "sentence_transformers", fake_mod)
+    emb = BgeM3Embedder()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        outs = list(pool.map(lambda i: emb.encode([f"q{i}"]), range(4)))
+    assert len([c for c in calls if c["kind"] == "init"]) == 1
+    assert all(o.shape == (1, 1024) and o.dtype == np.float32 for o in outs)
+
+    configured = make_embedder(Settings(embed_device="cuda", embed_max_length=2048))
+    assert configured.device == "cuda" and configured.max_length == 2048

@@ -725,7 +725,8 @@ extra='forbid'
 | HashingEmbedder | `(dim: 'int' = 128) -> 'None'` | F4.2 | Lead | implemented |
 | HashingEmbedder.encode | `(self, texts: 'Sequence[str]', *, is_query: 'bool' = False) -> 'np.ndarray'` | F4.2 | Lead | implemented |
 | BgeM3Embedder | `(*, device: 'str' = 'cpu', max_length: 'int' = 1024) -> 'None'` | F4.2 | Lead | implemented |
-| BgeM3Embedder.encode | `(self, texts: 'Sequence[str]', *, is_query: 'bool' = False) -> 'np.ndarray'` | F4.2 | Lead | stub |
+| BgeM3Embedder.encode | `(self, texts: 'Sequence[str]', *, is_query: 'bool' = False) -> 'np.ndarray'` | F4.2 | Lead | implemented |
+| make_embedder | `(settings: 'Settings \| None' = None) -> 'BgeM3Embedder'` | F4.2 | Lead | implemented |
 | DenseRetriever | `(db_path: 'Path', embedder: 'TextEmbedder', vectors_path: 'Path', version_manager: 'VersionManager \| None' = None) -> 'None'` | F4.2 | Lead | implemented |
 | DenseRetriever.reload | `(self) -> 'None'` | F4.2 | Lead | implemented |
 | DenseRetriever.search | `(self, query: 'str', *, as_of: 'str \| None' = None, k: 'int' = 10, languages: 'tuple[Language, ...] \| None' = None) -> 'list[RetrievedArticle]'` | F4.2 | Lead | implemented |
