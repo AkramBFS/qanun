@@ -57,10 +57,7 @@ def test_dense_contracts(tmp_path: Path) -> None:
     dense = DenseRetriever(tmp_path / "db.sqlite", embedder, tmp_path / "v.npz")
     assert dense.name == "dense"
     assert isinstance(dense, Retriever)
-    for call in (
-        lambda: embedder.encode(["fake"]),
-        lambda: dense.search("fake"),
-    ):
+    for call in (lambda: embedder.encode(["fake"]),):
         with pytest.raises(NotImplementedError, match="Lead"):
             call()
 

@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +29,8 @@ from app.common.repository import (
 )
 from app.f4_retrieval.dense import (
     TEXT_RECIPE_VERSION,
+    DenseRetriever,
+    EmbeddingsMissing,
     HashingEmbedder,
     TextEmbedder,
     dump_embeddings_npz,
@@ -35,6 +40,7 @@ from app.f4_retrieval.dense import (
     import_embeddings,
     import_embeddings_report,
 )
+from app.f4_retrieval.retriever import Retriever
 
 
 def _insert_doc(conn: sqlite3.Connection, src_id: int, language: str, tag: str) -> int:
@@ -414,3 +420,186 @@ def test_dump_empty_and_import_validation_errors(
     _save_modified_npz(valid_npz, bad_len, refs=short_refs)
     with pytest.raises(ValueError, match="array lengths"):
         import_embeddings(db_file, bad_len, model_name=embedder.name)
+
+
+@pytest.fixture
+def dense_retriever(
+    fake_dense_db: tuple[Path, dict[str, int]], tmp_path: Path
+) -> tuple[DenseRetriever, dict[str, int], Path]:
+    """Populate SQLite embeddings with HashingEmbedder(128) and return DenseRetriever."""
+    db_file, vids = fake_dense_db
+    embedder = HashingEmbedder(128)
+    embed_corpus(db_file, embedder)
+    return DenseRetriever(db_file, embedder, tmp_path / "absent.npz"), vids, db_file
+
+
+def test_dense_retriever_ranking_scores_ties_and_k(
+    dense_retriever: tuple[DenseRetriever, dict[str, int], Path],
+) -> None:
+    """Verify topical #1 ranking, cosine score bounds, ties, k cap, and determinism."""
+    retriever, vids, _ = dense_retriever
+    assert isinstance(retriever, Retriever)
+    hits = retriever.search("zorbax matin bassin", as_of="2020-01-01", k=5)
+    assert len(hits) == 5 and hits[0].ref == "fake-law#1"
+    assert [h.rank for h in hits] == [1, 2, 3, 4, 5]
+    scores = [h.score for h in hits]
+    assert scores == sorted(scores, reverse=True)
+    assert all(-1.0 <= s <= 1.0 for s in scores)
+    assert all(h.found_by == ["dense"] for h in hits)
+    assert all(h.method_scores == {"dense": h.score} for h in hits)
+    assert all(h.method_ranks == {"dense": h.rank} for h in hits)
+    assert retriever.search("zorbax matin bassin", as_of="2020-01-01", k=5) == hits
+
+    ties = retriever.search("grelots sonnent identiquement deux salles", as_of="2020-01-01", k=2)
+    assert [h.version_id for h in ties] == [vids["v6"], vids["v7"]]
+
+
+def test_dense_retriever_temporal_and_language_rules(
+    dense_retriever: tuple[DenseRetriever, dict[str, int], Path],
+) -> None:
+    """Verify snapshot floor, rank-after-filter, two-version split, abrogation and languages."""
+    retriever, vids, _ = dense_retriever
+    pre = retriever.search("zorbax", as_of="1996-01-01")
+    assert {h.version_id for h in pre} == {vids["v4_new"], vids["v5"]}
+    assert [h.rank for h in pre] == [1, 2]
+    assert retriever.search("zorbax", as_of="1997-01-11", k=1)[0].ref == "fake-law#1"
+    assert (
+        retriever.search("beryl ancien arbres", as_of="1991-12-31")[0].version_id == vids["v4_old"]
+    )
+    assert (
+        retriever.search("beryl nouveau colline", as_of="1992-01-01")[0].version_id
+        == vids["v4_new"]
+    )
+    assert retriever.search("opalines", as_of="1999-12-31")[0].version_id == vids["v5"]
+    assert all(h.version_id != vids["v5"] for h in retriever.search("opalines", as_of="2000-01-01"))
+
+    fr_hits = retriever.search("zorbax شمس", as_of="2020-01-01", languages=("fr",))
+    ar_hits = retriever.search("zorbax شمس", as_of="2020-01-01", languages=("ar",))
+    both = retriever.search("zorbax شمس", as_of="2020-01-01", languages=None, k=13)
+    assert all(h.language == "fr" for h in fr_hits) and len(fr_hits) > 0
+    assert [h.ref for h in ar_hits] == ["fake-law-ar#1"]
+    assert {"fr", "ar"} == {h.language for h in both}
+    assert [h.rank for h in both] == list(range(1, len(both) + 1))
+
+
+def test_dense_snapshot_before_date_returns_empty(tmp_path: Path) -> None:
+    """Verify a consolidated-snapshot-only DB returns [] prior to snapshot_not_before."""
+    db_file = tmp_path / "snap_only.sqlite"
+    db_init(db_file)
+    conn = connect(db_file)
+    try:
+        law_id = insert_legal_text(
+            conn,
+            ref_key="snap-law",
+            kind="loi",
+            norm_rank=2,
+            is_consolidated=True,
+            snapshot_not_before="1997-01-11",
+        )
+        aid = _insert_art(conn, law_id, None, "1", 1)
+        insert_article_version(conn, article_id=aid, content="zorbax", paragraphs=["zorbax"])
+        conn.commit()
+    finally:
+        conn.close()
+    embedder = HashingEmbedder(32)
+    embed_corpus(db_file, embedder)
+    retriever = DenseRetriever(db_file, embedder, tmp_path / "absent.npz")
+    assert retriever.search("zorbax", as_of="1996-01-01") == []
+    assert [h.ref for h in retriever.search("zorbax", as_of="1997-01-11")] == ["snap-law#1"]
+
+
+def test_dense_retriever_validation_empty_zero_and_missing(
+    fake_dense_db: tuple[Path, dict[str, int]], tmp_path: Path
+) -> None:
+    """Verify validation errors, empty/zero queries, and EmbeddingsMissing message."""
+    db_file, _ = fake_dense_db
+    retriever = DenseRetriever(db_file, HashingEmbedder(128), tmp_path / "missing.npz")
+    for bad_k in (0, 101, True, "5"):
+        with pytest.raises(ValueError, match="k must be an int"):
+            retriever.search("zorbax", k=bad_k)  # type: ignore[arg-type]
+    for bad_langs in ((), ("de",)):
+        with pytest.raises(ValueError, match="languages"):
+            retriever.search("zorbax", languages=bad_langs)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        retriever.search("zorbax", as_of="2020-99-99")
+
+    assert retriever.search("   ") == []
+    with pytest.raises(EmbeddingsMissing) as exc_info:
+        retriever.search("zorbax")
+    msg = str(exc_info.value)
+    assert "python tools/run.py embed" in msg and "python tools/run.py import-embeddings" in msg
+
+    embed_corpus(db_file, HashingEmbedder(128))
+    retriever.reload()
+    assert retriever.search("!!") == []
+    assert retriever.search("zorbax", as_of="2020-01-01", k=1)[0].ref == "fake-law#1"
+
+
+def test_dense_retriever_npz_fallback_is_readonly(
+    fake_dense_db: tuple[Path, dict[str, int]], tmp_path: Path
+) -> None:
+    """Verify npz fallback works without writing any rows into SQLite."""
+    src_db, _ = fake_dense_db
+    embedder = HashingEmbedder(128)
+    embed_corpus(src_db, embedder)
+    npz_path = tmp_path / "fallback.npz"
+    dump_embeddings_npz(src_db, npz_path, model_name=embedder.name)
+
+    empty_db, _ = _build_fake_dense_db(tmp_path / "empty_db")
+    retriever = DenseRetriever(empty_db, embedder, npz_path)
+    hits = retriever.search("zorbax matin bassin", as_of="2020-01-01", k=3)
+    assert hits and hits[0].ref == "fake-law#1"
+    conn = connect(empty_db)
+    try:
+        assert count_article_embeddings(conn, embedder.name) == 0
+    finally:
+        conn.close()
+
+
+class _CountingEmbedder:
+    """Thread-safe counting wrapper around a TextEmbedder."""
+
+    def __init__(self, inner: HashingEmbedder) -> None:
+        self.inner = inner
+        self.name = inner.name
+        self.dim = inner.dim
+        self.calls = 0
+        self._lock = threading.Lock()
+
+    def encode(self, texts: Sequence[str], *, is_query: bool = False) -> np.ndarray:
+        """Forward encode and count calls atomically."""
+        with self._lock:
+            self.calls += 1
+        return self.inner.encode(texts, is_query=is_query)
+
+
+def test_dense_retriever_thread_safety_loads_matrix_once(
+    fake_dense_db: tuple[Path, dict[str, int]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify 4 concurrent search calls load the matrix once and return identical results."""
+    db_file, _ = fake_dense_db
+    base = HashingEmbedder(128)
+    embed_corpus(db_file, base)
+    counting = _CountingEmbedder(base)
+    retriever = DenseRetriever(db_file, counting, tmp_path / "unused.npz")
+
+    loads = 0
+    load_lock = threading.Lock()
+    orig_load = retriever._load_matrix
+
+    def counted_load() -> tuple[np.ndarray, np.ndarray]:
+        nonlocal loads
+        with load_lock:
+            loads += 1
+        return orig_load()
+
+    monkeypatch.setattr(retriever, "_load_matrix", counted_load)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(
+            pool.map(lambda _: retriever.search("zorbax", as_of="2020-01-01", k=5), range(4))
+        )
+    assert loads == 1
+    assert counting.calls == 4
+    assert all(res == results[0] for res in results[1:])

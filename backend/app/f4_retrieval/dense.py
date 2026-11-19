@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import threading
 import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ from app.common.repository import (
     upsert_article_embedding,
 )
 from app.f3_versions.version_manager import VersionManager
+from app.f4_retrieval.common import build_results, validate_search_args
 
 if TYPE_CHECKING:
     import numpy as np
@@ -44,6 +46,22 @@ class EmbedderUnavailable(Exception):
     Owner: Lead. Feature F4.2.
     Inputs: message explaining install command. Outputs: exception instance.
     Example: raise EmbedderUnavailable("sentence-transformers is not installed")
+    """
+
+    def __init__(self, *args: object) -> None:
+        """Initialise exception with optional error message arguments."""
+        super().__init__(*args)
+
+
+# @feature F4.2  EmbeddingsMissing - raised when no dense vectors exist in DB or npz
+# @tests   backend/tests/f4_retrieval/test_dense.py
+# @demo    make demo F=F4.2
+class EmbeddingsMissing(Exception):
+    """Raised when neither SQLite nor vectors_path holds embeddings for the active model.
+
+    Owner: Lead. Feature F4.2.
+    Inputs: message pointing to 'python tools/run.py embed' or 'import-embeddings'.
+    Example: raise EmbeddingsMissing("run 'python tools/run.py embed'")
     """
 
     def __init__(self, *args: object) -> None:
@@ -215,11 +233,11 @@ class BgeM3Embedder:
         raise NotImplementedError("BgeM3Embedder.encode: not implemented yet (Lead, F4.2)")
 
 
-# @feature F4.2  DenseRetriever - NumPy cosine similarity retriever contract
-# @tests   backend/tests/f4_retrieval/test_contracts.py
+# @feature F4.2  DenseRetriever - NumPy cosine similarity retriever
+# @tests   backend/tests/f4_retrieval/test_dense.py
 # @demo    make demo F=F4.2
 class DenseRetriever:
-    """Stub cosine-similarity dense retriever over precomputed article vectors.
+    """Cosine-similarity dense retriever over precomputed SQLite or .npz article vectors.
 
     Owner: Lead. Feature F4.2.
     Inputs: db_path, TextEmbedder, vectors_path (.npz), and optional VersionManager.
@@ -241,9 +259,94 @@ class DenseRetriever:
         self.embedder = embedder
         self.vectors_path = vectors_path
         self.version_manager = version_manager
+        self._lock = threading.Lock()
+        self._cache: tuple[Any, Any] | None = None
+
+    # @feature F4.2  DenseRetriever.reload - clears cached vector matrix so next search reloads
+    # @tests   backend/tests/f4_retrieval/test_dense.py
+    # @demo    make demo F=F4.2
+    def reload(self) -> None:
+        """Drop cached embedding matrix so the next search reads fresh vectors from disk.
+
+        Owner: Lead. Feature F4.2.
+        Example: retriever.reload()
+        """
+        with self._lock:
+            self._cache = None
+
+    def _load_from_npz_readonly(self, conn: sqlite3.Connection) -> tuple[Any, Any] | None:
+        """Match vectors_path rows in memory against DB keys without writing to SQLite."""
+        import numpy as np
+
+        if not self.vectors_path.is_file():
+            return None
+        refs, hashes, vectors, _ = _load_and_validate_npz(
+            self.vectors_path, model_name=self.embedder.name
+        )
+        vid_by_key = {(ref, ch): vid for vid, ref, _, ch in list_version_keys(conn)}
+        matched: list[tuple[int, Any]] = []
+        for ref, ch, vec in zip(refs, hashes, vectors, strict=True):
+            vid = vid_by_key.get((ref, ch))
+            norm = float(np.linalg.norm(vec))
+            if vid is not None and np.isfinite(norm) and norm > 0.0:
+                matched.append((vid, (vec / norm).astype(np.float32)))
+        if not matched:
+            return None
+        matched.sort(key=lambda pair: pair[0])
+        ids = np.array([vid for vid, _ in matched], dtype=np.int64)
+        return ids, np.stack([vec for _, vec in matched]).astype(np.float32)
+
+    def _load_matrix(self) -> tuple[Any, Any]:
+        """Load version_id vector matrix from SQLite, else read-only vectors_path fallback."""
+        import numpy as np
+
+        conn = connect(self.db_path)
+        try:
+            stored = load_article_embeddings(conn, self.embedder.name)
+            if stored:
+                ids = np.array([vid for vid, _ in stored], dtype=np.int64)
+                mat = np.stack([np.frombuffer(b, dtype=np.float32) for _, b in stored])
+                return ids, mat.astype(np.float32)
+            fallback = self._load_from_npz_readonly(conn)
+            if fallback is not None:
+                return fallback
+        finally:
+            conn.close()
+        raise EmbeddingsMissing(
+            f"No embeddings found for {self.embedder.name!r}: "
+            "run 'python tools/run.py embed' or 'python tools/run.py import-embeddings'"
+        )
+
+    def _ensure_loaded(self) -> tuple[Any, Any]:
+        """Return cached (version_ids, matrix), loading lazily once under lock."""
+        cached = self._cache
+        if cached is not None:
+            return cached
+        with self._lock:
+            if self._cache is None:
+                self._cache = self._load_matrix()
+            return self._cache
+
+    def _rank_candidates(
+        self, version_ids: Any, matrix: Any, q_vec: Any
+    ) -> tuple[list[tuple[int, float]], dict[int, ArticleVersionView]]:
+        """Score matrix against query vector, sort top 1000, and fetch ArticleVersionViews."""
+        import numpy as np
+
+        scores = np.clip(matrix @ q_vec, -1.0, 1.0)
+        order = np.lexsort((version_ids, -scores))[:1000]
+        candidates = [(int(version_ids[idx]), float(scores[idx])) for idx in order]
+        if not candidates:
+            return [], {}
+        conn = connect(self.db_path)
+        try:
+            views = fetch_version_views(conn, [vid for vid, _ in candidates])
+        finally:
+            conn.close()
+        return candidates, {view.version_id: view for view in views}
 
     # @feature F4.2  DenseRetriever.search - searches dense vector index filtered by date
-    # @tests   backend/tests/f4_retrieval/test_contracts.py
+    # @tests   backend/tests/f4_retrieval/test_dense.py
     # @demo    make demo F=F4.2
     def search(
         self,
@@ -259,7 +362,25 @@ class DenseRetriever:
         in-force versions only on as_of, at most k, requested languages only, deterministic.
         Example: retriever.search("conge", k=10)
         """
-        raise NotImplementedError("DenseRetriever.search: not implemented yet (Lead, F4.2)")
+        import numpy as np
+
+        as_of_date = validate_search_args(as_of, k, languages)
+        if not query.strip():
+            return []
+        version_ids, matrix = self._ensure_loaded()
+        q_vec = np.asarray(self.embedder.encode([query], is_query=True), dtype=np.float32)[0]
+        if float(np.linalg.norm(q_vec)) == 0.0:
+            return []
+        candidates, views_by_id = self._rank_candidates(version_ids, matrix, q_vec)
+        return build_results(
+            "dense",
+            candidates,
+            views_by_id,
+            as_of=as_of_date,
+            languages=languages,
+            version_manager=self.version_manager,
+            k=k,
+        )
 
 
 # @feature F4.2  export_articles_jsonl - exports article versions for external embedding

@@ -94,8 +94,12 @@ def test_committed_contracts_doc_up_to_date_and_status_accuracy() -> None:
     dense_line = next(
         line for line in lines if line.startswith("| DenseRetriever.search |")
     )
+    ont_line = next(
+        line for line in lines if line.startswith("| OntologyService.expand |")
+    )
     proto_line = next(line for line in lines if line.startswith("| Retriever.search |"))
     assert "| F4.3 |" in rrf_line and rrf_line.endswith("| implemented |")
     assert "| F4.1 | Lead | implemented |" in bm25_line
-    assert "| F4.2 | Lead | stub |" in dense_line
+    assert "| F4.2 | Lead | implemented |" in dense_line
+    assert "| F4.4 | Moundji | stub |" in ont_line
     assert "| F4.1-F4.3 |" in proto_line and proto_line.endswith("| protocol |")
