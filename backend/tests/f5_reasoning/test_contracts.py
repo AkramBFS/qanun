@@ -182,7 +182,7 @@ def test_pipeline_stages_deps_and_stubs(tmp_path: Path) -> None:
     assert_params(AnswerPipeline.run, ["request", "today"])
     assert_params(build_pipeline, ["settings"])
     pipe = AnswerPipeline(_fake_deps(tmp_path))
-    with pytest.raises(NotImplementedError, match="Lead"):
-        pipe.run(AskRequest(question="question test"))
-    with pytest.raises(NotImplementedError, match="Lead"):
-        build_pipeline()
+    ans = pipe.run(AskRequest(question="question test"))
+    assert isinstance(ans, Answer)
+    assert [s.stage for s in ans.stages] == list(stage_ids)
+    assert isinstance(build_pipeline(), AnswerPipeline)

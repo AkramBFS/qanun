@@ -1,0 +1,480 @@
+"""Tests for F5.5 AnswerPipeline and build_pipeline using synthetic FAKE data."""
+
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+
+from app.common.config import Settings, get_settings
+from app.common.llm_backends import FakeBackend
+from app.common.llm_gateway import LLMGateway
+from app.common.llm_types import (
+    DailyBudgetExceeded,
+    InvalidModelOutput,
+    LLMRequest,
+    PromptTooLarge,
+    QuotaExhausted,
+)
+from app.common.migrate import db_init
+from app.common.models import (
+    Analysis,
+    Answer,
+    ArticleVersionView,
+    AskRequest,
+    Claim,
+    ExpandedTerm,
+    ExpansionResult,
+    GeneratedAnswer,
+    Language,
+    RetrievedArticle,
+    RuleTrace,
+    VerificationReport,
+)
+from app.f3_versions.version_manager import VersionManager
+from app.f4_retrieval.bm25 import Bm25Retriever
+from app.f4_retrieval.graph import GraphService
+from app.f4_retrieval.ontology import OntologyService
+from app.f5_reasoning.composer import AnswerComposer
+from app.f5_reasoning.confidence import ConfidenceScorer
+from app.f5_reasoning.generator import AnswerGenerator
+from app.f5_reasoning.pipeline import STAGES, AnswerPipeline, PipelineDeps, build_pipeline
+from app.f5_reasoning.query_analyzer import QueryAnalyzer
+from app.f5_reasoning.rule_engine import RuleEngine
+from app.f5_reasoning.verifier import CitationVerifier
+from tests.f4_retrieval.test_bm25 import _build_fake_bm25_db
+
+
+class _FakeClock:
+    """Deterministic monotonic step clock for pipeline timing tests."""
+
+    def __init__(self, step: float = 0.01) -> None:
+        self._now = 100.0
+        self._step = step
+
+    def __call__(self) -> float:
+        val = self._now
+        self._now += self._step
+        return val
+
+
+class _FakeAnalyzer(QueryAnalyzer):
+    """Fake Q1 analyzer returning a preset Analysis and optionally calling gateway."""
+
+    def __init__(self, gateway: LLMGateway, analysis: Analysis, *, call_gw: bool = False) -> None:
+        super().__init__(gateway)
+        self._analysis = analysis
+        self._call_gw = call_gw
+        self.calls: list[tuple[str, str]] = []
+
+    def analyze(self, question: str, *, today: str) -> Analysis:
+        self.calls.append((question, today))
+        if self._call_gw:
+            self.gateway.generate_text(
+                LLMRequest(task="query_analysis", prompt=f"analyze:{question}")
+            )
+        return self._analysis
+
+
+class _FakeOntology(OntologyService):
+    """Fake Q2 ontology service appending synthetic expansion terms."""
+
+    def __init__(self, db_path: Path, terms: list[str]) -> None:
+        super().__init__(db_path)
+        self._terms = terms
+
+    def expand(
+        self, query: str, *, language: Language = "fr", max_terms: int = 8
+    ) -> ExpansionResult:
+        added = [
+            ExpandedTerm(term=t, concept="c", relation="synonym") for t in self._terms[:max_terms]
+        ]
+        return ExpansionResult(original=query, added_terms=added)
+
+
+class _FakeGraph(GraphService):
+    """Fake Q4 graph service returning extra hits without mutating context."""
+
+    def __init__(self, db_path: Path, additions: list[RetrievedArticle]) -> None:
+        super().__init__(db_path)
+        self._additions = additions
+
+    def expand(
+        self, items: Sequence[RetrievedArticle], *, as_of: str | None = None
+    ) -> list[RetrievedArticle]:
+        return list(self._additions)
+
+
+class _FakeGenerator(AnswerGenerator):
+    """Fake Q6 generator consuming scripted replies or exceptions."""
+
+    def __init__(
+        self,
+        gateway: LLMGateway,
+        outcomes: Sequence[GeneratedAnswer | Exception],
+        *,
+        call_gw: bool = False,
+    ) -> None:
+        super().__init__(gateway)
+        self._outcomes = list(outcomes)
+        self._call_gw = call_gw
+        self.calls: list[tuple[int, tuple[str, ...]]] = []
+
+    def generate(
+        self,
+        question: str,
+        analysis: Analysis,
+        articles: Sequence[ArticleVersionView],
+        *,
+        trace: RuleTrace | None = None,
+        failures: Sequence[str] = (),
+    ) -> GeneratedAnswer:
+        self.calls.append((len(articles), tuple(failures)))
+        if self._call_gw:
+            self.gateway.generate_text(
+                LLMRequest(task="answer_generation", prompt=f"generate:{question}")
+            )
+        item = self._outcomes.pop(0) if len(self._outcomes) > 1 else self._outcomes[0]
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+class _FakeVerifier(CitationVerifier):
+    """Fake Q7 verifier consuming scripted VerificationReport outcomes."""
+
+    def __init__(self, db_path: Path, reports: Sequence[VerificationReport]) -> None:
+        super().__init__(db_path)
+        self._reports = list(reports)
+        self.calls: list[tuple[int, str]] = []
+
+    def verify(
+        self,
+        generated: GeneratedAnswer,
+        *,
+        context: Sequence[ArticleVersionView],
+        as_of: str,
+        calc_outputs: Sequence[str] = (),
+        attempt: int = 1,
+    ) -> VerificationReport:
+        self.calls.append((attempt, as_of))
+        return self._reports.pop(0) if len(self._reports) > 1 else self._reports[0]
+
+
+class _FailingRetriever:
+    """Fake retriever that records calls or raises RuntimeError."""
+
+    name = "bm25"
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self._error = error
+        self.queries: list[tuple[str, str | None]] = []
+
+    def search(
+        self,
+        query: str,
+        *,
+        as_of: str | None = None,
+        k: int = 10,
+        languages: tuple[Language, ...] | None = None,
+    ) -> list[RetrievedArticle]:
+        self.queries.append((query, as_of))
+        if self._error is not None:
+            raise self._error
+        return []
+
+
+def _make_pipe(
+    db_file: Path,
+    *,
+    gateway: LLMGateway | None = None,
+    retriever: object | None = None,
+    ontology: OntologyService | None = None,
+    graph: GraphService | None = None,
+    analyzer: QueryAnalyzer | None = None,
+    generator: AnswerGenerator | None = None,
+    verifier: CitationVerifier | None = None,
+    settings: Settings | None = None,
+) -> AnswerPipeline:
+    """Build an AnswerPipeline with real BM25 and optional fake components."""
+    gw = gateway or LLMGateway(FakeBackend(), db_path=db_file)
+    deps = PipelineDeps(
+        db_path=db_file,
+        gateway=gw,
+        retriever=retriever or Bm25Retriever(db_file),  # type: ignore[arg-type]
+        version_manager=VersionManager(db_file),
+        ontology=ontology or OntologyService(db_file),
+        graph=graph or GraphService(db_file),
+        analyzer=analyzer or QueryAnalyzer(gw),
+        generator=generator or AnswerGenerator(gw),
+        verifier=verifier or CitationVerifier(db_file),
+        composer=AnswerComposer(),
+        scorer=ConfidenceScorer(),
+        rule_engine=RuleEngine(),
+    )
+    pipe = AnswerPipeline(deps)
+    pipe._settings = settings or Settings(db_path=str(db_file))
+    pipe.clock = _FakeClock()
+    return pipe
+
+
+@pytest.fixture
+def fake_db(tmp_path: Path) -> Path:
+    """Build populated synthetic FAKE BM25 SQLite database."""
+    db_file, _ = _build_fake_bm25_db(tmp_path)
+    return db_file
+
+
+def test_pipeline_always_emits_9_ordered_traces_and_retrieval_only(fake_db: Path) -> None:
+    """Verify all 9 ordered StageTraces when optional teammate stages are stubs."""
+    pipe = _make_pipe(fake_db)
+    ans = pipe.run(AskRequest(question="   zorbax   matin  "), today="2020-01-01")
+    assert isinstance(ans, Answer)
+    assert ans.question == "zorbax matin"
+    assert ans.status == "retrieval_only"
+    assert ans.confidence == "insufficient"
+    assert ans.llm_calls == 0
+    assert ans.elapsed_ms > 0
+    assert [s.stage for s in ans.stages] == [entry[0] for entry in STAGES]
+    assert ans.closest_articles and ans.closest_articles[0].ref == "fake-law#1"
+    statuses = {s.stage: s.status for s in ans.stages}
+    assert statuses["Q0"] == "ok" and statuses["Q3"] == "ok" and statuses["Q8"] == "ok"
+    assert statuses["Q1"] == "skipped" and statuses["Q6"] == "skipped"
+
+
+def test_pipeline_no_result_out_of_scope_and_threshold_refusals(fake_db: Path) -> None:
+    """Verify post-Q3 refusals: no_result, out_of_scope, and score threshold."""
+    pipe = _make_pipe(fake_db)
+    no_res = pipe.run(AskRequest(question="xyzzynotfound"))
+    assert no_res.status == "refused" and no_res.refusal_reason == "no_result"
+    assert no_res.closest_articles == []
+    assert [s.stage for s in no_res.stages] == [e[0] for e in STAGES]
+
+    oos_an = Analysis(question_language="fr", in_scope=False, difficulty="out_of_scope")
+    pipe_oos = _make_pipe(
+        fake_db, analyzer=_FakeAnalyzer(LLMGateway(FakeBackend(), db_path=fake_db), oos_an)
+    )
+    oos = pipe_oos.run(AskRequest(question="zorbax"))
+    assert oos.status == "refused" and oos.refusal_reason == "out_of_scope"
+    assert len(oos.closest_articles) >= 1
+
+    pipe_thr = _make_pipe(
+        fake_db, settings=Settings(db_path=str(fake_db), pipeline_min_top_score=999.0)
+    )
+    thr = pipe_thr.run(AskRequest(question="zorbax"))
+    assert thr.status == "refused" and thr.refusal_reason == "threshold"
+    assert len(thr.closest_articles) >= 1
+
+
+def test_pipeline_successful_answer_restricts_cited_and_q2_q4(fake_db: Path) -> None:
+    """Verify full answered path restricts citations to used claims and runs Q2/Q4 safely."""
+    gw = LLMGateway(FakeBackend(), db_path=fake_db)
+    gen_ans = GeneratedAnswer(
+        short_answer="Zorbax ok.",
+        explanation="Detailed fake explanation.",
+        claims=[Claim(sentence="S1.", ref="fake-law#1", quote="zorbax")],
+    )
+    extra = RetrievedArticle(
+        version_id=99, ref="fake-law#99", language="fr", rank=1, score=0.1, found_by=["graph"]
+    )
+    pipe = _make_pipe(
+        fake_db,
+        gateway=gw,
+        ontology=_FakeOntology(fake_db, ["jardin"]),
+        graph=_FakeGraph(fake_db, [extra]),
+        generator=_FakeGenerator(gw, [gen_ans]),
+        verifier=_FakeVerifier(fake_db, [VerificationReport(passed=True)]),
+    )
+    ans = pipe.run(AskRequest(question="zorbax"))
+    assert ans.status == "answered"
+    assert ans.confidence in {"medium", "high"}
+    assert [c.ref for c in ans.cited_articles] == ["fake-law#1"]
+    tr4 = next(s for s in ans.stages if s.stage == "Q4")
+    assert tr4.status == "ok" and len(tr4.data["graph_additions"]) == 1
+
+
+def test_pipeline_retry_once_passes_medium_confidence(fake_db: Path) -> None:
+    """Verify verifier fail-then-pass yields retried medium confidence and 2 attempts."""
+    gw = LLMGateway(FakeBackend(), db_path=fake_db)
+    gen_ans = GeneratedAnswer(
+        short_answer="OK_TXT",
+        explanation="OK_EXPL",
+        claims=[Claim(sentence="S1.", ref="fake-law#1", quote="zorbax")],
+    )
+    gen = _FakeGenerator(gw, [gen_ans, gen_ans])
+    ver = _FakeVerifier(
+        fake_db,
+        [
+            VerificationReport(passed=False, failures=["bad quote"]),
+            VerificationReport(passed=True, attempt=2),
+        ],
+    )
+    ans = _make_pipe(fake_db, gateway=gw, generator=gen, verifier=ver).run(
+        AskRequest(question="zorbax")
+    )
+    assert ans.status == "answered" and ans.confidence == "medium"
+    assert "first generation failed verification" in ans.confidence_reasons
+    assert gen.calls[1][1] == ("bad quote",) and [c[0] for c in ver.calls] == [1, 2]
+    assert "retry" in next(s for s in ans.stages if s.stage == "Q6").summary
+    assert "2 attempts" in next(s for s in ans.stages if s.stage == "Q7").summary
+
+
+def test_pipeline_two_verification_failures_refuse(fake_db: Path) -> None:
+    """Verify two verification failures call generator twice and refuse unverified."""
+    gw = LLMGateway(FakeBackend(), db_path=fake_db)
+    gen_ans = GeneratedAnswer(
+        short_answer="SECRET_TXT",
+        explanation="SECRET_EXPL",
+        claims=[Claim(sentence="S1.", ref="fake-law#1", quote="zorbax")],
+    )
+    gen = _FakeGenerator(gw, [gen_ans, gen_ans])
+    ver = _FakeVerifier(
+        fake_db,
+        [
+            VerificationReport(passed=False, failures=["err1"]),
+            VerificationReport(passed=False, failures=["err2"], attempt=2),
+        ],
+    )
+    ref = _make_pipe(fake_db, gateway=gw, generator=gen, verifier=ver).run(
+        AskRequest(question="zorbax")
+    )
+    assert ref.status == "refused" and ref.refusal_reason == "unverified"
+    assert len(gen.calls) == 2 and "SECRET_TXT" not in ref.model_dump_json()
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        QuotaExhausted("quota limit hit"),
+        DailyBudgetExceeded("daily budget hit"),
+        InvalidModelOutput(raw_text="{", reason="invalid json"),
+    ],
+)
+def test_pipeline_generator_llm_errors_degrade_to_retrieval_only(
+    fake_db: Path, exc: Exception
+) -> None:
+    """Verify QuotaExhausted, DailyBudgetExceeded, and InvalidModelOutput return retrieval_only."""
+    gw = LLMGateway(FakeBackend(), db_path=fake_db)
+    pipe = _make_pipe(fake_db, gateway=gw, generator=_FakeGenerator(gw, [exc]))
+    ans = pipe.run(AskRequest(question="zorbax"))
+    assert ans.status == "retrieval_only"
+    assert str(exc) in ans.explanation
+    assert ans.closest_articles
+
+
+def test_pipeline_prompt_too_large_shrinks_context_once(fake_db: Path) -> None:
+    """Verify PromptTooLarge retries once with halved context (minimum 1)."""
+    gw = LLMGateway(FakeBackend(), db_path=fake_db)
+    gen_ans = GeneratedAnswer(
+        short_answer="Ok",
+        explanation="Shrunk ok",
+        claims=[Claim(sentence="S", ref="fake-law#3", quote="jardin")],
+    )
+    gen = _FakeGenerator(gw, [PromptTooLarge("too big"), gen_ans])
+    pipe = _make_pipe(
+        fake_db,
+        gateway=gw,
+        generator=gen,
+        verifier=_FakeVerifier(fake_db, [VerificationReport(passed=True)]),
+    )
+    ans = pipe.run(AskRequest(question="jardin"))
+    assert ans.status == "answered"
+    assert len(gen.calls) == 2 and gen.calls[1][0] == max(1, gen.calls[0][0] // 2)
+
+
+def test_pipeline_unimplemented_verifier_never_shows_generated_text(fake_db: Path) -> None:
+    """Verify skipped Q7 verifier withholds generated text and returns retrieval_only."""
+    gw = LLMGateway(FakeBackend(), db_path=fake_db)
+    gen_ans = GeneratedAnswer(
+        short_answer="DO_NOT_LEAK_SHORT",
+        explanation="DO_NOT_LEAK_EXPL",
+        claims=[Claim(sentence="S", ref="fake-law#1", quote="zorbax")],
+    )
+    ans = _make_pipe(fake_db, gateway=gw, generator=_FakeGenerator(gw, [gen_ans])).run(
+        AskRequest(question="zorbax")
+    )
+    assert ans.status == "retrieval_only"
+    assert ans.refusal_reason == "unverified"
+    assert "DO_NOT_LEAK" not in ans.model_dump_json()
+
+
+def test_pipeline_clarification_skips_retrieval(fake_db: Path) -> None:
+    """Verify needs_clarification returns early without calling retriever."""
+    gw = LLMGateway(FakeBackend(), db_path=fake_db)
+    ret = _FailingRetriever(RuntimeError("must not run"))
+    an = Analysis(
+        question_language="fr",
+        in_scope=True,
+        difficulty="practical",
+        needs_clarification=True,
+        clarification_question="Quelle date ?",
+    )
+    ans = _make_pipe(fake_db, gateway=gw, retriever=ret, analyzer=_FakeAnalyzer(gw, an)).run(
+        AskRequest(question="zorbax")
+    )
+    assert ans.status == "needs_clarification"
+    assert ans.clarification_question == "Quelle date ?"
+    assert ret.queries == []
+    assert next(s for s in ans.stages if s.stage == "Q3").status == "skipped"
+
+
+def test_pipeline_retriever_exception_returns_error_without_leaking_question(
+    fake_db: Path,
+) -> None:
+    """Verify retriever failure ends run with status 'error' and class name summary."""
+    ret = _FailingRetriever(RuntimeError("SECRET_QUESTION_LEAK"))
+    ans = _make_pipe(fake_db, retriever=ret).run(AskRequest(question="SECRET_QUESTION_LEAK"))
+    assert ans.status == "error"
+    assert ans.confidence == "insufficient"
+    assert ans.refusal_reason == "RuntimeError"
+    assert "SECRET_QUESTION_LEAK" not in (ans.refusal_reason or "")
+
+
+def test_pipeline_as_of_precedence_arabic_and_gateway_call_counts(fake_db: Path) -> None:
+    """Verify request as_of overrides analysis, Arabic uses Arabic texts, and llm_calls matches."""
+    gw = LLMGateway(FakeBackend(), db_path=fake_db)
+    an = Analysis(
+        question_language="ar",
+        in_scope=True,
+        difficulty="dated",
+        as_of_date="2005-06-15",
+        date_explicit=True,
+    )
+    gen_ans = GeneratedAnswer(
+        short_answer="جواب",
+        explanation="توضيح",
+        claims=[Claim(sentence="ج", ref="fake-law-ar#1", quote="شمس")],
+    )
+    pipe = _make_pipe(
+        fake_db,
+        gateway=gw,
+        analyzer=_FakeAnalyzer(gw, an, call_gw=True),
+        generator=_FakeGenerator(gw, [gen_ans], call_gw=True),
+        verifier=_FakeVerifier(fake_db, [VerificationReport(passed=True)]),
+    )
+    before = gw.stats()["backend_calls"]
+    ans = pipe.run(AskRequest(question="شمس قمر", as_of_date="2020-05-01"))
+    delta = gw.stats()["backend_calls"] - before
+    assert ans.language == "ar" and ans.as_of_date == "2020-05-01"
+    assert ans.llm_calls == delta == 2
+    assert "هذه معلومات وليست استشارة قانونية." in ans.limitations
+
+    ans_from_an = pipe.run(AskRequest(question="شمس قمر"))
+    assert ans_from_an.as_of_date == "2005-06-15" and ans_from_an.cached_calls == 2
+
+
+def test_build_pipeline_reads_settings_and_runs(
+    fake_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify build_pipeline wires default concrete components from Settings."""
+    monkeypatch.setenv("DB_PATH", str(fake_db))
+    get_settings.cache_clear()
+    try:
+        pipe = build_pipeline(Settings(db_path=str(fake_db), pipeline_context_articles=2))
+        ans = pipe.run(AskRequest(question="zorbax"))
+        assert ans.status == "retrieval_only"
+        assert len(ans.stages) == 9
+    finally:
+        get_settings.cache_clear()
+    db_empty = fake_db.parent / "empty.sqlite"
+    db_init(db_empty)
+    assert build_pipeline(Settings(db_path=str(db_empty))).deps.db_path == db_empty

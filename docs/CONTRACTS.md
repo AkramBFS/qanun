@@ -793,10 +793,10 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| PipelineDeps | `(db_path: pathlib.Path, gateway: app.common.llm_gateway.LLMGateway, retriever: app.f4_retrieval.retriever.Retriever, version_manager: app.f3_versions.version_manager.VersionManager, ontology: app.f4_retrieval.ontology.OntologyService, graph: app.f4_retrieval.graph.GraphService, analyzer: app.f5_reasoning.query_analyzer.QueryAnalyzer, generator: app.f5_reasoning.generator.AnswerGenerator, verifier: app.f5_reasoning.verifier.CitationVerifier, composer: app.f5_reasoning.composer.AnswerComposer, scorer: app.f5_reasoning.confidence.ConfidenceScorer, rule_engine: app.f5_reasoning.rule_engine.RuleEngine) -> None` | F5.5 | Lead | implemented |
-| AnswerPipeline | `(deps: app.f5_reasoning.pipeline.PipelineDeps) -> None` | F5.5 | Lead | implemented |
-| AnswerPipeline.run | `(self, request: app.common.models.AskRequest, *, today: str \| None = None) -> app.common.models.Answer` | F5.5 | Lead | stub |
-| build_pipeline | `(settings: app.common.config.Settings \| None = None) -> app.f5_reasoning.pipeline.AnswerPipeline` | F5.5 | Lead | stub |
+| PipelineDeps | `(db_path: 'Path', gateway: 'LLMGateway', retriever: 'Retriever', version_manager: 'VersionManager', ontology: 'OntologyService', graph: 'GraphService', analyzer: 'QueryAnalyzer', generator: 'AnswerGenerator', verifier: 'CitationVerifier', composer: 'AnswerComposer', scorer: 'ConfidenceScorer', rule_engine: 'RuleEngine') -> None` | F5.5 | Lead | implemented |
+| AnswerPipeline | `(deps: 'PipelineDeps') -> 'None'` | F5.5 | Lead | implemented |
+| AnswerPipeline.run | `(self, request: 'AskRequest', *, today: 'str \| None' = None) -> 'Answer'` | F5.5 | Lead | implemented |
+| build_pipeline | `(settings: 'Settings \| None' = None) -> 'AnswerPipeline'` | F5.5 | Lead | implemented |
 
 ### app.f5_reasoning.query_analyzer
 
