@@ -154,6 +154,18 @@ Renumbered from D-007 (duplicate number).
   - *OCR through a language model*: Rejected because generative models can hallucinate digits/text, exhaust free-tier course token/RPM limits on gazette scans, and violate deterministic extraction.
   - *Copying an OCR draft as reference*: Rejected because editing a machine draft biases ground truth toward the baseline engine's errors instead of measuring printed page accuracy.
 
+### D-014: Pipeline skeleton: graceful degradation
+- **Status**: Accepted
+- **Context**: `AnswerPipeline` (F5.5) orchestrates stages Q0–Q8 across features owned by different team members that land independently on `dev`. The end-to-end pipeline, REST endpoints, and CLI need to run deterministically with real BM25 retrieval and real answer composition before every optional stage (Q1 query analysis, Q2 ontology, Q4 graph, Q5 rules, Q6 generation, Q7 verification) is implemented.
+- **Decision**:
+  1. *Stage-level tolerance of `NotImplementedError`*: Every stage runs through private `_stage(stage_id, fn)` which records timing, gateway call deltas, and `StageTrace` status. `NotImplementedError` is caught as `status='skipped'` (`summary='not implemented yet'`), `LLMError` as `status='failed'` with the exception message, and unexpected `Exception` as `status='failed'` with the exception class name only (never leaking question text). All nine traces Q0..Q8 are always emitted in order.
+  2. *Never display unverified generated text*: If Q6 generates an answer while Q7 (`CitationVerifier.verify`) raises `NotImplementedError`, the pipeline discards the generated prose and degrades to `retrieval_only` with reason `'unverified'`. If Q7 runs and fails twice, `AnswerComposer` returns a structured `'refused'` answer (`reason='unverified'`) showing only the fixed unverified notice and closest retrieved hits.
+  3. *Single retry policies*: A failed Q7 report triggers at most one Q6+Q7 retry passing `failures=report.failures` and `attempt=2` (setting `retried=True`). A `PromptTooLarge` error in Q6 shrinks context once to `max(1, len(context) // 2)` articles before degrading to `retrieval_only` on a second failure or on `QuotaExhausted` / `DailyBudgetExceeded` / `InvalidModelOutput`.
+  4. *Deterministic confidence rule table*: `ConfidenceScorer.score` evaluates all rules (`verifier_passed is False`, `n_sources == 0` -> `'insufficient'`; `outside_snapshot`, `interpretation_only` -> `'low'`; `retried`, `score_margin < 0.15` -> `'medium'`; else `'high'`), picks the lowest triggered level (`insufficient < low < medium < high`), and collects every matching reason in rule order.
+  5. *Post-Q3 refusal order*: Refusals after retrieval are evaluated strictly in the order `out_of_scope` -> `no_result` -> `threshold` (`PIPELINE_MIN_TOP_SCORE`), returning up to three closest hits.
+  6. *Plug-in path for teammates*: Teammates implement their locked contract methods (`QueryAnalyzer.analyze`, `OntologyService.expand`, `GraphService.expand`, `AnswerGenerator.generate`, `CitationVerifier.verify`, `RuleEngine.forward_chain`, `VersionManager`) in place; `AnswerPipeline.run` and `build_pipeline` automatically transition stages from `'skipped'` to `'ok'` without rewiring (`rank_by_norm` and `RuleEngine` remain explicitly skipped `'not wired yet'` until wired in the follow-up integration step).
+- **Consequences**: `POST /api/ask`, `GET /api/article/{ref_key}/{number}`, and `python tools/run.py ask` work immediately against SQLite with zero LLM or teammate-branch blockers, while enforcing strict non-hallucination and verification invariants.
+
 ---
 
 ## Pending Decisions

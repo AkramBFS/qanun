@@ -259,3 +259,61 @@ def test_collect_ocr_invalid_values(
     clean_collect_env.setenv(name, raw)
     with pytest.raises(ValueError, match=name):
         get_settings()
+
+
+_PIPELINE_ENV_VARS = ("PIPELINE_MIN_TOP_SCORE", "PIPELINE_CONTEXT_ARTICLES")
+_PIPELINE_DEFAULTS = {"pipeline_min_top_score": 0.0, "pipeline_context_articles": 5}
+
+
+@pytest.fixture
+def clean_pipeline_env(monkeypatch: pytest.MonkeyPatch):
+    """Remove pipeline variables and reset the get_settings cache around a test."""
+    for name in _PIPELINE_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+    get_settings.cache_clear()
+    yield monkeypatch
+    get_settings.cache_clear()
+
+
+def test_pipeline_settings_defaults(clean_pipeline_env: pytest.MonkeyPatch) -> None:
+    """Defaults of pipeline settings fields, from Settings() and get_settings()."""
+    for settings in (Settings(), get_settings()):
+        for field, expected in _PIPELINE_DEFAULTS.items():
+            assert getattr(settings, field) == expected, field
+
+
+def test_pipeline_settings_overrides(clean_pipeline_env: pytest.MonkeyPatch) -> None:
+    """Pipeline environment overrides and valid boundaries parse cleanly."""
+    clean_pipeline_env.setenv("PIPELINE_MIN_TOP_SCORE", "0.75")
+    clean_pipeline_env.setenv("PIPELINE_CONTEXT_ARTICLES", "10")
+    settings = get_settings()
+    assert settings.pipeline_min_top_score == 0.75
+    assert settings.pipeline_context_articles == 10
+
+    get_settings.cache_clear()
+    clean_pipeline_env.setenv("PIPELINE_MIN_TOP_SCORE", "0")
+    clean_pipeline_env.setenv("PIPELINE_CONTEXT_ARTICLES", "1")
+    boundary = get_settings()
+    assert boundary.pipeline_min_top_score == 0.0
+    assert boundary.pipeline_context_articles == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "raw"),
+    [
+        ("PIPELINE_MIN_TOP_SCORE", "-0.1"),
+        ("PIPELINE_MIN_TOP_SCORE", "abc"),
+        ("PIPELINE_MIN_TOP_SCORE", "nan"),
+        ("PIPELINE_CONTEXT_ARTICLES", "0"),
+        ("PIPELINE_CONTEXT_ARTICLES", "11"),
+        ("PIPELINE_CONTEXT_ARTICLES", "2.5"),
+        ("PIPELINE_CONTEXT_ARTICLES", "five"),
+    ],
+)
+def test_pipeline_settings_invalid_values(
+    clean_pipeline_env: pytest.MonkeyPatch, name: str, raw: str
+) -> None:
+    """Each invalid pipeline setting raises ValueError naming the variable."""
+    clean_pipeline_env.setenv(name, raw)
+    with pytest.raises(ValueError, match=name):
+        get_settings()

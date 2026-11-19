@@ -42,6 +42,8 @@ class Settings:
         collect_max_retries: Maximum retries after retryable HTTP/network errors (0 to 5).
         collect_timeout_s: HTTP request timeout for collection in seconds (> 0).
         tesseract_cmd: Optional path to the Tesseract executable (empty uses PATH).
+        pipeline_min_top_score: Minimum top retrieval score (>= 0; 0 disables threshold).
+        pipeline_context_articles: Maximum retrieved articles passed into generation (1 to 10).
 
     Outputs:
         Configured Settings instance.
@@ -72,6 +74,8 @@ class Settings:
     collect_max_retries: int = 2
     collect_timeout_s: float = 60.0
     tesseract_cmd: str = ""
+    pipeline_min_top_score: float = 0.0
+    pipeline_context_articles: int = 5
 
     # @feature X3  masked_groq_api_key - returns a masked representation of the API key
     # @tests   backend/tests/test_config.py
@@ -215,6 +219,20 @@ def _load_collect_settings() -> dict[str, object]:
     }
 
 
+def _load_pipeline_settings() -> dict[str, object]:
+    """Read and validate answer pipeline settings from environment variables.
+
+    Inputs: none (reads os.environ). Outputs: dict of Settings fields.
+    Example: _load_pipeline_settings()["pipeline_context_articles"] -> 5
+    """
+    return {
+        "pipeline_min_top_score": _env_float(
+            "PIPELINE_MIN_TOP_SCORE", 0.0, minimum=0.0, strict=False
+        ),
+        "pipeline_context_articles": _env_int("PIPELINE_CONTEXT_ARTICLES", 5, low=1, high=10),
+    }
+
+
 # @feature X3  get_settings - loads and caches application settings
 # @tests   backend/tests/test_config.py
 # @demo    make demo F=X3
@@ -240,6 +258,7 @@ def get_settings() -> Settings:
         env=os.getenv("ENV", "dev").strip(),
         **_load_llm_limits(),  # type: ignore[arg-type]
         **_load_collect_settings(),  # type: ignore[arg-type]
+        **_load_pipeline_settings(),  # type: ignore[arg-type]
     )
 
 

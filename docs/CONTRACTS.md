@@ -770,17 +770,17 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | AnswerComposer | `()` | F5.5-F5.6 | Lead | implemented |
-| AnswerComposer.compose | `(self, *, question: str, analysis: app.common.models.Analysis, generated: app.common.models.GeneratedAnswer, verification: app.common.models.VerificationReport, context: collections.abc.Sequence[app.common.models.ArticleVersionView], retrieved: collections.abc.Sequence[app.common.models.RetrievedArticle], trace: app.common.models.RuleTrace \| None, signals: app.common.models.ConfidenceSignals, stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.5 | Lead | stub |
-| AnswerComposer.refuse | `(self, *, question: str, reason: str, language: Literal['fr', 'ar'], closest: collections.abc.Sequence[app.common.models.RetrievedArticle], stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.6 | Lead | stub |
-| AnswerComposer.clarification | `(self, *, question: str, analysis: app.common.models.Analysis, stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.5 | Lead | stub |
-| AnswerComposer.retrieval_only | `(self, *, question: str, language: Literal['fr', 'ar'], retrieved: collections.abc.Sequence[app.common.models.RetrievedArticle], reason: str, stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.6 | Lead | stub |
+| AnswerComposer.compose | `(self, *, question: str, analysis: app.common.models.Analysis, generated: app.common.models.GeneratedAnswer, verification: app.common.models.VerificationReport, context: collections.abc.Sequence[app.common.models.ArticleVersionView], retrieved: collections.abc.Sequence[app.common.models.RetrievedArticle], trace: app.common.models.RuleTrace \| None, signals: app.common.models.ConfidenceSignals, stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.5 | Lead | implemented |
+| AnswerComposer.refuse | `(self, *, question: str, reason: str, language: Literal['fr', 'ar'], closest: collections.abc.Sequence[app.common.models.RetrievedArticle], stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.6 | Lead | implemented |
+| AnswerComposer.clarification | `(self, *, question: str, analysis: app.common.models.Analysis, stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.5 | Lead | implemented |
+| AnswerComposer.retrieval_only | `(self, *, question: str, language: Literal['fr', 'ar'], retrieved: collections.abc.Sequence[app.common.models.RetrievedArticle], reason: str, stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.6 | Lead | implemented |
 
 ### app.f5_reasoning.confidence
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | ConfidenceScorer | `()` | F5.5 | Lead | implemented |
-| ConfidenceScorer.score | `(self, signals: app.common.models.ConfidenceSignals) -> app.common.models.ConfidenceDecision` | F5.5 | Lead | stub |
+| ConfidenceScorer.score | `(self, signals: app.common.models.ConfidenceSignals) -> app.common.models.ConfidenceDecision` | F5.5 | Lead | implemented |
 
 ### app.f5_reasoning.generator
 
@@ -793,10 +793,11 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| PipelineDeps | `(db_path: pathlib.Path, gateway: app.common.llm_gateway.LLMGateway, retriever: app.f4_retrieval.retriever.Retriever, version_manager: app.f3_versions.version_manager.VersionManager, ontology: app.f4_retrieval.ontology.OntologyService, graph: app.f4_retrieval.graph.GraphService, analyzer: app.f5_reasoning.query_analyzer.QueryAnalyzer, generator: app.f5_reasoning.generator.AnswerGenerator, verifier: app.f5_reasoning.verifier.CitationVerifier, composer: app.f5_reasoning.composer.AnswerComposer, scorer: app.f5_reasoning.confidence.ConfidenceScorer, rule_engine: app.f5_reasoning.rule_engine.RuleEngine) -> None` | F5.5 | Lead | implemented |
-| AnswerPipeline | `(deps: app.f5_reasoning.pipeline.PipelineDeps) -> None` | F5.5 | Lead | implemented |
-| AnswerPipeline.run | `(self, request: app.common.models.AskRequest, *, today: str \| None = None) -> app.common.models.Answer` | F5.5 | Lead | stub |
-| build_pipeline | `(settings: app.common.config.Settings \| None = None) -> app.f5_reasoning.pipeline.AnswerPipeline` | F5.5 | Lead | stub |
+| PipelineDeps | `(db_path: 'Path', gateway: 'LLMGateway', retriever: 'Retriever', version_manager: 'VersionManager', ontology: 'OntologyService', graph: 'GraphService', analyzer: 'QueryAnalyzer', generator: 'AnswerGenerator', verifier: 'CitationVerifier', composer: 'AnswerComposer', scorer: 'ConfidenceScorer', rule_engine: 'RuleEngine') -> None` | F5.5 | Lead | implemented |
+| AnswerPipeline | `(deps: 'PipelineDeps') -> 'None'` | F5.5 | Lead | implemented |
+| AnswerPipeline.run | `(self, request: 'AskRequest', *, today: 'str \| None' = None) -> 'Answer'` | F5.5 | Lead | implemented |
+| build_pipeline | `(settings: 'Settings \| None' = None) -> 'AnswerPipeline'` | F5.5 | Lead | implemented |
+| main | `(argv: 'list[str] \| None' = None) -> 'int'` | F5.5 | Lead | implemented |
 
 ### app.f5_reasoning.query_analyzer
 
@@ -820,6 +821,13 @@ extra='forbid'
 | normalize_for_match | `(text: str) -> str` | F5.3 | Anas | stub |
 | CitationVerifier | `(db_path: pathlib.Path) -> None` | F5.3 | Anas | implemented |
 | CitationVerifier.verify | `(self, generated: app.common.models.GeneratedAnswer, *, context: collections.abc.Sequence[app.common.models.ArticleVersionView], as_of: str, calc_outputs: collections.abc.Sequence[str] = (), attempt: int = 1) -> app.common.models.VerificationReport` | F5.3 | Anas | stub |
+
+### app.f7_eval.f7_3_testset
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| validate_test | `(test: dict) -> None` | F7.3 |  | implemented |
+| load_tests | `(path: str \| pathlib.Path) -> list[dict]` | F7.3 |  | implemented |
 
 ### app.f7_eval.metrics
 

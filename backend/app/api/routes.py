@@ -1,9 +1,11 @@
 """API route definitions for Jurideazor backend."""
 
-from typing import Any
+from pathlib import Path
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
+from app.api.deps import get_pipeline
 from app.api.schemas import (
     ArticleDetailResponse,
     EvalRunRequest,
@@ -11,7 +13,16 @@ from app.api.schemas import (
     ReviewItemsResponse,
 )
 from app.common.config import get_settings, resolve_db_path
+from app.common.db import connect
 from app.common.models import Answer, AskRequest, GraphData, ReviewItem, ReviewKind, RunReport
+from app.common.repository import (
+    fetch_article_versions,
+    fetch_text_relations_for_article,
+    fetch_version_views,
+    resolve_article_ref,
+)
+from app.common.temporal import parse_iso_date
+from app.f5_reasoning.pipeline import AnswerPipeline
 
 router = APIRouter()
 
@@ -47,14 +58,39 @@ def health_check() -> dict[str, Any]:
 # @tests   backend/tests/test_api_contract.py
 # @demo    make demo F=F5.5
 @router.post("/ask", response_model=Answer)
-def ask_question(body: AskRequest) -> Answer:
+def ask_question(
+    body: AskRequest,
+    pipeline: Annotated[AnswerPipeline, Depends(get_pipeline)],
+) -> Answer:
     """Answer a legal question with citations, timeline context and optional debug trace.
 
-    Inputs: AskRequest body with question, optional as_of_date, language and debug flag.
-    Outputs: Answer payload (currently 501 stub until F5.5 wiring lands).
-    Example: POST /api/ask -> 501 not implemented yet
+    Inputs: AskRequest body and injected AnswerPipeline dependency.
+    Outputs: Answer payload; strips StageTrace.data to {} unless body.debug is True.
+    Example: POST /api/ask -> 200 Answer
     """
-    raise HTTPException(status_code=501, detail="not implemented yet")
+    answer = pipeline.run(body)
+    if body.debug:
+        return answer
+    stripped = [trace.model_copy(update={"data": {}}) for trace in answer.stages]
+    return answer.model_copy(update={"stages": stripped})
+
+
+def _load_article_detail(db_path: Path, ref_key: str, number: str) -> ArticleDetailResponse:
+    """Query ordered article versions and incoming text relations for ref_key#number."""
+    if "#" in ref_key or "#" in number:
+        raise HTTPException(status_code=404, detail="unknown article")
+    ref = f"{ref_key}#{number}"
+    conn = connect(db_path)
+    try:
+        article_id = resolve_article_ref(conn, ref)
+        if article_id is None:
+            raise HTTPException(status_code=404, detail="unknown article")
+        v_ids = [int(row["id"]) for row in fetch_article_versions(conn, article_id)]
+        versions = fetch_version_views(conn, v_ids)
+        relations = fetch_text_relations_for_article(conn, article_id)
+        return ArticleDetailResponse(ref=ref, versions=versions, relations=relations, lookup=None)
+    finally:
+        conn.close()
 
 
 # @feature F6.2  get_article_detail - returns versions, relations and as-of lookup
@@ -66,13 +102,22 @@ def get_article_detail(
     number: str,
     as_of: str | None = None,
 ) -> ArticleDetailResponse:
-    """Return article versions, graph relations and optional as_of status for ref_key#number.
+    """Return article versions and incoming relations for ref_key#number.
 
-    Inputs: path ref_key and article number plus optional as_of ISO date query string.
-    Outputs: ArticleDetailResponse (currently 501 stub).
+    Inputs: path ref_key and article number plus optional as_of ISO date query string
+        (validated via parse_iso_date, currently unused until F3.3 VersionManager lands).
+    Outputs: ArticleDetailResponse with lookup=None.
     Example: GET /api/article/fake-law/33?as_of=2025-01-01
     """
-    raise HTTPException(status_code=501, detail="not implemented yet")
+    if as_of is not None:
+        try:
+            parse_iso_date(as_of)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    db_path = resolve_db_path(get_settings())
+    if not db_path.is_file():
+        raise HTTPException(status_code=503, detail="database not initialized")
+    return _load_article_detail(db_path, ref_key, number)
 
 
 # @feature F6.4  get_graph - exports legal text graph filtered by text and date
