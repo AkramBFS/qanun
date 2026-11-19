@@ -1,0 +1,12 @@
+{
+  "name": "JORADP (FAKE example)",
+  "base_url": "https://example.invalid",
+  "url_template_ar": "https://example.invalid/jo/ar/{year}/{filename}",
+  "url_template_fr": "https://example.invalid/jo/fr/{year}/{filename}",
+  "licence": "FAKE example licence summary for offline testing",
+  "terms_url": "https://example.invalid/terms",
+  "terms_checked_on": "2026-01-01",
+  "terms_summary": "FAKE terms check completed for synthetic offline testing only.",
+  "automatic_download_ok": true,
+  "notes": "FAKE example source config for tests and dry-run documentation."
+}

@@ -187,3 +187,75 @@ def test_llm_tuning_invalid_values(clean_llm_env: pytest.MonkeyPatch, name: str,
     clean_llm_env.setenv(name, raw)
     with pytest.raises(ValueError, match=name):
         get_settings()
+
+
+_COLLECT_ENV_VARS = (
+    "COLLECT_CONTACT",
+    "COLLECT_MIN_INTERVAL_S",
+    "COLLECT_MAX_RETRIES",
+    "COLLECT_TIMEOUT_S",
+    "TESSERACT_CMD",
+)
+
+_COLLECT_DEFAULTS = {
+    "collect_contact": "",
+    "collect_min_interval_s": 5.0,
+    "collect_max_retries": 2,
+    "collect_timeout_s": 60.0,
+    "tesseract_cmd": "",
+}
+
+
+@pytest.fixture
+def clean_collect_env(monkeypatch: pytest.MonkeyPatch):
+    """Remove collect/OCR variables and reset the get_settings cache around a test."""
+    for name in _COLLECT_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+    get_settings.cache_clear()
+    yield monkeypatch
+    get_settings.cache_clear()
+
+
+def test_collect_ocr_defaults(clean_collect_env: pytest.MonkeyPatch) -> None:
+    """Defaults of collect and OCR fields, from the dataclass and from the loader."""
+    for settings in (Settings(), get_settings()):
+        for field, expected in _COLLECT_DEFAULTS.items():
+            assert getattr(settings, field) == expected, field
+
+
+def test_collect_ocr_overrides(clean_collect_env: pytest.MonkeyPatch) -> None:
+    """Collect and OCR environment overrides are parsed with the right types."""
+    clean_collect_env.setenv("COLLECT_CONTACT", "team@example.invalid")
+    clean_collect_env.setenv("COLLECT_MIN_INTERVAL_S", "1.0")
+    clean_collect_env.setenv("COLLECT_MAX_RETRIES", "5")
+    clean_collect_env.setenv("COLLECT_TIMEOUT_S", "15.5")
+    clean_collect_env.setenv("TESSERACT_CMD", "/usr/bin/tesseract")
+    settings = get_settings()
+    assert settings.collect_contact == "team@example.invalid"
+    assert settings.collect_min_interval_s == 1.0
+    assert settings.collect_max_retries == 5
+    assert settings.collect_timeout_s == 15.5
+    assert settings.tesseract_cmd == "/usr/bin/tesseract"
+
+
+@pytest.mark.parametrize(
+    ("name", "raw"),
+    [
+        ("COLLECT_MIN_INTERVAL_S", "0.9"),
+        ("COLLECT_MIN_INTERVAL_S", "0"),
+        ("COLLECT_MIN_INTERVAL_S", "fast"),
+        ("COLLECT_MAX_RETRIES", "-1"),
+        ("COLLECT_MAX_RETRIES", "6"),
+        ("COLLECT_MAX_RETRIES", "1.5"),
+        ("COLLECT_TIMEOUT_S", "0"),
+        ("COLLECT_TIMEOUT_S", "-2"),
+        ("COLLECT_TIMEOUT_S", "later"),
+    ],
+)
+def test_collect_ocr_invalid_values(
+    clean_collect_env: pytest.MonkeyPatch, name: str, raw: str
+) -> None:
+    """Each invalid collect/OCR value raises ValueError naming the variable."""
+    clean_collect_env.setenv(name, raw)
+    with pytest.raises(ValueError, match=name):
+        get_settings()

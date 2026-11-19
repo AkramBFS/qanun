@@ -17,3 +17,16 @@ A manifest provides authoritative metadata about a corpus document:
 - `manifest_version` must be 1.
 - All date values must strictly adhere to ISO-8601 `YYYY-MM-DD` format.
 - `ref_key` values must be unique and match the regex `^[a-z0-9][a-z0-9-]*$`.
+
+## Collector Source Configs and Local Files
+
+- `joradp.sources.json`: Production source configuration used by `python tools/run.py collect`. Kept with `FILL` placeholders and `"automatic_download_ok": false` until the Lead records the verified URLs and terms check.
+- `joradp.sources.example.json`: Complete **FAKE** source configuration (`https://example.invalid`) used by automated tests and offline `--dry-run` checks.
+- `local_files.json`: Metadata mapping for non-issue PDFs already stored in `data/raw/` (used by `python tools/run.py register-local` alongside standard `A<YYYY><NNN>.pdf` / `F<YYYY><NNN>.pdf` files).
+
+### How to fill `joradp.sources.json` (Lead only)
+
+1. Open the official JORADP issue PDF link in your browser and copy the PDF URL.
+2. Set `base_url` to the `https://<host>` origin, and set `url_template_ar` / `url_template_fr` by replacing the year and PDF filename parts with `{year}` and `{filename}` (or `{number3}` / `{number}`).
+3. Read the site's terms of use and `robots.txt`, record `licence`, `terms_url`, `terms_summary`, and `terms_checked_on` (`YYYY-MM-DD`), then set `automatic_download_ok` to `true`.
+4. Set `COLLECT_CONTACT` in your local `.env` before running a real download.
