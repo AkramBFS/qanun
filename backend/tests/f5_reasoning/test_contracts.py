@@ -10,7 +10,9 @@ from app.common.llm_backends import FakeBackend
 from app.common.llm_gateway import LLMGateway
 from app.common.models import (
     Analysis,
+    Answer,
     AskRequest,
+    ConfidenceDecision,
     ConfidenceSignals,
     GeneratedAnswer,
     StageTrace,
@@ -121,8 +123,8 @@ def test_confidence_and_composer_contracts() -> None:
     )
 
 
-def test_composer_and_scorer_raises() -> None:
-    """Call ConfidenceScorer and AnswerComposer stubs and verify Lead owner errors."""
+def test_composer_and_scorer_contracts_return_models() -> None:
+    """Verify ConfidenceScorer and AnswerComposer return valid domain models."""
     sig = ConfidenceSignals(
         score_margin=0.1,
         verifier_passed=True,
@@ -135,9 +137,9 @@ def test_composer_and_scorer_raises() -> None:
     an = Analysis(question_language="fr", in_scope=True, difficulty="direct")
     ga = GeneratedAnswer(short_answer="s", explanation="e")
     comp = AnswerComposer()
-    for call in (
-        lambda: ConfidenceScorer().score(sig),
-        lambda: comp.compose(
+    assert isinstance(ConfidenceScorer().score(sig), ConfidenceDecision)
+    for out in (
+        comp.compose(
             question="q",
             analysis=an,
             generated=ga,
@@ -148,14 +150,13 @@ def test_composer_and_scorer_raises() -> None:
             signals=sig,
             stages=[],
         ),
-        lambda: comp.refuse(question="q", reason="r", language="fr", closest=[], stages=[]),
-        lambda: comp.clarification(question="q", analysis=an, stages=[]),
-        lambda: comp.retrieval_only(
-            question="q", language="fr", retrieved=[], reason="r", stages=[]
+        comp.refuse(question="q", reason="no_result", language="fr", closest=[], stages=[]),
+        comp.clarification(question="q", analysis=an, stages=[]),
+        comp.retrieval_only(
+            question="q", language="fr", retrieved=[], reason="retrieval_only", stages=[]
         ),
     ):
-        with pytest.raises(NotImplementedError, match="Lead"):
-            call()
+        assert isinstance(out, Answer)
 
 
 def test_pipeline_stages_deps_and_stubs(tmp_path: Path) -> None:
