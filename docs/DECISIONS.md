@@ -166,6 +166,22 @@ Renumbered from D-007 (duplicate number).
   6. *Plug-in path for teammates*: Teammates implement their locked contract methods (`QueryAnalyzer.analyze`, `OntologyService.expand`, `GraphService.expand`, `AnswerGenerator.generate`, `CitationVerifier.verify`, `RuleEngine.forward_chain`, `VersionManager`) in place; `AnswerPipeline.run` and `build_pipeline` automatically transition stages from `'skipped'` to `'ok'` without rewiring (`rank_by_norm` and `RuleEngine` remain explicitly skipped `'not wired yet'` until wired in the follow-up integration step).
 - **Consequences**: `POST /api/ask`, `GET /api/article/{ref_key}/{number}`, and `python tools/run.py ask` work immediately against SQLite with zero LLM or teammate-branch blockers, while enforcing strict non-hallucination and verification invariants.
 
+### D-015: Dense retrieval with BGE-M3 and hybrid fusion
+- **Status**: Accepted
+- **Context**: Keyword BM25 over FTS5 (`D-011`) misses lexical paraphrases and cross-phrasing queries (e.g. "renvoyer" vs "licenciement"). Feature F4.2 adds multilingual dense semantic retrieval and Feature F4.3 fuses BM25 and dense rankings via Reciprocal Rank Fusion without introducing orchestration frameworks or heavy mandatory test dependencies.
+- **Decision**:
+  1. *Article as retrieval unit*: Each `article_version` is embedded as a single vector rather than chunked sub-passages. `BAAI/bge-m3`'s long context window (`EMBED_MAX_LENGTH=1024` default, up to `8192`) avoids truncating all but the longest outlier articles, and `tools/colab/embed_corpus.py` prints token-length statistics (`max`, count above `max_length`, `mean`) before encoding so truncation is explicitly observed.
+  2. *Heading in embedded text (`v1` recipe)*: `embedding_text` prepends the deepest structural heading (`<last heading label>\n<normalised content>`) whenever `heading_path` is non-empty, giving short statutory articles the topical vocabulary of their title/chapter.
+  3. *Dense-only representation (no sparse or multi-vector)*: Only `BAAI/bge-m3`'s single dense 1024-d normalised embedding is used. SQLite FTS5 BM25 already supplies exact keyword and digit matching, and a single dense matrix keeps storage and dot-product scoring simple in pure NumPy.
+  4. *`float32` in SQLite, `fp16` `.npz` for team exchange*: `article_embedding` stores exact `float32` blobs (`dim * 4` bytes) for direct NumPy matrix multiplication, whereas `dump_embeddings_npz` and Colab export compressed `float16` `.npz` archives (halving size to stay under the 500 KB pre-commit gate) and `import_embeddings` re-normalises vectors back to unit `float32`.
+  5. *Matching by `(ref, content_hash)`*: Archives store canonical `<ref_key>#<number>` and `content_hash` rather than database primary keys; imports and read-only `.npz` fallbacks reject or mark unmatched any stale vector whose article text changed.
+  6. *Three ways to obtain vectors*: Teammates can import the committed `.npz` (`import-embeddings`), compute locally (`embed` with optional `backend/requirements-embed.txt`), or run `tools/colab/embed_corpus.py` on Colab GPU and import the result.
+  7. *Query embedding on CPU at query time*: `BgeM3Embedder` loads `sentence_transformers` lazily on first `encode()` (default `EMBED_DEVICE=cpu`, `EMBED_BATCH_SIZE=8`, no query prefix needed for `BAAI/bge-m3`), keeping `app.f4_retrieval.dense` import-clean (`numpy` not imported at module load).
+  8. *`HashingEmbedder` for tests*: Deterministic `blake2b` unigram+bigram feature hashing (`HashingEmbedder`) stands in for `BgeM3Embedder` in all unit tests and CI so tests stay 100% offline with zero model weights.
+  9. *RRF with `k=60` and `k_each = min(100, 3 * k)`*: `HybridRetriever` queries each child retriever with identical `as_of` and `languages` and `k_each = min(100, k * 3)`, then merges version IDs via `rrf_fuse(..., k=60, limit=k)` and unions `found_by`, `method_scores`, and `method_ranks`.
+  10. *Graceful degradation on `EmbeddingsMissing`*: When dense vectors are missing in SQLite and `.npz`, `DenseRetriever` raises `EmbeddingsMissing` with CLI instructions, and `HybridRetriever` catches `EmbeddingsMissing`, records `'dense'` in `self.skipped`, and returns BM25 results instead of failing.
+- **Consequences**: Automated tests and CI run offline without `torch` or `sentence-transformers`; dense + hybrid retrieval stays inspectable, deterministic, and resilient when embeddings are absent.
+
 ---
 
 ## Pending Decisions
