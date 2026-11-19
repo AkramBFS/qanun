@@ -753,7 +753,7 @@ extra='forbid'
 | --- | --- | --- | --- | --- |
 | rrf_fuse | `(rankings: collections.abc.Sequence[collections.abc.Sequence[int]], *, k: int = 60, limit: int \| None = None) -> list[tuple[int, float]]` | F4.3 |  | implemented |
 | HybridRetriever | `(retrievers: collections.abc.Sequence[app.f4_retrieval.retriever.Retriever], *, rrf_k: int = 60) -> None` | F4.3 | Lead | implemented |
-| HybridRetriever.search | `(self, query: str, *, as_of: str \| None = None, k: int = 10, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> list[app.common.models.RetrievedArticle]` | F4.3 | Lead | stub |
+| HybridRetriever.search | `(self, query: str, *, as_of: str \| None = None, k: int = 10, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> list[app.common.models.RetrievedArticle]` | F4.3 | Lead | implemented |
 
 ### app.f4_retrieval.graph
 
