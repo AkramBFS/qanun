@@ -10,7 +10,10 @@ from app.common.migrate import db_init
 from app.common.repository import (
     article_ref,
     content_hash,
+    count_article_embeddings,
+    count_embeddings_by_model,
     count_rows,
+    delete_article_embeddings,
     delete_source_document,
     fetch_article_versions,
     fetch_text_relations_for_article,
@@ -25,6 +28,7 @@ from app.common.repository import (
     insert_structural_unit,
     insert_text_relation,
     list_version_ids,
+    list_version_keys,
     llm_cache_all,
     llm_cache_get,
     llm_cache_insert_if_absent,
@@ -33,8 +37,10 @@ from app.common.repository import (
     llm_call_stats,
     llm_real_call_total,
     llm_usage_since,
+    load_article_embeddings,
     rebuild_fts,
     resolve_article_ref,
+    upsert_article_embedding,
 )
 
 
@@ -885,3 +891,71 @@ def test_fetch_text_relations_for_article_filters_joins_and_orders(
     assert rels[1].from_ref_key == "fake-other" and rels[1].to_ref_key == "fake-base"
     assert rels[1].to_article_ref is None
     assert fetch_text_relations_for_article(repo_db, 999999) == []
+
+
+def test_list_version_keys_order_filters_and_hash(db_path: Path) -> None:
+    """Verify list_version_keys returns (vid, ref, lang, hash) in order and validates filters."""
+    conn = connect(db_path)
+    try:
+        _, ar_ids = _seed_ar_fake_law(conn)
+        fr_ids = _seed_fr_default_law(conn)
+        conn.commit()
+        all_keys = list_version_keys(conn)
+        assert all_keys == [
+            (ar_ids["33"], "fake-ar-law#33", "ar", content_hash("v33")),
+            (ar_ids["33 bis"], "fake-ar-law#33 bis", "ar", content_hash("v33bis")),
+            (fr_ids["v1"], "fake-law#73-1", "fr", content_hash("old")),
+            (fr_ids["v2"], "fake-law#73-1", "fr", content_hash("new")),
+        ]
+        assert list_version_keys(conn, languages=["fr"]) == all_keys[2:]
+        assert list_version_keys(conn, languages=("ar",)) == all_keys[:2]
+        with pytest.raises(ValueError, match="languages"):
+            list_version_keys(conn, languages=[])
+    finally:
+        conn.close()
+
+
+def test_article_embedding_crud(db_path: Path) -> None:
+    """Verify upsert, overwrite, load order, count and delete on article_embedding."""
+    conn = connect(db_path)
+    try:
+        fr_ids = _seed_fr_default_law(conn)
+        _, ar_ids = _seed_ar_fake_law(conn)
+        conn.commit()
+        v1, v2, v_ar = fr_ids["v1"], fr_ids["v2"], ar_ids["33"]
+        assert count_article_embeddings(conn, "fake-m") == 0
+        assert load_article_embeddings(conn, "fake-m") == []
+        assert count_embeddings_by_model(conn) == []
+        b1, b2, b_ar = b"\x01" * 16, b"\x02" * 16, b"\x03" * 16
+        upsert_article_embedding(conn, version_id=v2, model="fake-m", dim=4, vector=b2)
+        upsert_article_embedding(conn, version_id=v1, model="fake-m", dim=4, vector=b1)
+        upsert_article_embedding(conn, version_id=v_ar, model="other-m", dim=2, vector=b"\x04" * 8)
+        conn.commit()
+        assert count_article_embeddings(conn, "fake-m") == 2
+        assert load_article_embeddings(conn, "fake-m") == sorted([(v1, b1), (v2, b2)])
+        assert count_embeddings_by_model(conn) == [("fake-m", 4, 2), ("other-m", 2, 1)]
+        upsert_article_embedding(conn, version_id=v1, model="fake-m", dim=4, vector=b_ar)
+        conn.commit()
+        assert dict(load_article_embeddings(conn, "fake-m"))[v1] == b_ar
+        assert delete_article_embeddings(conn, "fake-m") == 2
+        conn.commit()
+        assert count_article_embeddings(conn, "fake-m") == 0
+        assert count_article_embeddings(conn, "other-m") == 1
+    finally:
+        conn.close()
+
+
+def test_article_embedding_validation(db_path: Path) -> None:
+    """Verify upsert_article_embedding rejects mismatched byte length and non-positive dim."""
+    conn = connect(db_path)
+    try:
+        v1 = _seed_fr_default_law(conn)["v1"]
+        conn.commit()
+        with pytest.raises(ValueError, match="dim \\* 4"):
+            upsert_article_embedding(
+                conn, version_id=v1, model="fake-m", dim=4, vector=b"\x00" * 12
+            )
+        with pytest.raises(ValueError, match="positive integer"):
+            upsert_article_embedding(conn, version_id=v1, model="fake-m", dim=0, vector=b"")
+    finally:
+        conn.close()

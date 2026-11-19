@@ -1125,3 +1125,140 @@ def fetch_text_relations_for_article(
             )
         )
     return views
+
+
+# @feature X2  list_version_keys - lists article version ids with ref, language and hash
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def list_version_keys(
+    conn: sqlite3.Connection,
+    *,
+    languages: Sequence[str] | None = None,
+) -> list[tuple[int, str, str, str]]:
+    """List (version_id, ref, language, content_hash) ordered like list_version_ids.
+
+    Inputs: open SQLite connection and optional non-empty language sequence.
+    Outputs: list of (version_id, ref, language, content_hash). ValueError on empty languages.
+    Example: list_version_keys(conn, languages=['fr'])
+    """
+    where, params = "", []
+    if languages is not None:
+        seq = list(languages)
+        if not seq:
+            raise ValueError("languages filter must not be empty; use None for no filter")
+        ph = ",".join("?" for _ in seq)
+        where, params = f" WHERE COALESCE(sd.language, 'fr') IN ({ph})", seq
+    sql = (
+        "SELECT av.id AS version_id, lt.ref_key, a.number, "
+        "COALESCE(sd.language, 'fr') AS language, av.content_hash "
+        "FROM article_version av JOIN article a ON av.article_id = a.id "
+        "JOIN legal_text lt ON a.legal_text_id = lt.id "
+        "LEFT JOIN source_document sd ON lt.source_document_id = sd.id"
+        f"{where} ORDER BY lt.id ASC, a.order_idx ASC, av.id ASC;"
+    )
+    rows = conn.execute(sql, params).fetchall()
+    return [
+        (
+            int(r["version_id"]),
+            format_article_ref(str(r["ref_key"]), str(r["number"])),
+            str(r["language"]),
+            str(r["content_hash"]),
+        )
+        for r in rows
+    ]
+
+
+# @feature X2  upsert_article_embedding - inserts or updates one float32 vector blob
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def upsert_article_embedding(
+    conn: sqlite3.Connection,
+    *,
+    version_id: int,
+    model: str,
+    dim: int,
+    vector: bytes,
+) -> None:
+    """Insert or update an article_embedding row. The caller commits.
+
+    Inputs: connection, version_id, model name, vector dim, float32 bytes of length dim * 4.
+    Outputs: None. Raises ValueError if dim <= 0 or len(vector) != dim * 4.
+    Example: upsert_article_embedding(conn, version_id=1, model='m', dim=2, vector=b'\\x00'*8)
+    """
+    if isinstance(dim, bool) or dim <= 0:
+        raise ValueError(f"dim must be a positive integer, got {dim!r}")
+    if len(vector) != dim * 4:
+        raise ValueError(f"vector byte length {len(vector)} does not match dim * 4 ({dim * 4})")
+    conn.execute(
+        "INSERT INTO article_embedding (article_version_id, model, dim, vector) "
+        "VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(article_version_id, model) "
+        "DO UPDATE SET dim = excluded.dim, vector = excluded.vector;",
+        (version_id, model, dim, bytes(vector)),
+    )
+
+
+# @feature X2  load_article_embeddings - loads stored vector blobs for one model
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def load_article_embeddings(conn: sqlite3.Connection, model: str) -> list[tuple[int, bytes]]:
+    """Return (version_id, vector) pairs for model ordered by version_id ascending.
+
+    Inputs: open SQLite connection and model identifier string.
+    Outputs: list of (version_id, vector bytes) tuples ordered by article_version_id.
+    Example: load_article_embeddings(conn, 'BAAI/bge-m3')
+    """
+    rows = conn.execute(
+        "SELECT article_version_id, vector FROM article_embedding "
+        "WHERE model = ? ORDER BY article_version_id ASC;",
+        (model,),
+    ).fetchall()
+    return [(int(row["article_version_id"]), bytes(row["vector"])) for row in rows]
+
+
+# @feature X2  count_article_embeddings - counts stored embedding rows for one model
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def count_article_embeddings(conn: sqlite3.Connection, model: str) -> int:
+    """Count rows in article_embedding matching model.
+
+    Inputs: open SQLite connection and model identifier string.
+    Outputs: integer row count.
+    Example: count_article_embeddings(conn, 'BAAI/bge-m3')
+    """
+    row = conn.execute(
+        "SELECT COUNT(*) FROM article_embedding WHERE model = ?;",
+        (model,),
+    ).fetchone()
+    return int(row[0])
+
+
+# @feature X2  delete_article_embeddings - deletes stored embedding rows for one model
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def delete_article_embeddings(conn: sqlite3.Connection, model: str) -> int:
+    """Delete article_embedding rows for model and return count deleted. The caller commits.
+
+    Inputs: open SQLite connection and model identifier string.
+    Outputs: integer count of deleted rows.
+    Example: delete_article_embeddings(conn, 'BAAI/bge-m3')
+    """
+    cur = conn.execute("DELETE FROM article_embedding WHERE model = ?;", (model,))
+    return int(cur.rowcount)
+
+
+# @feature X2  count_embeddings_by_model - aggregates stored embedding counts per model
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def count_embeddings_by_model(conn: sqlite3.Connection) -> list[tuple[str, int, int]]:
+    """Return (model, dim, count) tuples from article_embedding ordered by model and dim.
+
+    Inputs: open SQLite connection.
+    Outputs: sorted list of (model, dim, row_count) tuples.
+    Example: count_embeddings_by_model(conn)
+    """
+    rows = conn.execute(
+        "SELECT model, dim, COUNT(*) AS cnt "
+        "FROM article_embedding GROUP BY model, dim ORDER BY model ASC, dim ASC;"
+    ).fetchall()
+    return [(str(row["model"]), int(row["dim"]), int(row["cnt"])) for row in rows]

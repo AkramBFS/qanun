@@ -44,6 +44,9 @@ class Settings:
         tesseract_cmd: Optional path to the Tesseract executable (empty uses PATH).
         pipeline_min_top_score: Minimum top retrieval score (>= 0; 0 disables threshold).
         pipeline_context_articles: Maximum retrieved articles passed into generation (1 to 10).
+        embed_device: Device for local dense embedder ('cpu' or 'cuda').
+        embed_max_length: Maximum token cap for dense embedder (128 to 8192).
+        embed_batch_size: Batch size for local dense embedder (1 to 64).
 
     Outputs:
         Configured Settings instance.
@@ -76,6 +79,9 @@ class Settings:
     tesseract_cmd: str = ""
     pipeline_min_top_score: float = 0.0
     pipeline_context_articles: int = 5
+    embed_device: str = "cpu"
+    embed_max_length: int = 1024
+    embed_batch_size: int = 8
 
     # @feature X3  masked_groq_api_key - returns a masked representation of the API key
     # @tests   backend/tests/test_config.py
@@ -233,6 +239,19 @@ def _load_pipeline_settings() -> dict[str, object]:
     }
 
 
+def _load_embed_settings() -> dict[str, object]:
+    """Read and validate dense embedding settings from environment variables.
+
+    Inputs: none (reads os.environ). Outputs: dict of Settings fields.
+    Example: _load_embed_settings()["embed_device"] -> 'cpu'
+    """
+    return {
+        "embed_device": _env_choice("EMBED_DEVICE", "cpu", choices=("cpu", "cuda")),
+        "embed_max_length": _env_int("EMBED_MAX_LENGTH", 1024, low=128, high=8192),
+        "embed_batch_size": _env_int("EMBED_BATCH_SIZE", 8, low=1, high=64),
+    }
+
+
 # @feature X3  get_settings - loads and caches application settings
 # @tests   backend/tests/test_config.py
 # @demo    make demo F=X3
@@ -259,6 +278,7 @@ def get_settings() -> Settings:
         **_load_llm_limits(),  # type: ignore[arg-type]
         **_load_collect_settings(),  # type: ignore[arg-type]
         **_load_pipeline_settings(),  # type: ignore[arg-type]
+        **_load_embed_settings(),  # type: ignore[arg-type]
     )
 
 

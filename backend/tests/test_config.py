@@ -317,3 +317,68 @@ def test_pipeline_settings_invalid_values(
     clean_pipeline_env.setenv(name, raw)
     with pytest.raises(ValueError, match=name):
         get_settings()
+
+
+_EMBED_ENV_VARS = ("EMBED_DEVICE", "EMBED_MAX_LENGTH", "EMBED_BATCH_SIZE")
+_EMBED_DEFAULTS = {"embed_device": "cpu", "embed_max_length": 1024, "embed_batch_size": 8}
+
+
+@pytest.fixture
+def clean_embed_env(monkeypatch: pytest.MonkeyPatch):
+    """Remove dense embedding variables and reset get_settings cache around a test."""
+    for name in _EMBED_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+    get_settings.cache_clear()
+    yield monkeypatch
+    get_settings.cache_clear()
+
+
+def test_embed_settings_defaults(clean_embed_env: pytest.MonkeyPatch) -> None:
+    """Defaults of embedding settings fields, from Settings() and get_settings()."""
+    for settings in (Settings(), get_settings()):
+        for field, expected in _EMBED_DEFAULTS.items():
+            assert getattr(settings, field) == expected, field
+
+
+def test_embed_settings_overrides(clean_embed_env: pytest.MonkeyPatch) -> None:
+    """Embedding environment overrides and valid boundary integers parse cleanly."""
+    clean_embed_env.setenv("EMBED_DEVICE", "CUDA")
+    clean_embed_env.setenv("EMBED_MAX_LENGTH", "8192")
+    clean_embed_env.setenv("EMBED_BATCH_SIZE", "64")
+    settings = get_settings()
+    assert settings.embed_device == "cuda"
+    assert settings.embed_max_length == 8192
+    assert settings.embed_batch_size == 64
+
+    get_settings.cache_clear()
+    clean_embed_env.setenv("EMBED_DEVICE", "cpu")
+    clean_embed_env.setenv("EMBED_MAX_LENGTH", "128")
+    clean_embed_env.setenv("EMBED_BATCH_SIZE", "1")
+    low = get_settings()
+    assert low.embed_device == "cpu"
+    assert low.embed_max_length == 128
+    assert low.embed_batch_size == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "raw"),
+    [
+        ("EMBED_DEVICE", "mps"),
+        ("EMBED_DEVICE", "gpu"),
+        ("EMBED_MAX_LENGTH", "127"),
+        ("EMBED_MAX_LENGTH", "8193"),
+        ("EMBED_MAX_LENGTH", "512.5"),
+        ("EMBED_MAX_LENGTH", "big"),
+        ("EMBED_BATCH_SIZE", "0"),
+        ("EMBED_BATCH_SIZE", "65"),
+        ("EMBED_BATCH_SIZE", "4.2"),
+        ("EMBED_BATCH_SIZE", "eight"),
+    ],
+)
+def test_embed_settings_invalid_values(
+    clean_embed_env: pytest.MonkeyPatch, name: str, raw: str
+) -> None:
+    """Each invalid embedding setting raises ValueError naming the variable."""
+    clean_embed_env.setenv(name, raw)
+    with pytest.raises(ValueError, match=name):
+        get_settings()

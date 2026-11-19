@@ -1,0 +1,2 @@
+# Optional dependencies for real local BGE-M3 dense embeddings (not required for tests or CI).
+sentence-transformers==6.3.0

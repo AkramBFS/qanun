@@ -701,6 +701,17 @@ extra='forbid'
 | Bm25Retriever.search | `(self, query: str, *, as_of: str \| None = None, k: int = 10, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> list[app.common.models.RetrievedArticle]` | F4.1 | Lead | implemented |
 | main | `(argv: list[str] \| None = None) -> int` | F4.1 | Lead | implemented |
 
+### app.f4_retrieval.common
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| validate_search_args | `(as_of: 'str \| None', k: 'int', languages: 'tuple[Language, ...] \| None') -> 'str'` | F4.1 | Lead | implemented |
+| filter_candidates | `(candidates: 'Sequence[tuple[int, float]]', views_by_id: 'Mapping[int, ArticleVersionView]', *, as_of: 'str', languages: 'tuple[Language, ...] \| None', version_manager: 'VersionManager \| None') -> 'list[tuple[ArticleVersionView, float]]'` | F4.1 | Lead | implemented |
+| make_snippet | `(content: 'str', max_chars: 'int' = 240) -> 'str'` | F4.1 | Lead | implemented |
+| to_retrieved_article | `(view: 'ArticleVersionView', score: 'float', rank: 'int', *, method: 'str') -> 'RetrievedArticle'` | F4.1 | Lead | implemented |
+| build_results | `(method: 'str', ranked: 'Sequence[tuple[int, float]]', views: 'Mapping[int, ArticleVersionView]', *, as_of: 'str', languages: 'tuple[Language, ...] \| None', version_manager: 'VersionManager \| None', k: 'int') -> 'list[RetrievedArticle]'` | F4.1 | Lead | implemented |
+| format_result_line | `(res: 'RetrievedArticle', *, show_found_by: 'bool' = False) -> 'str'` | F4.1 | Lead | implemented |
+
 ### app.f4_retrieval.dense
 
 | Class or function | Signature | Feature | Owner | Status |
