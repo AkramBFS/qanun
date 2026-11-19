@@ -290,9 +290,45 @@ def cmd_llm_ask(args: list[str]) -> int:
 
 
 def cmd_search(args: list[str]) -> int:
-    """Run BM25 keyword search CLI (F4.1)."""
+    """Run unified retrieval search CLI across BM25, dense and hybrid (F4.1-F4.3)."""
     py = str(get_venv_python())
-    return run_command([py, "-m", "app.f4_retrieval.bm25", *args])
+    return run_command([py, "-m", "app.f4_retrieval.search_cli", *args])
+
+
+def cmd_export_articles(args: list[str]) -> int:
+    """Export article texts as JSONL for external dense embedding (F4.2)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f4_retrieval.dense", "export", *args])
+
+
+def cmd_embed(args: list[str]) -> int:
+    """Compute and store dense embeddings locally using BGE-M3 (F4.2)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f4_retrieval.dense", "embed", *args])
+
+
+def cmd_dump_embeddings(args: list[str]) -> int:
+    """Export stored dense embeddings from SQLite to fp16 .npz archive (F4.2)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f4_retrieval.dense", "dump", *args])
+
+
+def cmd_import_embeddings(args: list[str]) -> int:
+    """Import fp16 .npz dense embeddings into SQLite (F4.2)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f4_retrieval.dense", "import", *args])
+
+
+def cmd_embed_stats(args: list[str]) -> int:
+    """Print version and stored dense embedding statistics (F4.2)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f4_retrieval.dense", "stats", *args])
+
+
+def cmd_retrieval_compare(args: list[str]) -> int:
+    """Compare BM25, dense and hybrid retrieval on annotated questions (F4.6)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f4_retrieval.compare", *args])
 
 
 def cmd_ask(args: list[str]) -> int:
@@ -362,6 +398,12 @@ COMMANDS = {
     "llm-stats": cmd_llm_stats,
     "llm-ask": cmd_llm_ask,
     "search": cmd_search,
+    "export-articles": cmd_export_articles,
+    "embed": cmd_embed,
+    "dump-embeddings": cmd_dump_embeddings,
+    "import-embeddings": cmd_import_embeddings,
+    "embed-stats": cmd_embed_stats,
+    "retrieval-compare": cmd_retrieval_compare,
     "ask": cmd_ask,
     "llm-baseline": cmd_llm_baseline,
     "llm-cache-export": cmd_llm_cache_export,

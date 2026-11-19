@@ -31,6 +31,7 @@ from app.common.repository import (
     list_version_keys,
     load_article_embeddings,
 )
+from app.f4_retrieval import dense as dense_mod
 from app.f4_retrieval.dense import (
     TEXT_RECIPE_VERSION,
     BgeM3Embedder,
@@ -688,3 +689,94 @@ def test_bge_m3_thread_safety_and_make_embedder(monkeypatch: pytest.MonkeyPatch)
 
     configured = make_embedder(Settings(embed_device="cuda", embed_max_length=2048))
     assert configured.device == "cuda" and configured.max_length == 2048
+
+
+def test_dense_cli_export_embed_stats(
+    fake_dense_db: tuple[Path, dict[str, int]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify dense CLI export, stats, and embed (--limit and full) on FAKE DB."""
+    src_db, _ = fake_dense_db
+    embedder = HashingEmbedder(32)
+    monkeypatch.setattr(dense_mod, "_make_embedder", lambda: embedder)
+    monkeypatch.setenv("DB_PATH", str(src_db))
+    get_settings.cache_clear()
+    try:
+        jsonl_out = tmp_path / "articles.jsonl"
+        assert dense_mod.main(["export", "--out", str(jsonl_out)]) == 0
+        assert "Exported 13 article(s)" in capsys.readouterr().out
+        assert len(jsonl_out.read_text(encoding="utf-8").splitlines()) == 13
+
+        assert dense_mod.main(["stats"]) == 0
+        stats_empty = capsys.readouterr().out
+        assert "versions=13" in stats_empty and "no embeddings stored" in stats_empty
+
+        assert dense_mod.main(["embed", "--batch-size", "4", "--limit", "5"]) == 0
+        assert "Embedded 5 article(s)" in capsys.readouterr().out
+        assert dense_mod.main(["embed", "--batch-size", "8"]) == 0
+        assert "Embedded 13 article(s)" in capsys.readouterr().out
+    finally:
+        get_settings.cache_clear()
+
+
+def test_dense_cli_dump_and_import(
+    fake_dense_db: tuple[Path, dict[str, int]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify dense CLI dump, stats after embed, and import into a fresh FAKE DB."""
+    src_db, _ = fake_dense_db
+    embedder = HashingEmbedder(32)
+    monkeypatch.setattr(dense_mod, "_make_embedder", lambda: embedder)
+    monkeypatch.setenv("DB_PATH", str(src_db))
+    get_settings.cache_clear()
+    try:
+        assert dense_mod.main(["embed", "--batch-size", "8"]) == 0
+        capsys.readouterr()
+        npz_out = tmp_path / "vecs.npz"
+        assert dense_mod.main(["dump", "--out", str(npz_out)]) == 0
+        assert "Dumped 13 embedding(s)" in capsys.readouterr().out
+        assert dense_mod.main(["stats"]) == 0
+        assert f"model={embedder.name} | dim=32 | count=13" in capsys.readouterr().out
+
+        fresh_db, _ = _build_fake_dense_db(tmp_path / "cli_fresh")
+        monkeypatch.setenv("DB_PATH", str(fresh_db))
+        get_settings.cache_clear()
+        assert dense_mod.main(["import", "--in", str(npz_out)]) == 0
+        imp_out = capsys.readouterr().out
+        assert "written=13, unmatched_rows=0, versions_without_vector=0, total_rows=13" in imp_out
+    finally:
+        get_settings.cache_clear()
+
+
+def test_dense_cli_missing_db_and_errors(
+    fake_dense_db: tuple[Path, dict[str, int]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify dense CLI returns 2 on missing DB, empty dump, and missing import file."""
+    src_db, _ = fake_dense_db
+    monkeypatch.setattr(dense_mod, "_make_embedder", lambda: HashingEmbedder(32))
+    monkeypatch.setenv("DB_PATH", str(src_db))
+    get_settings.cache_clear()
+    try:
+        assert dense_mod.main(["dump", "--out", str(tmp_path / "no.npz")]) == 2
+        assert "No embeddings" in capsys.readouterr().out
+        assert dense_mod.main(["import", "--in", str(tmp_path / "absent.npz")]) == 2
+        assert "not found" in capsys.readouterr().out
+        assert dense_mod.main(["embed", "--batch-size", "0"]) == 2
+        assert "batch_size" in capsys.readouterr().out
+    finally:
+        get_settings.cache_clear()
+
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "nope.sqlite"))
+    get_settings.cache_clear()
+    try:
+        assert dense_mod.main(["stats"]) == 2
+        assert "database not found" in capsys.readouterr().out
+    finally:
+        get_settings.cache_clear()

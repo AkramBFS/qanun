@@ -2,24 +2,29 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import importlib
 import json
 import os
 import re
 import sqlite3
+import sys
 import threading
+import time
 import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
-from app.common.config import Settings, get_settings
+from app.common.config import Settings, get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.models import ArticleVersionView, Language, RetrievedArticle
 from app.common.repository import (
     count_article_embeddings,
+    count_embeddings_by_model,
+    count_rows,
     fetch_version_views,
     list_version_ids,
     list_version_keys,
@@ -696,3 +701,142 @@ def import_embeddings(db_path: Path, npz_path: Path, *, model_name: str) -> int:
     Example: import_embeddings(Path("corp.sqlite"), Path("vecs.npz"), model_name="BAAI/bge-m3")
     """
     return import_embeddings_report(db_path, npz_path, model_name=model_name).written
+
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_DEFAULT_JSONL_PATH = _REPO_ROOT / "data" / "interim" / "articles_for_embedding.jsonl"
+_DEFAULT_NPZ_PATH = _REPO_ROOT / "data" / "embeddings" / "bge-m3.npz"
+
+
+def _make_embedder() -> TextEmbedder:
+    """Create the default dense embedder from Settings (test monkeypatch hook)."""
+    return make_embedder(get_settings())
+
+
+def _parse_dense_cli(argv: list[str] | None) -> argparse.Namespace:
+    """Parse CLI sub-commands for F4.2 dense embedding export/embed/dump/import/stats."""
+    parser = argparse.ArgumentParser(prog="python -m app.f4_retrieval.dense")
+    sub = parser.add_subparsers(dest="command", required=True)
+    p_exp = sub.add_parser("export", help="Export articles as JSONL")
+    p_exp.add_argument("--out", type=Path, default=_DEFAULT_JSONL_PATH)
+    p_emb = sub.add_parser("embed", help="Compute and store corpus embeddings")
+    p_emb.add_argument("--device", choices=("cpu", "cuda"), default=None)
+    p_emb.add_argument("--batch-size", type=int, default=None)
+    p_emb.add_argument("--limit", type=int, default=None)
+    p_dump = sub.add_parser("dump", help="Dump stored embeddings to fp16 .npz")
+    p_dump.add_argument("--out", type=Path, default=_DEFAULT_NPZ_PATH)
+    p_imp = sub.add_parser("import", help="Import fp16 .npz embeddings into SQLite")
+    p_imp.add_argument("--in", dest="in_path", type=Path, default=_DEFAULT_NPZ_PATH)
+    sub.add_parser("stats", help="Print version and stored embedding counts")
+    return parser.parse_args(argv)
+
+
+def _cli_embed(db_path: Path, ns: argparse.Namespace) -> int:
+    """Execute the 'embed' CLI sub-command with periodic progress and timing."""
+    cfg = get_settings()
+    batch_size = ns.batch_size if ns.batch_size is not None else cfg.embed_batch_size
+    if not 1 <= batch_size <= 64:
+        print(f"batch_size must be between 1 and 64, got {batch_size}")
+        return 2
+    if ns.limit is not None and ns.limit < 1:
+        print(f"limit must be >= 1, got {ns.limit}")
+        return 2
+    embedder = _make_embedder()
+    if ns.device is not None and hasattr(embedder, "device"):
+        embedder.device = ns.device
+    last_bucket = 0
+
+    def _on_progress(done: int, total: int) -> None:
+        nonlocal last_bucket
+        bucket = done // 20
+        if done == total or bucket > last_bucket:
+            last_bucket = bucket
+            print(f"Embedded {done}/{total} article(s)")
+
+    t0 = time.perf_counter()
+    try:
+        written = embed_corpus(
+            db_path, embedder, batch_size=batch_size, limit=ns.limit, progress=_on_progress
+        )
+    except EmbedderUnavailable as exc:
+        print(str(exc))
+        return 2
+    print(f"Embedded {written} article(s) in {time.perf_counter() - t0:.2f}s")
+    return 0
+
+
+def _cli_dump_or_import(db_path: Path, ns: argparse.Namespace) -> int:
+    """Execute 'dump' or 'import' CLI sub-command."""
+    model_name = _make_embedder().name
+    if ns.command == "dump":
+        try:
+            count = dump_embeddings_npz(
+                db_path, ns.out, model_name=model_name, max_length=get_settings().embed_max_length
+            )
+        except ValueError as exc:
+            print(str(exc))
+            return 2
+        print(f"Dumped {count} embedding(s) to {ns.out}")
+        return 0
+    if not ns.in_path.is_file():
+        print(f"embedding archive not found: {ns.in_path}")
+        return 2
+    try:
+        rep = import_embeddings_report(db_path, ns.in_path, model_name=model_name)
+    except ValueError as exc:
+        print(str(exc))
+        return 2
+    print(
+        f"Imported: written={rep.written}, unmatched_rows={rep.unmatched_rows}, "
+        f"versions_without_vector={rep.versions_without_vector}, total_rows={rep.total_rows}"
+    )
+    return 0
+
+
+def _cli_stats(db_path: Path) -> int:
+    """Print article_version count and stored embedding counts per model."""
+    conn = connect(db_path)
+    try:
+        versions = count_rows(conn, "article_version")
+        rows = count_embeddings_by_model(conn)
+    finally:
+        conn.close()
+    print(f"versions={versions}")
+    if not rows:
+        print("no embeddings stored")
+        return 0
+    for model, dim, cnt in rows:
+        print(f"model={model} | dim={dim} | count={cnt}")
+    return 0
+
+
+# @feature F4.2  main - CLI entry point for dense embedding export, embed, dump, import, stats
+# @tests   backend/tests/f4_retrieval/test_dense.py
+# @demo    make demo F=F4.2
+def main(argv: list[str] | None = None) -> int:
+    """Run F4.2 dense embedding sub-commands against the configured SQLite database.
+
+    Owner: Lead. Feature F4.2.
+    Inputs: Optional CLI argument list (defaults to sys.argv[1:]). Outputs: exit code 0 or 2.
+    Example: main(["stats"])
+    """
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    ns = _parse_dense_cli(argv)
+    db_path = resolve_db_path(get_settings())
+    if not db_path.is_file():
+        print("database not found: run python tools/run.py db-init and db-load")
+        return 2
+    if ns.command == "export":
+        count = export_articles_jsonl(db_path, ns.out)
+        print(f"Exported {count} article(s) to {ns.out}")
+        return 0
+    if ns.command == "embed":
+        return _cli_embed(db_path, ns)
+    if ns.command in ("dump", "import"):
+        return _cli_dump_or_import(db_path, ns)
+    return _cli_stats(db_path)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

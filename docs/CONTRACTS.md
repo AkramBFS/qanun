@@ -712,6 +712,12 @@ extra='forbid'
 | build_results | `(method: 'str', ranked: 'Sequence[tuple[int, float]]', views: 'Mapping[int, ArticleVersionView]', *, as_of: 'str', languages: 'tuple[Language, ...] \| None', version_manager: 'VersionManager \| None', k: 'int') -> 'list[RetrievedArticle]'` | F4.1 | Lead | implemented |
 | format_result_line | `(res: 'RetrievedArticle', *, show_found_by: 'bool' = False) -> 'str'` | F4.1 | Lead | implemented |
 
+### app.f4_retrieval.compare
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| main | `(argv: 'list[str] \| None' = None) -> 'int'` | F4.6 | Lead | implemented |
+
 ### app.f4_retrieval.dense
 
 | Class or function | Signature | Feature | Owner | Status |
@@ -735,6 +741,7 @@ extra='forbid'
 | dump_embeddings_npz | `(db_path: 'Path', out_path: 'Path', *, model_name: 'str', max_length: 'int' = 1024) -> 'int'` | F4.2 | Lead | implemented |
 | import_embeddings_report | `(db_path: 'Path', npz_path: 'Path', *, model_name: 'str') -> 'ImportReport'` | F4.2 | Lead | implemented |
 | import_embeddings | `(db_path: 'Path', npz_path: 'Path', *, model_name: 'str') -> 'int'` | F4.2 | Lead | implemented |
+| main | `(argv: 'list[str] \| None' = None) -> 'int'` | F4.2 | Lead | implemented |
 
 ### app.f4_retrieval.f4_6_metrics
 
@@ -778,6 +785,12 @@ extra='forbid'
 | --- | --- | --- | --- | --- |
 | Retriever | `(*args, **kwargs)` | F4.1-F4.3 | Lead | implemented |
 | Retriever.search | `(self, query: str, *, as_of: str \| None = None, k: int = 10, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> list[app.common.models.RetrievedArticle]` | F4.1-F4.3 |  | protocol |
+
+### app.f4_retrieval.search_cli
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| main | `(argv: 'list[str] \| None' = None) -> 'int'` | F4.1 | Lead | implemented |
 
 ### app.f5_reasoning.calculator
 
