@@ -1,28 +1,37 @@
 # F7 Evaluation
 
 ## Purpose
-Manages curated benchmark test questions and ground-truth citations, runs offline evaluation pipelines, computes retrieval and generation accuracy metrics, and exports benchmark report tables.
+Manages curated benchmark test questions and ground-truth citations, validates and loads test set JSON files, runs offline evaluation pipelines, computes retrieval and generation accuracy metrics, and exports benchmark report tables.
 
 ## Input
-TODO
+- JSON benchmark test set files containing arrays of test question dictionaries (`id`, `question`, `level`, `expected_version_ids`, `as_of_date`, `should_refuse`, optional `expected_answer`).
+- Annotated questions in CSV format (`load_questions_csv`).
 
 ## Output
-TODO
+- Validated test question dictionaries (`f7_3_testset.py`).
+- Evaluation run outcomes, execution metrics, and comparison tables.
 
 ## Key functions
-TODO
+- `# @feature F7.3  validate_test - validates structure and fields of a test question`
+- `# @feature F7.3  load_tests - loads and validates a JSON test set file`
+- `# @feature F7.1  load_questions_csv - parses annotated evaluation questions from CSV`
+- `# @feature F7.1  import_questions - inserts annotated benchmark questions into qa_test`
+- `# @feature F7.1  assign_split - partitions questions into stratified dev/heldout sets`
+- `# @feature F7.2  EvalRunner.run_all - evaluates RunConfig across EvalQuestions`
+- `# @feature F7.4  comparison_table - renders comparative evaluation reports as text or markdown`
 
 ## Tests
-TODO
+- `backend/tests/f7_eval/test_testset.py`
+- `backend/tests/f7_eval/test_contracts.py`
 
 ## Demo
-TODO
+`make demo F=F7.3` or `python -m app.f7_eval.f7_3_testset`
 
 ## Known limits
-TODO
+- `f7_3_testset.py` validates schema structure and integrity offline without network access; semantic verification of whether expected version IDs exist in the SQLite database is deferred to evaluation runner ingestion.
 
 ## Owner
-TODO
+Moundji
 
 ## Buddy
-TODO
+Lead

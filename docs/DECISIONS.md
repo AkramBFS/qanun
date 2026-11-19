@@ -131,7 +131,13 @@ Renumbered from D-007 (duplicate number).
   - Historical `as_of` queries strictly prior to a consolidated text's `snapshot_not_before` date return zero snapshot results rather than speculating about unknown earlier wording.
   - Known limits: article numbers in queries match digits appearing inside body/heading text rather than article number metadata; Arabic text lacks alef/diacritic normalisation until the Arabic edition is ingested; keyword matching cannot bridge French lexical synonyms (e.g., `'renvoi'` versus `'licenciement'`), motivating ontology expansion (`F4.4`) and dense retrieval (`F4.2`).
 
-### D-012: Collector and OCR measurement
+### D-012: Test set format and validation
+- **Status**: Accepted
+- **Context**: Benchmark evaluation needs an unambiguous, strictly validated schema for offline test sets so that typos, missing fields, or invalid refusal definitions are caught immediately.
+- **Decision**: Test set format and validation. Each question has id, question, level (direct/combined/practical), expected_version_ids, as_of_date (ISO or null), should_refuse and optional expected_answer. Refusal questions have no expected ids, answerable ones have at least one. Unknown fields are rejected to catch typos. Questions and expected ids are annotated from the legal text only, never from an LLM's memory. Reason: a malformed question silently corrupts every metric.
+- **Consequences**: Test set files are validated deterministically at load time before benchmark metrics are computed.
+
+### D-013: Collector and OCR measurement
 - **Status**: Accepted
 - **Context**: Feature F1 needs polite, reproducible JORADP PDF collection, local PDF registration in SQLite, and empirical selection of Arabic/French Tesseract OCR preprocessing without adding heavy vision dependencies or inventing legal numbers.
 - **Decision**:
