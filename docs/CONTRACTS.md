@@ -797,6 +797,7 @@ extra='forbid'
 | AnswerPipeline | `(deps: 'PipelineDeps') -> 'None'` | F5.5 | Lead | implemented |
 | AnswerPipeline.run | `(self, request: 'AskRequest', *, today: 'str \| None' = None) -> 'Answer'` | F5.5 | Lead | implemented |
 | build_pipeline | `(settings: 'Settings \| None' = None) -> 'AnswerPipeline'` | F5.5 | Lead | implemented |
+| main | `(argv: 'list[str] \| None' = None) -> 'int'` | F5.5 | Lead | implemented |
 
 ### app.f5_reasoning.query_analyzer
 

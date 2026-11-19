@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from app.common.models import ArticleVersionView
+from app.common.models import ArticleVersionView, TextRelationView
 from app.common.refs import format_article_ref
 
 REF_KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -1073,3 +1073,55 @@ def list_version_ids(
         f"{where} ORDER BY lt.id ASC, a.order_idx ASC, av.id ASC;"
     )
     return [int(r["id"]) for r in conn.execute(sql, params).fetchall()]
+
+
+_RELATION_FOR_ARTICLE_SQL = (
+    "SELECT tr.id, lt_from.ref_key AS from_ref_key, "
+    "COALESCE(lt_to.ref_key, lt_art.ref_key) AS to_ref_key, "
+    "lt_art.ref_key AS to_art_ref_key, a_to.number AS to_art_number, "
+    "tr.relation_type, tr.effective_date, tr.status, tr.evidence_snippet "
+    "FROM text_relation tr "
+    "JOIN legal_text lt_from ON lt_from.id = tr.from_text_id "
+    "LEFT JOIN legal_text lt_to ON lt_to.id = tr.to_text_id "
+    "LEFT JOIN article a_to ON a_to.id = tr.to_article_id "
+    "LEFT JOIN legal_text lt_art ON lt_art.id = a_to.legal_text_id "
+    "WHERE tr.to_article_id = ? "
+    "OR (tr.to_article_id IS NULL "
+    "AND tr.to_text_id = (SELECT legal_text_id FROM article WHERE id = ?)) "
+    "ORDER BY tr.id ASC;"
+)
+
+
+# @feature X2  fetch_text_relations_for_article - fetches incoming relations for an article
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def fetch_text_relations_for_article(
+    conn: sqlite3.Connection, article_id: int
+) -> list[TextRelationView]:
+    """Fetch text_relation rows targeting article_id or its legal text, ordered by id.
+
+    Inputs: open SQLite connection and target article primary key id.
+    Outputs: list of TextRelationView with resolved ref keys and to_article_ref.
+    Example: fetch_text_relations_for_article(conn, 1)
+    """
+    rows = conn.execute(_RELATION_FOR_ARTICLE_SQL, (article_id, article_id)).fetchall()
+    views: list[TextRelationView] = []
+    for row in rows:
+        art_ref = (
+            format_article_ref(str(row["to_art_ref_key"]), str(row["to_art_number"]))
+            if row["to_art_ref_key"] is not None
+            else None
+        )
+        views.append(
+            TextRelationView(
+                id=int(row["id"]),
+                from_ref_key=str(row["from_ref_key"]),
+                to_ref_key=row["to_ref_key"],
+                to_article_ref=art_ref,
+                relation_type=str(row["relation_type"]),
+                effective_date=row["effective_date"],
+                status=str(row["status"]),
+                evidence_snippet=row["evidence_snippet"],
+            )
+        )
+    return views

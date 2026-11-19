@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import argparse
+import json
+import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TypeVar
+
+from pydantic import ValidationError
 
 from app.common.config import Settings, get_settings, resolve_db_path
 from app.common.db import connect
@@ -598,3 +603,77 @@ def build_pipeline(settings: Settings | None = None) -> AnswerPipeline:
     pipeline = AnswerPipeline(deps)
     pipeline._settings = cfg
     return pipeline
+
+
+def _parse_cli_args(argv: list[str] | None) -> argparse.Namespace:
+    """Parse CLI arguments for the F5.5 question-answering command."""
+    parser = argparse.ArgumentParser(prog="python -m app.f5_reasoning.pipeline")
+    parser.add_argument("question", help="User question in French or Arabic")
+    parser.add_argument("--as-of", dest="as_of", default=None, help="ISO date YYYY-MM-DD")
+    parser.add_argument("--debug", action="store_true", help="Show per-stage debug payloads")
+    return parser.parse_args(argv)
+
+
+def _print_stage_table(stages: Sequence[StageTrace], *, debug: bool) -> None:
+    """Print pipe-delimited stage trace table for CLI inspection."""
+    print("stage | name | status | ms | llm | summary")
+    for trace in stages:
+        print(
+            f"{trace.stage} | {trace.name} | {trace.status} | "
+            f"{trace.duration_ms} | {trace.llm_calls} | {trace.summary}"
+        )
+        if debug and trace.data:
+            print(f"  data: {json.dumps(trace.data, ensure_ascii=False)}")
+
+
+def _print_answer(answer: Answer, *, debug: bool) -> None:
+    """Print structured pipeline Answer fields and stage traces to stdout."""
+    print(f"status={answer.status} | confidence={answer.confidence} | language={answer.language}")
+    if answer.short_answer:
+        print(f"short_answer: {answer.short_answer}")
+    if answer.explanation:
+        print(f"explanation: {answer.explanation}")
+    if answer.cited_articles:
+        print("cited_articles:")
+        for cited in answer.cited_articles:
+            print(f"  - {cited.ref}: {cited.text[:100]}")
+    if answer.closest_articles:
+        print("closest_articles:")
+        for hit in answer.closest_articles:
+            print(f"  - {hit.ref} (score={hit.score:.3f}): {hit.snippet[:100]}")
+    if answer.limitations:
+        print("limitations:")
+        for note in answer.limitations:
+            print(f"  - {note}")
+    _print_stage_table(answer.stages, debug=debug)
+
+
+# @feature F5.5  main - CLI entry point for answering questions via AnswerPipeline
+# @tests   backend/tests/f5_reasoning/test_pipeline.py
+# @demo    make demo F=F5.5
+def main(argv: list[str] | None = None) -> int:
+    """Run AnswerPipeline from the CLI against the configured SQLite database.
+
+    Owner: Lead. Feature F5.5.
+    Inputs: optional CLI argument list. Outputs: exit code 0 or 2 on missing DB/bad input.
+    Example: main(["Quel est le jour de repos ?", "--debug"])
+    """
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    ns = _parse_cli_args(argv)
+    try:
+        req = AskRequest(question=ns.question, as_of_date=ns.as_of, debug=ns.debug)
+    except ValidationError as exc:
+        print(str(exc))
+        return 2
+    db_path = resolve_db_path(get_settings())
+    if not db_path.is_file():
+        print("database not found: run python tools/run.py db-init and db-load")
+        return 2
+    answer = build_pipeline().run(req)
+    _print_answer(answer, debug=req.debug)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

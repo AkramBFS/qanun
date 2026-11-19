@@ -13,6 +13,7 @@ from app.common.repository import (
     count_rows,
     delete_source_document,
     fetch_article_versions,
+    fetch_text_relations_for_article,
     fetch_version_views,
     find_legal_text_id,
     find_source_document_by_sha,
@@ -814,3 +815,73 @@ def test_fetch_version_views_batching_over_600_ids(db_path: Path) -> None:
         assert [v.version_id for v in views] == reversed_ids
     finally:
         conn.close()
+
+
+def _seed_rel_articles(conn: sqlite3.Connection) -> tuple[int, int, int, int, int]:
+    """Insert synthetic legal texts and two articles for relation filtering tests."""
+    src_t = insert_legal_text(conn, ref_key="fake-mod", kind="loi", norm_rank=2)
+    tgt_t = insert_legal_text(conn, ref_key="fake-base", kind="loi", norm_rank=2)
+    oth_t = insert_legal_text(conn, ref_key="fake-other", kind="decret_executif", norm_rank=3)
+    a1 = insert_article(
+        conn,
+        legal_text_id=tgt_t,
+        unit_id=None,
+        number="10",
+        base_number=10,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    a2 = insert_article(
+        conn,
+        legal_text_id=tgt_t,
+        unit_id=None,
+        number="11",
+        base_number=11,
+        sub_number=None,
+        suffix=None,
+        order_idx=2,
+    )
+    return src_t, tgt_t, oth_t, a1, a2
+
+
+def _seed_rel_edges(
+    conn: sqlite3.Connection, src_t: int, tgt_t: int, oth_t: int, a1: int, a2: int
+) -> tuple[int, int]:
+    """Insert matching and non-matching text_relation rows for a1."""
+    specs = [
+        (src_t, None, a1, "modifies", "2021-01-01", "Art 10 mod", "validated"),
+        (oth_t, tgt_t, None, "applies", None, "Text wide", "proposed"),
+        (src_t, tgt_t, a2, "cites", None, None, "proposed"),
+        (src_t, oth_t, None, "applies", None, None, "proposed"),
+    ]
+    ids = [
+        insert_text_relation(
+            conn,
+            from_text_id=f_id,
+            to_text_id=t_id,
+            to_article_id=art_id,
+            relation_type=rtype,
+            effective_date=edate,
+            evidence_snippet=snip,
+            status=status,
+        )
+        for f_id, t_id, art_id, rtype, edate, snip, status in specs
+    ]
+    conn.commit()
+    return ids[0], ids[1]
+
+
+def test_fetch_text_relations_for_article_filters_joins_and_orders(
+    repo_db: sqlite3.Connection,
+) -> None:
+    """Verify article-targeted and text-wide incoming relations are joined and ordered."""
+    src_t, tgt_t, oth_t, a1, a2 = _seed_rel_articles(repo_db)
+    r1, r2 = _seed_rel_edges(repo_db, src_t, tgt_t, oth_t, a1, a2)
+    rels = fetch_text_relations_for_article(repo_db, a1)
+    assert [r.id for r in rels] == [r1, r2]
+    assert rels[0].from_ref_key == "fake-mod" and rels[0].to_ref_key == "fake-base"
+    assert rels[0].to_article_ref == "fake-base#10" and rels[0].status == "validated"
+    assert rels[1].from_ref_key == "fake-other" and rels[1].to_ref_key == "fake-base"
+    assert rels[1].to_article_ref is None
+    assert fetch_text_relations_for_article(repo_db, 999999) == []

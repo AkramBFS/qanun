@@ -38,6 +38,7 @@ from app.f5_reasoning.composer import AnswerComposer
 from app.f5_reasoning.confidence import ConfidenceScorer
 from app.f5_reasoning.generator import AnswerGenerator
 from app.f5_reasoning.pipeline import STAGES, AnswerPipeline, PipelineDeps, build_pipeline
+from app.f5_reasoning.pipeline import main as pipeline_main
 from app.f5_reasoning.query_analyzer import QueryAnalyzer
 from app.f5_reasoning.rule_engine import RuleEngine
 from app.f5_reasoning.verifier import CitationVerifier
@@ -478,3 +479,69 @@ def test_build_pipeline_reads_settings_and_runs(
     db_empty = fake_db.parent / "empty.sqlite"
     db_init(db_empty)
     assert build_pipeline(Settings(db_path=str(db_empty))).deps.db_path == db_empty
+
+
+def test_cli_ask_outputs_and_debug(
+    fake_db: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Verify pipeline CLI prints status, closest hits, limitations, and stage table."""
+    monkeypatch.setenv("DB_PATH", str(fake_db))
+    get_settings.cache_clear()
+    try:
+        rc = pipeline_main(["zorbax", "--as-of", "2020-01-01", "--debug"])
+        out = capsys.readouterr().out
+        assert rc == 0
+        assert "status=retrieval_only" in out
+        assert "fake-law#1" in out
+        assert "stage | name | status | ms | llm | summary" in out
+        assert "Q0 | normalize | ok |" in out
+        assert "data:" in out
+    finally:
+        get_settings.cache_clear()
+
+
+def test_cli_ask_missing_db_and_bad_args(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Verify pipeline CLI returns 2 on missing database or invalid input."""
+    assert pipeline_main(["zorbax", "--as-of", "bad-date"]) == 2
+    assert "ISO" in capsys.readouterr().out
+
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "missing.sqlite"))
+    get_settings.cache_clear()
+    try:
+        rc = pipeline_main(["zorbax"])
+        out = capsys.readouterr().out
+        assert rc == 2 and "database not found" in out
+    finally:
+        get_settings.cache_clear()
+
+
+def test_cli_ask_answered_prints_cited_refs(
+    fake_db: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Verify pipeline CLI prints short answer and cited article text prefix."""
+    gw = LLMGateway(FakeBackend(), db_path=fake_db)
+    gen_ans = GeneratedAnswer(
+        short_answer="Short CLI.",
+        explanation="Expl CLI.",
+        claims=[Claim(sentence="S.", ref="fake-law#1", quote="zorbax")],
+    )
+    pipe = _make_pipe(
+        fake_db,
+        gateway=gw,
+        generator=_FakeGenerator(gw, [gen_ans]),
+        verifier=_FakeVerifier(fake_db, [VerificationReport(passed=True)]),
+    )
+    monkeypatch.setenv("DB_PATH", str(fake_db))
+    monkeypatch.setattr("app.f5_reasoning.pipeline.build_pipeline", lambda: pipe)
+    get_settings.cache_clear()
+    try:
+        rc = pipeline_main(["zorbax"])
+        out = capsys.readouterr().out
+        assert rc == 0
+        assert "short_answer: Short CLI." in out
+        assert "cited_articles:" in out
+        assert "- fake-law#1: Le zorbax du matin" in out
+    finally:
+        get_settings.cache_clear()
