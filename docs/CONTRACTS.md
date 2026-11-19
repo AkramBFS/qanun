@@ -716,14 +716,22 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
+| EmbedderUnavailable | `(*args: 'object') -> 'None'` | F4.2 | Lead | implemented |
+| ImportReport | `(written: 'int', unmatched_rows: 'int', versions_without_vector: 'int', total_rows: 'int') -> None` | F4.2 | Lead | implemented |
 | TextEmbedder | `(*args, **kwargs)` | F4.2 | Lead | implemented |
 | TextEmbedder.encode | `(self, texts: 'Sequence[str]', *, is_query: 'bool' = False) -> 'np.ndarray'` | F4.2 | Lead | protocol |
+| embedding_text | `(view: 'ArticleVersionView') -> 'str'` | F4.2 | Lead | implemented |
+| HashingEmbedder | `(dim: 'int' = 128) -> 'None'` | F4.2 | Lead | implemented |
+| HashingEmbedder.encode | `(self, texts: 'Sequence[str]', *, is_query: 'bool' = False) -> 'np.ndarray'` | F4.2 | Lead | implemented |
 | BgeM3Embedder | `(*, device: 'str' = 'cpu', max_length: 'int' = 1024) -> 'None'` | F4.2 | Lead | implemented |
 | BgeM3Embedder.encode | `(self, texts: 'Sequence[str]', *, is_query: 'bool' = False) -> 'np.ndarray'` | F4.2 | Lead | stub |
 | DenseRetriever | `(db_path: 'Path', embedder: 'TextEmbedder', vectors_path: 'Path', version_manager: 'VersionManager \| None' = None) -> 'None'` | F4.2 | Lead | implemented |
 | DenseRetriever.search | `(self, query: 'str', *, as_of: 'str \| None' = None, k: 'int' = 10, languages: 'tuple[Language, ...] \| None' = None) -> 'list[RetrievedArticle]'` | F4.2 | Lead | stub |
-| export_articles_jsonl | `(db_path: 'Path', out_path: 'Path', *, languages: 'tuple[Language, ...] \| None' = None) -> 'int'` | F4.2 | Lead | stub |
-| import_embeddings | `(db_path: 'Path', npz_path: 'Path', *, model_name: 'str') -> 'int'` | F4.2 | Lead | stub |
+| export_articles_jsonl | `(db_path: 'Path', out_path: 'Path', *, languages: 'tuple[Language, ...] \| None' = None) -> 'int'` | F4.2 | Lead | implemented |
+| embed_corpus | `(db_path: 'Path', embedder: 'TextEmbedder', *, languages: 'tuple[Language, ...] \| None' = None, batch_size: 'int' = 8, limit: 'int \| None' = None, progress: 'Callable[[int, int], None] \| None' = None) -> 'int'` | F4.2 | Lead | implemented |
+| dump_embeddings_npz | `(db_path: 'Path', out_path: 'Path', *, model_name: 'str', max_length: 'int' = 1024) -> 'int'` | F4.2 | Lead | implemented |
+| import_embeddings_report | `(db_path: 'Path', npz_path: 'Path', *, model_name: 'str') -> 'ImportReport'` | F4.2 | Lead | implemented |
+| import_embeddings | `(db_path: 'Path', npz_path: 'Path', *, model_name: 'str') -> 'int'` | F4.2 | Lead | implemented |
 
 ### app.f4_retrieval.f4_6_metrics
 

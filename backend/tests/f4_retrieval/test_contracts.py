@@ -60,8 +60,6 @@ def test_dense_contracts(tmp_path: Path) -> None:
     for call in (
         lambda: embedder.encode(["fake"]),
         lambda: dense.search("fake"),
-        lambda: export_articles_jsonl(tmp_path / "db.sqlite", tmp_path / "out.jsonl"),
-        lambda: import_embeddings(tmp_path / "db.sqlite", tmp_path / "v.npz", model_name="m"),
     ):
         with pytest.raises(NotImplementedError, match="Lead"):
             call()
