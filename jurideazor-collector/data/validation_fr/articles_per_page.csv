@@ -1,0 +1,41 @@
+﻿page,file,articles_count,articles
+1,final_page_001.txt,0,
+2,final_page_002.txt,4,"1, 2, 3, 4"
+3,final_page_003.txt,2,"4, 5"
+4,final_page_004.txt,3,"5, 6, 7"
+5,final_page_005.txt,8,"2, 3, 7, 8, 9, 10, 11, 12"
+6,final_page_006.txt,2,"4, 12"
+7,final_page_007.txt,0,
+8,final_page_008.txt,5,"4, 28, 29, 30, 31"
+9,final_page_009.txt,2,"5, 31"
+10,final_page_010.txt,0,
+11,final_page_011.txt,3,"3, 5, 52"
+12,final_page_012.txt,4,"8, 52, 53, 54"
+13,final_page_013.txt,9,"54, 55, 56, 57, 58, 59, 60, 61, 62"
+14,final_page_014.txt,6,"62, 64, 65, 66, 67, 68"
+15,final_page_015.txt,6,"35, 68, 70, 71, 72, 73"
+16,final_page_016.txt,0,
+17,final_page_017.txt,0,
+18,final_page_018.txt,0,
+19,final_page_019.txt,8,"73, 82, 83, 84, 85, 86, 87, 89"
+20,final_page_020.txt,0,
+21,final_page_021.txt,3,"1, 89, 90"
+22,final_page_022.txt,0,
+23,final_page_023.txt,4,"1, 95, 96, 97"
+24,final_page_024.txt,2,"13, 97"
+25,final_page_025.txt,0,
+26,final_page_026.txt,7,"13, 103, 104, 105, 106, 107, 108"
+27,final_page_027.txt,6,"17, 108, 111, 112, 113, 114"
+28,final_page_028.txt,5,"18, 114, 116, 117, 118"
+29,final_page_029.txt,3,"18, 120, 121"
+30,final_page_030.txt,6,"18, 121, 122, 123, 124, 125"
+31,final_page_031.txt,5,"18, 127, 128, 129, 130"
+32,final_page_032.txt,7,"18, 19, 130, 131, 132, 133, 134"
+33,final_page_033.txt,8,"19, 54, 135, 136, 137, 138, 139, 140"
+34,final_page_034.txt,0,
+35,final_page_035.txt,0,
+36,final_page_036.txt,0,
+37,final_page_037.txt,2,"54, 149"
+38,final_page_038.txt,0,
+39,final_page_039.txt,0,
+40,final_page_040.txt,2,"54, 158"

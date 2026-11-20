@@ -1,0 +1,14 @@
+[
+  {
+    "file": "01_law_90_11.json",
+    "law_id": "law_90_11",
+    "ref_key": "loi-90-11",
+    "type": "Loi",
+    "pdf_pages": [
+      1,
+      40
+    ],
+    "articles": 114,
+    "validation": "needs_review"
+  }
+]

@@ -1,0 +1,24 @@
+[
+  {
+    "file": "01_law_90_11.json",
+    "law_id": "law_90_11",
+    "type": "قانون",
+    "pdf_pages": [
+      1,
+      1
+    ],
+    "articles": 0,
+    "validation": "ok"
+  },
+  {
+    "file": "02_law_90_11.json",
+    "law_id": "law_90_11",
+    "type": "قانون",
+    "pdf_pages": [
+      2,
+      16
+    ],
+    "articles": 158,
+    "validation": "ok"
+  }
+]
