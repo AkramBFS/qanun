@@ -397,6 +397,12 @@ def cmd_validate_law(args: list[str]) -> int:
     return run_command([py, "-m", "app.f2_structure.validation", *args])
 
 
+def cmd_corpus_stats(args: list[str]) -> int:
+    """Generate deterministic corpus statistics report (F1.5)."""
+    py = str(get_venv_python())
+    return run_command([py, str(REPO_ROOT / "tools" / "corpus_stats.py"), *args])
+
+
 COMMANDS = {
     "setup": cmd_setup,
     "dev-backend": cmd_dev_backend,
@@ -433,6 +439,7 @@ COMMANDS = {
     "jo-index": cmd_jo_index,
     "split-issue": cmd_split_issue,
     "validate-law": cmd_validate_law,
+    "corpus-stats": cmd_corpus_stats,
     "smoke": cmd_smoke,
 }
 
