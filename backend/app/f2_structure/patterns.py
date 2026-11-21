@@ -69,6 +69,51 @@ _LEVEL_MAP = {
 
 _ALLOWED_TITLE_STARTS = ("(", "«", '"', "“", "”", "‘", "’")
 
+_ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06FF]")
+_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_ARABIC_ORDINALS = {
+    "الاول": 1, "الأول": 1, "الاولى": 1, "الأولى": 1,
+    "الثاني": 2, "الثانية": 2,
+    "الثالث": 3, "الثالثة": 3,
+    "الرابع": 4, "الرابعة": 4,
+    "الخامس": 5, "الخامسة": 5,
+    "السادس": 6, "السادسة": 6,
+    "السابع": 7, "السابعة": 7,
+    "الثامن": 8, "الثامنة": 8,
+    "التاسع": 9, "التاسعة": 9,
+    "العاشر": 10, "العاشرة": 10,
+}
+_ARABIC_HEADING_LEVELS = {
+    "باب": 1, "الباب": 1,
+    "فصل": 2, "الفصل": 2,
+    "قسم": 3, "القسم": 3,
+    "فرع": 4, "الفرع": 4,
+}
+ARABIC_ARTICLE_HEADER_RE = re.compile(
+    r"""^\s*
+    (?P<label>المادة|مادة)
+    \s*
+    (?:
+        (?P<num>\d{1,3})(?:-(?P<sub>\d{1,2}))?
+        |
+        (?P<ord>الأولى|الاولى|الأول|الاول)
+    )
+    (?:[\s.]*(?P<suffix>مكرر(?:\s*\d{1,2})?))?
+    \s*
+    (?P<sep>[.:\-–—](?:\s*[-–—:.])*)?
+    \s*
+    (?P<rest>.*)$""",
+    re.VERBOSE,
+)
+ARABIC_HEADING_RE = re.compile(
+    r"""^\s*
+    (?P<kw>الباب|باب|الفصل|فصل|القسم|قسم|الفرع|فرع)
+    \s+
+    (?P<num>[^\s:.\-–—]+)
+    (?:\s*[:.\-–—]\s*(?P<title>.*)|\s+(?P<title2>.*))?$""",
+    re.VERBOSE,
+)
+
 
 # @feature F2.2 HeadingMatch - parsed structural heading match
 # @tests   backend/tests/f2_structure/test_headings.py
@@ -115,6 +160,17 @@ def match_heading(text: str) -> HeadingMatch | None:
     """
     if len(text) > 140:
         return None
+
+    if _ARABIC_CHAR_RE.search(text):
+        m_ar = ARABIC_HEADING_RE.match(text)
+        if not m_ar:
+            return None
+        kw = m_ar.group("kw")
+        num_str = m_ar.group("num").translate(_ARABIC_DIGITS)
+        title = (m_ar.group("title") or m_ar.group("title2") or "").strip()
+        level = _ARABIC_HEADING_LEVELS.get(kw, 1)
+        label_head = f"{kw} {num_str}"
+        return HeadingMatch(level=level, label_head=label_head, title=title)
 
     match = HEADING_RE.match(text)
     if not match:
@@ -191,6 +247,27 @@ def match_article_header(text: str) -> HeaderMatch | None:
         >>> hm.base if hm else None
         1
     """
+    if _ARABIC_CHAR_RE.search(text):
+        m_ar = ARABIC_ARTICLE_HEADER_RE.match(text)
+        if not m_ar:
+            return None
+        if m_ar.group("ord"):
+            base = _ARABIC_ORDINALS.get(m_ar.group("ord"), 1)
+        else:
+            base = int(m_ar.group("num").translate(_ARABIC_DIGITS))
+        raw_sub = m_ar.group("sub")
+        sub = int(raw_sub.translate(_ARABIC_DIGITS)) if raw_sub else None
+        suffix = m_ar.group("suffix")
+        rest = (m_ar.group("rest") or "").strip()
+        return HeaderMatch(
+            base=base,
+            suffix=suffix,
+            rest=rest,
+            weak=False,
+            bare=not rest,
+            sub=sub,
+        )
+
     m = ARTICLE_HEADER_RE.match(text)
     if m:
         if m.group("premier") or m.group("ocr_one"):

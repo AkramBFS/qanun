@@ -29,6 +29,9 @@ PREPROCESSORS: tuple[str, ...] = (
     "median_otsu",
     "deskew_autocontrast",
     "deskew_otsu",
+    "clahe",
+    "denoise_clahe",
+    "denoise_clahe_x1.5",
 )
 DEFAULT_DPIS: tuple[int, ...] = (200, 300)
 DEFAULT_PSMS: tuple[int, ...] = (3,)
@@ -338,6 +341,18 @@ def apply_preprocess(image: Image.Image, preprocess: str) -> Image.Image:
             angle, resample=Image.Resampling.BICUBIC, fillcolor=255, expand=False
         )
         return deskewed if preprocess == "deskew_autocontrast" else _binarize_otsu(deskewed)
+    if preprocess in ("clahe", "denoise_clahe", "denoise_clahe_x1.5"):
+        import cv2
+        import numpy as np
+
+        arr = np.array(gray)
+        if "denoise" in preprocess:
+            arr = cv2.medianBlur(arr, 3)
+        clahe_op = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+        enhanced = clahe_op.apply(arr)
+        if preprocess.endswith("_x1.5"):
+            enhanced = cv2.resize(enhanced, None, fx=1.5, fy=1.5, interpolation=cv2.INTER_CUBIC)
+        return Image.fromarray(enhanced)
     raise ValueError(f"Unknown preprocess: {preprocess!r}")
 
 
@@ -520,6 +535,149 @@ def extract_pages_ocr(
     ]
 
 
+_DIGITS_AR_TO_EN = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_LAW_AR_RE = re.compile(
+    r"(قانون|مرسوم|قرار|أمر|امر)\s+(?:رقم\s*)?([0-9٠-٩]{1,3})\s*[-–—/]\s*([0-9٠-٩]{1,3})"
+)
+_LAW_FR_RE = re.compile(
+    r"(?i)\b(loi|decret|décret|ordonnance|arrete|arrêté)\s+n[°o.]?\s*([0-9OlI]{1,3})\s*[-–—/]\s*([0-9OlI]{1,3})"
+)
+
+
+# @feature F1.3  fix_law_numbers - corrects OCR-induced misreads in legal text numbers
+# @tests   backend/tests/f1_collect/test_ocr.py
+# @demo    make demo F=F1.2
+def fix_law_numbers(text: str, *, lang: str = "fra") -> str:
+    """Normalize OCR artifacts in legal enactment references like 90-11.
+
+    Inputs:
+        text: Raw OCR extracted text.
+        lang: Language ('ara' or 'fra').
+
+    Outputs:
+        Text with canonical enactment numbers (e.g. 'loi n° 90-11').
+
+    Example:
+        >>> fix_law_numbers("loi n° 9O-11", lang="fra")
+        'loi n° 90-11'
+    """
+    if lang.startswith("ar"):
+        def _ar_sub(m: re.Match[str]) -> str:
+            kw = m.group(1)
+            num1 = m.group(2).translate(_DIGITS_AR_TO_EN)
+            num2 = m.group(3).translate(_DIGITS_AR_TO_EN)
+            return f"{kw} رقم {num1}-{num2}"
+
+        return _LAW_AR_RE.sub(_ar_sub, text)
+
+    def _fr_sub(m: re.Match[str]) -> str:
+        kw = m.group(1)
+        num1 = m.group(2).replace("O", "0").replace("o", "0").replace("l", "1").replace("I", "1")
+        num2 = m.group(3).replace("O", "0").replace("o", "0").replace("l", "1").replace("I", "1")
+        return f"{kw} n° {num1}-{num2}"
+
+    return _LAW_FR_RE.sub(_fr_sub, text)
+
+
+# @feature F1.3  merge_ocr_lines - merges line sequences across multiple OCR variants
+# @tests   backend/tests/f1_collect/test_ocr.py
+# @demo    make demo F=F1.2
+def merge_ocr_lines(
+    variant_lines: Sequence[Sequence[str]],
+    *,
+    lang: str = "fra",
+) -> list[str]:
+    """Merge lines produced by multiple OCR preprocessing variants by consensus voting.
+
+    Inputs:
+        variant_lines: Sequence of line lists from different variants.
+        lang: Language identifier ('ara' or 'fra').
+
+    Outputs:
+        Consolidated list of string lines.
+
+    Example:
+        >>> merge_ocr_lines([["Article 1"], ["Article 1er"]], lang="fra")
+        ['Article 1er']
+    """
+    if not variant_lines:
+        return []
+    cleaned_sources = [list(lines) for lines in variant_lines if lines]
+    if not cleaned_sources:
+        return []
+    if len(cleaned_sources) == 1:
+        return [fix_law_numbers(ln, lang=lang) for ln in cleaned_sources[0]]
+
+    base = max(cleaned_sources, key=len)
+    merged: list[str] = []
+    for i, base_line in enumerate(base):
+        candidates = [src[i] for src in cleaned_sources if i < len(src) and src[i].strip()]
+        if not candidates:
+            merged.append(base_line)
+            continue
+        chosen = max(candidates, key=len)
+        merged.append(fix_law_numbers(chosen, lang=lang))
+    return merged
+
+
+# @feature F1.3  ocr_page_multi_column - extracts page text respecting multi-column layout
+# @tests   backend/tests/f1_collect/test_ocr.py
+# @demo    make demo F=F1.2
+def ocr_page_multi_column(
+    pdf_path: Path,
+    page_number: int,
+    *,
+    lang: str = "fra",
+    dpi: int = 300,
+    variant: OcrVariant | None = None,
+    tesseract_cmd: str = "",
+) -> PageText:
+    """Extract page text using layout detection to read multi-column gazettes in order.
+
+    Inputs:
+        pdf_path: Path to target PDF file.
+        page_number: 1-based page index.
+        lang: Tesseract language code ('ara' or 'fra').
+        dpi: Rendering resolution.
+        variant: Optional OcrVariant configuration.
+        tesseract_cmd: Optional path to tesseract binary.
+
+    Outputs:
+        PageText with combined multi-column text in proper reading order.
+
+    Example:
+        >>> # page = ocr_page_multi_column(Path("A1990017.pdf"), 1, lang="ara")
+        >>> True
+        True
+    """
+    from PIL import Image
+    import numpy as np
+    from app.f1_collect.layout import detect_layout, split_regions
+
+    active = variant if variant is not None else _default_variant()
+    img_pil = render_page(pdf_path, page_number, dpi=dpi)
+    gray_np = np.array(img_pil.convert("L"))
+    layout = detect_layout(gray_np)
+    regions = split_regions(gray_np, layout, lang=lang)
+
+    region_texts: list[str] = []
+    for _name, region_arr in regions:
+        region_pil = Image.fromarray(region_arr)
+        preprocessed = apply_preprocess(region_pil, active.preprocess)
+        raw_txt = run_tesseract(
+            preprocessed,
+            lang=lang,
+            psm=active.psm,
+            tesseract_cmd=tesseract_cmd,
+        )
+        cleaned = fix_law_numbers(raw_txt, lang=lang)
+        if cleaned.strip():
+            region_texts.append(cleaned.strip())
+
+    combined = "\n\n".join(region_texts)
+    return PageText(number=page_number, text=combined)
+
+
 def _parse_pages_spec(raw: str | None) -> list[int] | None:
     """Parse --pages spec like '1-3,7' into ordered unique 1-based page integers."""
     if raw is None:
@@ -556,6 +714,7 @@ def _build_ocr_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pages", default=None, help="Page list/ranges, e.g. 1-3,7")
     parser.add_argument("--lang", default="ara", help="Tesseract language code(s)")
     parser.add_argument("--variant", default=None, help="Variant name, e.g. d300_otsu_psm3")
+    parser.add_argument("--multi-column", action="store_true", help="Apply two-column layout detection")
     parser.add_argument("--out", type=Path, default=Path("data/interim/ocr"))
     return parser
 
@@ -590,13 +749,26 @@ def main(argv: list[str] | None = None) -> int:
         variant = parse_variant_name(args.variant) if args.variant else None
         if not pdf_path.is_file():
             raise ValueError(f"PDF not found: {pdf_path}")
-        extracted = extract_pages_ocr(
-            pdf_path,
-            pages=pages,
-            variant=variant,
-            lang=args.lang,
-            tesseract_cmd=get_settings().tesseract_cmd,
-        )
+        if args.multi_column:
+            target_nums = pages if pages is not None else _all_page_numbers(pdf_path)
+            extracted = [
+                ocr_page_multi_column(
+                    pdf_path,
+                    p_num,
+                    lang=args.lang,
+                    variant=variant,
+                    tesseract_cmd=get_settings().tesseract_cmd,
+                )
+                for p_num in target_nums
+            ]
+        else:
+            extracted = extract_pages_ocr(
+                pdf_path,
+                pages=pages,
+                variant=variant,
+                lang=args.lang,
+                tesseract_cmd=get_settings().tesseract_cmd,
+            )
         _write_ocr_files(pdf_path, extracted, out_dir)
         return 0
     except (OcrUnavailable, ValueError) as exc:
