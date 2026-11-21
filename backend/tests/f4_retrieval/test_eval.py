@@ -1,10 +1,19 @@
 """Unit tests for retrieval evaluation runner (Feature F4.6)."""
 
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from app.f4_retrieval.f4_6_eval import evaluate_retriever, question_rows, to_version_id
+from app.f4_retrieval.f4_6_eval import (
+    build_report,
+    evaluate_retriever,
+    question_rows,
+    report_to_markdown,
+    save_report,
+    to_version_id,
+)
 from app.f4_retrieval.f4_6_metrics import Case
 
 
@@ -161,3 +170,79 @@ def test_question_rows_diagnostics() -> None:
     assert rows[4]["rank_of_expected"] == 8
     assert rows[4]["hit_at_5"] is False
     assert len(rows[4]["top_retrieved"]) == 5
+
+
+def test_build_report_metrics_and_json_serialization() -> None:
+    """Verify build_report computes Recall@k and MRR on toy cases and serializes cleanly."""
+    cases = [
+        Case(1, frozenset({10}), (10, 11, 12)),
+        Case(2, frozenset({20}), (21, 22, 20)),
+        Case(3, frozenset({30}), (31, 32, 33)),
+    ]
+    tests = [
+        {"id": 1, "level": "direct", "question": "q1", "expected_version_ids": [10]},
+        {"id": 2, "level": "combined", "question": "q2", "expected_version_ids": [20]},
+        {"id": 3, "level": "practical", "question": "q3", "expected_version_ids": [30]},
+    ]
+
+    report1 = build_report("bm25-toy", cases, tests, ks=(1, 3, 5))
+    assert report1["label"] == "bm25-toy"
+    assert "date" in report1
+    assert len(report1["questions"]) == 3
+
+    metrics = report1["metrics"]
+    assert metrics["n"] == 3
+    assert metrics["recall@1"] == pytest.approx(1 / 3)
+    assert metrics["recall@3"] == pytest.approx(2 / 3)
+    assert metrics["recall@5"] == pytest.approx(2 / 3)
+    assert metrics["mrr"] == pytest.approx(4 / 9)
+
+    json_str1 = json.dumps(report1, sort_keys=True)
+    report2 = build_report("bm25-toy", cases, tests, ks=(1, 3, 5))
+    json_str2 = json.dumps(report2, sort_keys=True)
+    assert json_str1 == json_str2
+
+
+def test_report_to_markdown_formatting() -> None:
+    """Verify report_to_markdown formats label, three-decimal metrics, and '-' for absent."""
+    cases = [
+        Case(1, frozenset({10}), (10, 11, 12)),
+        Case(2, frozenset({20}), (21, 22, 20)),
+        Case(3, frozenset({30}), (31, 32, 33)),
+    ]
+    tests = [
+        {"id": 1, "level": "direct", "question": "q1", "expected_version_ids": [10]},
+        {"id": 2, "level": "combined", "question": "q2", "expected_version_ids": [20]},
+        {"id": 3, "level": "practical", "question": "q3", "expected_version_ids": [30]},
+    ]
+    report = build_report("test-label", cases, tests)
+    md = report_to_markdown(report)
+
+    assert "test-label" in md
+    assert "0.333" in md
+    assert "0.667" in md
+    assert "0.444" in md
+    # Question 3 expected is absent, so rank is '-'
+    assert "| 3 | practical | 30 | - | 31, 32, 33 |" in md
+
+
+def test_save_report_lifecycle(tmp_path: Path) -> None:
+    """Verify save_report file creation, overwrite prevention, and overwrite=True."""
+    cases = [Case(1, frozenset({10}), (10,))]
+    tests = [{"id": 1, "level": "direct", "question": "q", "expected_version_ids": [10]}]
+    report = build_report("run1", cases, tests)
+
+    out_dir = tmp_path / "reports"
+    json_p, md_p = save_report(report, out_dir, overwrite=False)
+
+    assert Path(json_p).is_file()
+    assert Path(md_p).is_file()
+
+    # Re-saving with overwrite=False must raise FileExistsError
+    with pytest.raises(FileExistsError, match="already exist"):
+        save_report(report, out_dir, overwrite=False)
+
+    # Overwrite=True succeeds
+    json_p2, md_p2 = save_report(report, out_dir, overwrite=True)
+    assert json_p2 == json_p
+    assert md_p2 == md_p
