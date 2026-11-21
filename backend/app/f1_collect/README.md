@@ -13,6 +13,8 @@ Collects official legal texts from the Journal officiel (JORADP) politely and id
 - Extracted ordered page texts (`list[PageText]`), text-layer statistics, OCR page text dumps in `data/interim/ocr/`, OCR evaluation reports in `docs/results/ocr_arabic_eval.md`, and optional chosen variant manifest `data/manifests/ocr.chosen.json`.
 
 ## Key functions
+- `# @feature F1.1 GazetteArchiveEntry / JoArchive - catalog of gazette editions (1962-2026)`
+- `# @feature F1.1 JoRefIndex / load_ref_index / lookup_amendments - legal reference citation cross-index`
 - `# @feature F1.1 IssueRef - canonical identifier for one JORADP issue edition`
 - `# @feature F1.1 issue_filename - formats canonical JORADP PDF file name`
 - `# @feature F1.1 parse_issue_filename - parses canonical JORADP file name into IssueRef`
@@ -30,6 +32,11 @@ Collects official legal texts from the Journal officiel (JORADP) politely and id
 - `# @feature F1.2 download_issue - downloads one JORADP PDF with robots, limiter, and retries`
 - `# @feature F1.2 probe_pdf - inspects PDF pages to choose text_layer or ocr`
 - `# @feature F1.2 collect - orchestrates JORADP download, DB registration, and logging`
+- `# @feature F1.3 PageLayout / detect_layout / split_regions - two-column layout detection and region extraction`
+- `# @feature F1.3 fix_law_numbers - corrects OCR-induced misreads in legal text numbers`
+- `# @feature F1.3 merge_ocr_lines - merges line sequences across multiple OCR variants`
+- `# @feature F1.3 ocr_page_multi_column - extracts page text respecting multi-column layout`
+- `# @feature F1.3 build_compare_html - builds side-by-side interactive OCR review document`
 - `# @feature F1.3 PageText - text content of a single extracted PDF page`
 - `# @feature F1.3 extract_pages - extract text from all pages of a PDF document`
 - `# @feature F1.3 text_layer_stats - compute statistical metrics on extracted pages`
@@ -42,12 +49,16 @@ Collects official legal texts from the Journal officiel (JORADP) politely and id
 - `# @feature F1.3 render_page / otsu_threshold / estimate_skew / apply_preprocess`
 - `# @feature F1.3 run_tesseract / ocr_page / load_chosen_variant / extract_pages_ocr`
 - `# @feature F1.3 load_reference_pages / evaluate_variants / choose_variant / render_report`
+- `# @feature F1.4 LegalEnactment / split_gazette - segments issue into discrete legal enactments`
+- `# @feature F1.4 parse_enactment_dates - extracts Hijri and Gregorian dates from enactment titles`
 
 ## Commands
 - `python tools/run.py collect --issues SPEC [--editions ar,fr] [--config PATH] [--dry-run]`
 - `python tools/run.py register-local [--raw DIR] [--extra PATH] [--db PATH]`
 - `python tools/run.py ocr-eval [--reference DIR] [--raw DIR] [--write-chosen]`
-- `python tools/run.py ocr-pdf --pdf PATH [--pages 1-3,7] [--lang ara] [--variant NAME] [--out DIR]`
+- `python tools/run.py ocr-pdf --pdf PATH [--pages 1-3,7] [--lang ara] [--variant NAME] [--multi-column] [--out DIR]`
+- `python tools/run.py jo-index [--ref 90-11] [--issue YYYY:NUM] [--coverage]`
+- `python tools/run.py split-issue --input-dir DIR [--out-dir DIR] [--lang fra|ara]`
 
 ## Tests
 - `backend/tests/f1_collect/test_pdf_text.py`
@@ -61,7 +72,6 @@ Collects official legal texts from the Journal officiel (JORADP) politely and id
 
 ## Known limits
 - No relevance filter yet (`F1.5`).
-- No issue splitting yet (`F1.4`).
 - OCR quality is unmeasured until hand-typed reference pages exist in `data/ocr_reference/`.
 - Tesseract must be installed separately with `ara` and `fra` language data (with `TESSERACT_CMD` set in `.env` when not on `PATH`).
 - Real JORADP collection stays refused until `data/manifests/joradp.sources.json` has verified URLs, reviewed terms, and `automatic_download_ok: true`.

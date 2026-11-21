@@ -31,6 +31,9 @@ Structured `DocumentSegmentation` holding two partition units:
 - `# @feature F2.1 DocumentSegmentation - segmentation container for front and main units`
 - `# @feature F2.1 normalize_pages - clean text and filter headers/footers`
 - `# @feature F2.2 match_heading - parse and validate structural heading lines`
+- `# @feature F2.2 StructuralNode / build_document_tree / flatten_tree - hierarchical document tree construction`
+- `# @feature F2.3 DocumentMetadata / extract_document_metadata / parse_visas - legal text metadata extraction`
+- `# @feature F2.6 ValidationReport / validate_articles / export_validation_reports - numbering continuity and gap reporting`
 - `# @feature F2.1 match_article_header - parse and validate article header syntax`
 - `# @feature F2.1 select_headers - filter and validate sequence of candidate headers`
 - `# @feature F2.1 reflow - join wrapped lines and detect paragraph breaks`
@@ -40,6 +43,10 @@ Structured `DocumentSegmentation` holding two partition units:
 - `# @feature F2.1 check_invariants - verify structural invariants on segmentation result`
 - `# @feature F2.1 select_checklist - select representative articles for human review`
 - `# @feature F2.1 write_outputs - serialize JSON report and Markdown checklist`
+
+## Commands
+- `python tools/run.py demo F=F2.1`
+- `python tools/run.py validate-law --json PATH [--expected-max NUM]`
 
 ## Tests
 - `backend/tests/f2_structure/test_normalize.py`

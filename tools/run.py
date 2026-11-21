@@ -379,6 +379,24 @@ def cmd_ocr_pdf(args: list[str]) -> int:
     return run_command([py, "-m", "app.f1_collect.ocr", *args])
 
 
+def cmd_jo_index(args: list[str]) -> int:
+    """Query JORADP archive catalog and reference cross-index (F1.1)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f1_collect.jo_index", *args])
+
+
+def cmd_split_issue(args: list[str]) -> int:
+    """Segment gazette issue pages into discrete legal texts (F1.4)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f1_collect.issue_splitter", *args])
+
+
+def cmd_validate_law(args: list[str]) -> int:
+    """Validate article sequence and structure of extracted legal texts (F2.6)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f2_structure.validation", *args])
+
+
 COMMANDS = {
     "setup": cmd_setup,
     "dev-backend": cmd_dev_backend,
@@ -412,6 +430,9 @@ COMMANDS = {
     "register-local": cmd_register_local,
     "ocr-eval": cmd_ocr_eval,
     "ocr-pdf": cmd_ocr_pdf,
+    "jo-index": cmd_jo_index,
+    "split-issue": cmd_split_issue,
+    "validate-law": cmd_validate_law,
     "smoke": cmd_smoke,
 }
 
