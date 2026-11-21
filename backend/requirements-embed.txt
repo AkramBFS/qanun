@@ -1,2 +1,5 @@
 # Optional dependencies for real local BGE-M3 dense embeddings (not required for tests or CI).
 sentence-transformers==6.3.0
+# pinned from a working Windows CPU install
+torch==2.15.0
+transformers==5.24.0
