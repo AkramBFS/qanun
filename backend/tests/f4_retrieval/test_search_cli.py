@@ -166,6 +166,7 @@ def test_search_cli_default_fallback_and_explicit_errors(
     db_file, vid = _seed_cli_db(tmp_path)
     _install_fake_factory(monkeypatch, vid, dense_missing=True)
     monkeypatch.setenv("DB_PATH", str(db_file))
+    monkeypatch.setattr(search_cli, "DEFAULT_VECTORS_PATH", tmp_path / "missing.npz")
     get_settings.cache_clear()
     try:
         assert search_cli.main(["zorbax"]) == 0
