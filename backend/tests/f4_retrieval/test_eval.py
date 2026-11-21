@@ -246,3 +246,42 @@ def test_save_report_lifecycle(tmp_path: Path) -> None:
     json_p2, md_p2 = save_report(report, out_dir, overwrite=True)
     assert json_p2 == json_p
     assert md_p2 == md_p
+
+
+def test_main_cli_missing_files(tmp_path: Path) -> None:
+    """Verify main returns 1 when tests or database files do not exist."""
+    from app.f4_retrieval.f4_6_eval import main
+
+    missing_tests = tmp_path / "missing_tests.json"
+    assert main(["--tests", str(missing_tests), "--label", "test"]) == 1
+
+    existing_tests = tmp_path / "tests.json"
+    existing_tests.write_text(
+        json.dumps(
+            [
+                {
+                    "id": 1,
+                    "level": "direct",
+                    "question": "Q?",
+                    "expected_version_ids": [10],
+                    "as_of_date": "2024-01-01",
+                    "should_refuse": False,
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    missing_db = tmp_path / "missing.sqlite"
+    assert (
+        main(
+            [
+                "--tests",
+                str(existing_tests),
+                "--label",
+                "test",
+                "--db",
+                str(missing_db),
+            ]
+        )
+        == 1
+    )

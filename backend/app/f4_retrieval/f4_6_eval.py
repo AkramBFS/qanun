@@ -1,13 +1,16 @@
 """Evaluation runner for legal retrieval engines (Feature F4.6)."""
 
+import argparse
 import json
 import subprocess
+import sys
 from collections.abc import Callable, Iterable, Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 from app.f4_retrieval.f4_6_metrics import Case, first_rank, metrics_report
+from app.f7_eval.f7_3_testset import load_tests
 
 
 # @feature F4.6  to_version_id - extracts integer version id from retriever result
@@ -297,3 +300,100 @@ def save_report(
     md_path.write_text(md_text, encoding="utf-8")
 
     return str(json_path), str(md_path)
+
+
+# @feature F4.6  make_bm25_search - creates search callable wrapping Bm25Retriever
+# @tests   backend/tests/f4_retrieval/test_eval.py
+# @demo    make demo F=F4.6
+def make_bm25_search(db_path: Path) -> Callable[[str, str | None, int], list[Any]]:
+    """Create a search adapter callable using Bm25Retriever.
+
+    Inputs:
+        db_path: Path to the SQLite database file.
+
+    Outputs:
+        Search callable taking (query, as_of_date, k) returning RetrievedArticle items.
+
+    Example:
+        >>> # fn = make_bm25_search(Path("data/db/jurideazor.sqlite"))
+    """
+    from app.f4_retrieval.bm25 import Bm25Retriever
+
+    retriever = Bm25Retriever(db_path)
+    return lambda query, as_of, k: retriever.search(query, as_of=as_of, k=k)
+
+
+# @feature F4.6  main - CLI entry point for retrieval evaluation runner
+# @tests   backend/tests/f4_retrieval/test_eval.py
+# @demo    make demo F=F4.6
+def main(argv: list[str] | None = None) -> int:
+    """Run retrieval evaluation CLI against a test set and save report.
+
+    Inputs:
+        argv: Optional CLI arguments list.
+
+    Outputs:
+        Exit code 0 on success, non-zero on failure.
+
+    Example:
+        >>> main(["--help"])  # doctest: +SKIP
+        0
+    """
+    parser = argparse.ArgumentParser(prog="python -m app.f4_retrieval.f4_6_eval")
+    parser.add_argument("--tests", required=True, type=Path, help="Path to JSON test set file")
+    parser.add_argument("--label", required=True, help="Descriptive label for evaluation run")
+    parser.add_argument("--out", type=Path, default=Path("docs/measures"), help="Output directory")
+    parser.add_argument(
+        "--k-retrieve",
+        type=int,
+        default=20,
+        help="Number of items to retrieve (default 20)",
+    )
+    parser.add_argument("--overwrite", action="store_true", help="Overwrite existing report files")
+    parser.add_argument("--db", type=Path, default=None, help="Path to SQLite database")
+
+    args = parser.parse_args(argv)
+
+    if not args.tests.is_file():
+        print(f"Error: tests file not found: {args.tests}", file=sys.stderr)
+        return 1
+
+    try:
+        tests = load_tests(args.tests)
+    except Exception as exc:
+        print(f"Error validating test set file {args.tests}: {exc}", file=sys.stderr)
+        return 1
+
+    db_path = args.db
+    if db_path is None:
+        from app.common.config import get_settings, resolve_db_path
+
+        db_path = resolve_db_path(get_settings())
+
+    if not db_path.is_file():
+        print(f"Error: database not found at {db_path}", file=sys.stderr)
+        return 1
+
+    try:
+        search = make_bm25_search(db_path)
+        cases = evaluate_retriever(search, tests, k_retrieve=args.k_retrieve)
+        info = {
+            "retriever": "bm25",
+            "db": str(db_path),
+            "k_retrieve": args.k_retrieve,
+        }
+        report = build_report(args.label, cases, tests, retriever_info=info)
+        json_p, md_p = save_report(report, args.out, overwrite=args.overwrite)
+    except Exception as exc:
+        print(f"Error during evaluation: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"Evaluation finished for {args.label}:")
+    print(f"  JSON: {json_p}")
+    print(f"  Markdown: {md_p}")
+    print(report_to_markdown(report))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

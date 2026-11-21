@@ -166,6 +166,12 @@ Renumbered from D-007 (duplicate number).
   6. *Plug-in path for teammates*: Teammates implement their locked contract methods (`QueryAnalyzer.analyze`, `OntologyService.expand`, `GraphService.expand`, `AnswerGenerator.generate`, `CitationVerifier.verify`, `RuleEngine.forward_chain`, `VersionManager`) in place; `AnswerPipeline.run` and `build_pipeline` automatically transition stages from `'skipped'` to `'ok'` without rewiring (`rank_by_norm` and `RuleEngine` remain explicitly skipped `'not wired yet'` until wired in the follow-up integration step).
 - **Consequences**: `POST /api/ask`, `GET /api/article/{ref_key}/{number}`, and `python tools/run.py ask` work immediately against SQLite with zero LLM or teammate-branch blockers, while enforcing strict non-hallucination and verification invariants.
 
+### D-015: Retrieval evaluation runner and measures files
+- **Status**: Accepted
+- **Context**: The teacher requested verifiable before and after evaluation on the BM25 retrieval baseline across the benchmark questions to diagnose Top-1 retrieval failures.
+- **Decision**: Retrieval evaluation runner and measures files. Retrieval is run with k_retrieve=20 and metrics are reported at 1/3/5 so the rank of the expected article is visible for diagnosis. Refusal questions are not searched. Search errors propagate instead of being skipped. Each run is saved as JSON and Markdown under a label, existing files are never overwritten, and the before and after of any fix use the same questions. Hit@5 in the teacher's wording equals Recall@5. Reason: the teacher asked for a verifiable measured before and after, on the same questions.
+- **Consequences**: Diagnostic tables show whether expected articles are absent or placed at ranks 6-20; runs produce immutable, audit-ready measures files.
+
 ---
 
 ## Pending Decisions
