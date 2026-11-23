@@ -1,13 +1,94 @@
 # Contribution Evidence
 
-## `git shortlog -sne origin/dev`
+## `git shortlog -sn origin/dev`
 
 ```text
-   105	Mohamed Akram Boufas <mohammed_akram.boufas@univ-constantine2.dz>
-    18	Mohammed Akram Boufas <mohammed_akram.boufas@univ-constantine2.dz>
-     8	moundjiboucenna <mohamedelmoundjiboucenna@gmail.com>
-     5	AnasGT <anasalasmar10@gmail.com>
-     3	Souki-houcine-dev12 <zinousouki5@gmail.com>
+   123	Mohammed Akram Boufas
+     8	moundjiboucenna
+     5	AnasGT
+     3	Souki-houcine-dev12
+```
+
+## Summary Table (17 Key Files)
+
+| File | First-commit author | Blame lines per author |
+| --- | --- | --- |
+| `backend/app/f1_collect/joradp.py` | Mohammed Akram Boufas | Mohammed Akram Boufas: 1643 |
+| `backend/app/f1_collect/ocr.py` | Mohammed Akram Boufas | Mohammed Akram Boufas: 618; Souki-houcine-dev12: 162 |
+| `backend/app/f1_collect/ocr_eval.py` | Mohammed Akram Boufas | Mohammed Akram Boufas: 515 |
+| `backend/app/f1_collect/ocr_metrics.py` | Mohammed Akram Boufas | Mohammed Akram Boufas: 209 |
+| `backend/app/f1_collect/pdf_text.py` | Mohammed Akram Boufas | Mohammed Akram Boufas: 96 |
+| `backend/app/f1_collect/issue_splitter.py` | Souki-houcine-dev12 | Souki-houcine-dev12: 307; Mohammed Akram Boufas: 6 |
+| `backend/app/f1_collect/jo_index.py` | Souki-houcine-dev12 | Souki-houcine-dev12: 307; Mohammed Akram Boufas: 6 |
+| `backend/app/f1_collect/layout.py` | Souki-houcine-dev12 | Souki-houcine-dev12: 276; Mohammed Akram Boufas: 13 |
+| `backend/app/f2_structure/article_segmenter.py` | Mohammed Akram Boufas | Mohammed Akram Boufas: 724 |
+| `backend/app/f2_structure/loader.py` | Mohammed Akram Boufas | Mohammed Akram Boufas: 531 |
+| `backend/app/f2_structure/metadata.py` | Souki-houcine-dev12 | Souki-houcine-dev12: 181; Mohammed Akram Boufas: 6 |
+| `backend/app/f2_structure/tree.py` | Souki-houcine-dev12 | Souki-houcine-dev12: 174; Mohammed Akram Boufas: 12 |
+| `backend/app/f2_structure/validation.py` | Souki-houcine-dev12 | Souki-houcine-dev12: 231; Mohammed Akram Boufas: 6 |
+| `backend/app/f4_retrieval/bm25.py` | Mohammed Akram Boufas | Mohammed Akram Boufas: 222 |
+| `backend/app/f4_retrieval/dense.py` | Mohammed Akram Boufas | Mohammed Akram Boufas: 842 |
+| `backend/app/f4_retrieval/f4_6_eval.py` | moundjiboucenna | moundjiboucenna: 399 |
+| `backend/app/f5_reasoning/pipeline.py` | Mohammed Akram Boufas | Mohammed Akram Boufas: 679 |
+
+## Per author
+
+### Mohammed Akram Boufas
+
+- Non-merge commits on `origin/dev`: **103**
+
+Top 12 two-level folders touched (file-touch count):
+
+| Touches | Folder |
+| ---: | --- |
+| 141 | `backend/app` |
+| 102 | `docs` |
+| 100 | `backend/tests` |
+| 72 | `frontend/src` |
+| 26 | `.` |
+| 25 | `tools` |
+| 18 | `docs/screenshots` |
+| 14 | `docs/diagrams` |
+| 14 | `tools/tests` |
+| 11 | `frontend` |
+| 8 | `backend` |
+| 8 | `data/manifests` |
+
+### moundjiboucenna
+
+- Non-merge commits on `origin/dev`: **8**
+
+```text
+f22eca5 | 2026-11-21 | F4.6: add CLI entry point, docs and decision record
+2bbd5ce | 2026-11-21 | F4.6: add report formatting and saving
+c63ede0 | 2026-11-21 | F4.6: add evaluation runner core
+af4f659 | 2026-11-17 | F7.3: add test set loader, docs and decision record
+3a05615 | 2026-11-17 | F7.3: add test question validation
+e36927c | 2026-11-12 | F4.6: record D-006 metric definitions and update feature index
+c890925 | 2026-11-12 | F4.6: add unit tests for retrieval evaluation metrics
+37995f9 | 2026-11-12 | F4.6: add retrieval evaluation metrics
+```
+
+### AnasGT
+
+- Non-merge commits on `origin/dev`: **5**
+
+```text
+4b2fea7 | 2026-11-17 | F2.1: tick boundary checklist (46 checked, 0 errors)
+86c2988 | 2026-11-16 | fix: make feature index ordering OS-independent
+c0c187e | 2026-11-16 | chore: mark shebang scripts executable (ruff EXE001)
+5a74527 | 2026-11-16 | F4.1: label first BM25 results
+e569787 | 2026-11-16 | F7.1: fill baseline error columns
+```
+
+### Souki-houcine-dev12
+
+- Non-merge commits on `origin/dev`: **3**
+
+```text
+1ba5f83 | 2026-11-20 | chore: remove raw jurideazor-collector root folder post migration
+efcb427 | 2026-11-20 | F1.3: integrate OCR layout detection, issue splitting, and bilingual legal structuring
+f2670c0 | 2026-11-20 | Add complete Arabic and French OCR collector project
 ```
 
 ## Per-File First Commit and Blame Share
@@ -15,212 +96,178 @@
 ### `backend/app/f1_collect/joradp.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f1_collect/joradp.py
-2a8ee33 | Mohamed Akram Boufas | 2026-11-16 | F1.2: JORADP source config, robots and limiter
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f1_collect/joradp.py
+2a8ee33 | Mohammed Akram Boufas | 2026-11-16 | F1.2: JORADP source config, robots and limiter
 
-git blame -w -M -C --line-porcelain -- backend/app/f1_collect/joradp.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
- 1643 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f1_collect/joradp.py (grouped by author)
+ 1643 Mohammed Akram Boufas
 ```
 
 ### `backend/app/f1_collect/ocr.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f1_collect/ocr.py
-90e2c33 | Mohamed Akram Boufas | 2026-11-16 | F1.3: OCR preprocessing and Tesseract wrapper
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f1_collect/ocr.py
+90e2c33 | Mohammed Akram Boufas | 2026-11-16 | F1.3: OCR preprocessing and Tesseract wrapper
 
-git blame -w -M -C --line-porcelain -- backend/app/f1_collect/ocr.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  618 author Mohamed Akram Boufas
-  162 author Souki-houcine-dev12
+git blame -w -M -C --line-porcelain -- backend/app/f1_collect/ocr.py (grouped by author)
+  618 Mohammed Akram Boufas
+  162 Souki-houcine-dev12
 ```
 
 ### `backend/app/f1_collect/ocr_eval.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f1_collect/ocr_eval.py
-644d010 | Mohamed Akram Boufas | 2026-11-16 | F1.3: OCR evaluation harness
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f1_collect/ocr_eval.py
+644d010 | Mohammed Akram Boufas | 2026-11-16 | F1.3: OCR evaluation harness
 
-git blame -w -M -C --line-porcelain -- backend/app/f1_collect/ocr_eval.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  515 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f1_collect/ocr_eval.py (grouped by author)
+  515 Mohammed Akram Boufas
 ```
 
 ### `backend/app/f1_collect/ocr_metrics.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f1_collect/ocr_metrics.py
-85eb0c8 | Mohamed Akram Boufas | 2026-11-16 | F1.3: OCR metrics
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f1_collect/ocr_metrics.py
+85eb0c8 | Mohammed Akram Boufas | 2026-11-16 | F1.3: OCR metrics
 
-git blame -w -M -C --line-porcelain -- backend/app/f1_collect/ocr_metrics.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  209 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f1_collect/ocr_metrics.py (grouped by author)
+  209 Mohammed Akram Boufas
 ```
 
 ### `backend/app/f1_collect/pdf_text.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f1_collect/pdf_text.py
-0c76903 | Mohamed Akram Boufas | 2026-11-10 | F1.3: extract PDF text and layer stats
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f1_collect/pdf_text.py
+0c76903 | Mohammed Akram Boufas | 2026-11-10 | F1.3: extract PDF text and layer stats
 
-git blame -w -M -C --line-porcelain -- backend/app/f1_collect/pdf_text.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-   96 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f1_collect/pdf_text.py (grouped by author)
+   96 Mohammed Akram Boufas
 ```
 
 ### `backend/app/f1_collect/issue_splitter.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f1_collect/issue_splitter.py
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f1_collect/issue_splitter.py
 efcb427 | Souki-houcine-dev12 | 2026-11-20 | F1.3: integrate OCR layout detection, issue splitting, and bilingual legal structuring
 
-git blame -w -M -C --line-porcelain -- backend/app/f1_collect/issue_splitter.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  307 author Souki-houcine-dev12
-    6 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f1_collect/issue_splitter.py (grouped by author)
+  307 Souki-houcine-dev12
+    6 Mohammed Akram Boufas
 ```
 
 ### `backend/app/f1_collect/jo_index.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f1_collect/jo_index.py
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f1_collect/jo_index.py
 efcb427 | Souki-houcine-dev12 | 2026-11-20 | F1.3: integrate OCR layout detection, issue splitting, and bilingual legal structuring
 
-git blame -w -M -C --line-porcelain -- backend/app/f1_collect/jo_index.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  307 author Souki-houcine-dev12
-    6 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f1_collect/jo_index.py (grouped by author)
+  307 Souki-houcine-dev12
+    6 Mohammed Akram Boufas
 ```
 
 ### `backend/app/f1_collect/layout.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f1_collect/layout.py
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f1_collect/layout.py
 efcb427 | Souki-houcine-dev12 | 2026-11-20 | F1.3: integrate OCR layout detection, issue splitting, and bilingual legal structuring
 
-git blame -w -M -C --line-porcelain -- backend/app/f1_collect/layout.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  276 author Souki-houcine-dev12
-   13 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f1_collect/layout.py (grouped by author)
+  276 Souki-houcine-dev12
+   13 Mohammed Akram Boufas
 ```
 
 ### `backend/app/f2_structure/article_segmenter.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f2_structure/article_segmenter.py
-77b386e | Mohamed Akram Boufas | 2026-11-10 | F2.1: article header detection and sequence selection
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f2_structure/article_segmenter.py
+77b386e | Mohammed Akram Boufas | 2026-11-10 | F2.1: article header detection and sequence selection
 
-git blame -w -M -C --line-porcelain -- backend/app/f2_structure/article_segmenter.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  724 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f2_structure/article_segmenter.py (grouped by author)
+  724 Mohammed Akram Boufas
 ```
 
 ### `backend/app/f2_structure/loader.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f2_structure/loader.py
-01d812a | Mohamed Akram Boufas | 2026-11-11 | F2.1: loader
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f2_structure/loader.py
+01d812a | Mohammed Akram Boufas | 2026-11-11 | F2.1: loader
 
-git blame -w -M -C --line-porcelain -- backend/app/f2_structure/loader.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  531 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f2_structure/loader.py (grouped by author)
+  531 Mohammed Akram Boufas
 ```
 
 ### `backend/app/f2_structure/metadata.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f2_structure/metadata.py
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f2_structure/metadata.py
 efcb427 | Souki-houcine-dev12 | 2026-11-20 | F1.3: integrate OCR layout detection, issue splitting, and bilingual legal structuring
 
-git blame -w -M -C --line-porcelain -- backend/app/f2_structure/metadata.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  181 author Souki-houcine-dev12
-    6 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f2_structure/metadata.py (grouped by author)
+  181 Souki-houcine-dev12
+    6 Mohammed Akram Boufas
 ```
 
 ### `backend/app/f2_structure/tree.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f2_structure/tree.py
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f2_structure/tree.py
 efcb427 | Souki-houcine-dev12 | 2026-11-20 | F1.3: integrate OCR layout detection, issue splitting, and bilingual legal structuring
 
-git blame -w -M -C --line-porcelain -- backend/app/f2_structure/tree.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  174 author Souki-houcine-dev12
-   12 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f2_structure/tree.py (grouped by author)
+  174 Souki-houcine-dev12
+   12 Mohammed Akram Boufas
 ```
 
 ### `backend/app/f2_structure/validation.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f2_structure/validation.py
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f2_structure/validation.py
 efcb427 | Souki-houcine-dev12 | 2026-11-20 | F1.3: integrate OCR layout detection, issue splitting, and bilingual legal structuring
 
-git blame -w -M -C --line-porcelain -- backend/app/f2_structure/validation.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  231 author Souki-houcine-dev12
-    6 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f2_structure/validation.py (grouped by author)
+  231 Souki-houcine-dev12
+    6 Mohammed Akram Boufas
 ```
 
 ### `backend/app/f4_retrieval/bm25.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f4_retrieval/bm25.py
-5ffbc53 | Mohamed Akram Boufas | 2026-11-14 | F4.3: fusion and retrieval contracts
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f4_retrieval/bm25.py
+5ffbc53 | Mohammed Akram Boufas | 2026-11-14 | F4.3: fusion and retrieval contracts
 
-git blame -w -M -C --line-porcelain -- backend/app/f4_retrieval/bm25.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  222 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f4_retrieval/bm25.py (grouped by author)
+  222 Mohammed Akram Boufas
 ```
 
 ### `backend/app/f4_retrieval/dense.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f4_retrieval/dense.py
-5ffbc53 | Mohamed Akram Boufas | 2026-11-14 | F4.3: fusion and retrieval contracts
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f4_retrieval/dense.py
+5ffbc53 | Mohammed Akram Boufas | 2026-11-14 | F4.3: fusion and retrieval contracts
 
-git blame -w -M -C --line-porcelain -- backend/app/f4_retrieval/dense.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  842 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f4_retrieval/dense.py (grouped by author)
+  842 Mohammed Akram Boufas
 ```
 
 ### `backend/app/f4_retrieval/f4_6_eval.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f4_retrieval/f4_6_eval.py
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f4_retrieval/f4_6_eval.py
 c63ede0 | moundjiboucenna | 2026-11-21 | F4.6: add evaluation runner core
 
-git blame -w -M -C --line-porcelain -- backend/app/f4_retrieval/f4_6_eval.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  399 author moundjiboucenna
+git blame -w -M -C --line-porcelain -- backend/app/f4_retrieval/f4_6_eval.py (grouped by author)
+  399 moundjiboucenna
 ```
 
 ### `backend/app/f5_reasoning/pipeline.py`
 
 ```text
-git log --diff-filter=A --format="%h | %an | %ad | %s" --date=short -- backend/app/f5_reasoning/pipeline.py
-f9de5f4 | Mohamed Akram Boufas | 2026-11-14 | F5: reasoning, review and evaluation contracts
+git log --diff-filter=A --format="%h | %aN | %ad | %s" --date=short -- backend/app/f5_reasoning/pipeline.py
+f9de5f4 | Mohammed Akram Boufas | 2026-11-14 | F5: reasoning, review and evaluation contracts
 
-git blame -w -M -C --line-porcelain -- backend/app/f5_reasoning/pipeline.py | Select-String "^author " | Group-Object | Sort-Object Count -Descending | Format-Table Count,Name
-Count Name
------ ----
-  679 author Mohamed Akram Boufas
+git blame -w -M -C --line-porcelain -- backend/app/f5_reasoning/pipeline.py (grouped by author)
+  679 Mohammed Akram Boufas
 ```
 
 ## One sentence per member
