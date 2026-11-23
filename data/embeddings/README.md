@@ -4,15 +4,23 @@ This folder stores precomputed dense vector archives shared across the team for 
 
 ## What Lives Here
 
-- `bge-m3.npz`: Compressed `float16` dense embeddings for the corpus, committed on purpose so teammates can run dense and hybrid retrieval without recomputing `BAAI/bge-m3` locally.
+- `bge-m3.npz` (git-ignored by `9e2ad66`, not committed): Compressed `float16` dense embeddings for the corpus, generated locally or shared out-of-band via the team drive so teammates can run dense and hybrid retrieval without recomputing `BAAI/bge-m3`.
+
+## Current Archive Metadata (`bge-m3.npz`)
+
+- **Model**: `BAAI/bge-m3`
+- **Vector count**: `178`
+- **Size**: `347613` bytes
+- **SHA-256**: `279F179A78F893757C8C481E61D78542602AC699406280148B48944973AE7435`
+- **Date**: `2026-11-21`
 
 ## How to Obtain Vectors
 
 Choose any of these three routes:
 
-1. **Import shared vectors**:
-   `python tools/run.py import-embeddings`
-2. **Compute locally on CPU/CUDA**:
+1. **Import shared vectors from team drive**:
+   Place `bge-m3.npz` in `data/embeddings/bge-m3.npz` and run `python tools/run.py import-embeddings`
+2. **Compute locally on CPU/CUDA** (about 6 minutes on CPU once the model is cached):
    `python -m pip install -r backend/requirements-embed.txt`
    `python tools/run.py embed`
 3. **Compute on Google Colab (GPU)**:
