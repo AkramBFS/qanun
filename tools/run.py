@@ -403,6 +403,12 @@ def cmd_corpus_stats(args: list[str]) -> int:
     return run_command([py, str(REPO_ROOT / "tools" / "corpus_stats.py"), *args])
 
 
+def cmd_bm25_audit(args: list[str]) -> int:
+    """Run BM25 baseline, stop-word ablation, and prefix-stemming audits (F4.1)."""
+    py = str(get_venv_python())
+    return run_command([py, str(REPO_ROOT / "tools" / "bm25_audit.py"), *args])
+
+
 COMMANDS = {
     "setup": cmd_setup,
     "dev-backend": cmd_dev_backend,
@@ -440,6 +446,7 @@ COMMANDS = {
     "split-issue": cmd_split_issue,
     "validate-law": cmd_validate_law,
     "corpus-stats": cmd_corpus_stats,
+    "bm25-audit": cmd_bm25_audit,
     "smoke": cmd_smoke,
 }
 
