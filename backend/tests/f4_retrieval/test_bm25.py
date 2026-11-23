@@ -256,6 +256,7 @@ def test_tokenize_query_rules() -> None:
     """Verify apostrophes, accents, digits, stopwords, underscores and 32-token cap."""
     assert tokenize_query("l’employeur") == ["employeur"]
     assert tokenize_query("PÉRIODE d’Essai") == ["période", "essai"]
+    assert tokenize_query("qu'est-ce que la période d'essai") == ["période", "essai"]
     assert tokenize_query("73-1") == ["73", "1"]
     assert tokenize_query("à être où de la le zorbax") == ["zorbax"]
     assert tokenize_query("me te moi toi je tu nous vous lui eux si mais donc car ni zorbax") == [

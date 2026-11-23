@@ -52,6 +52,29 @@ def _insert_sample_article(conn: object, doc_id: int) -> int:
     return v1
 
 
+def _write_sample_questions(tests_path: Path, version_id: int) -> None:
+    """Write a minimal 2-question JSON test set for unit tests."""
+    payload = [
+        {
+            "id": 1,
+            "question": "obligation sans retard ?",
+            "level": "direct",
+            "expected_version_ids": [version_id],
+            "as_of_date": None,
+            "should_refuse": False,
+        },
+        {
+            "id": 2,
+            "question": "hors champ",
+            "level": "direct",
+            "expected_version_ids": [],
+            "as_of_date": None,
+            "should_refuse": True,
+        },
+    ]
+    tests_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+
 def _seed_tiny_audit_corpus(tmp_path: Path) -> tuple[Path, Path]:
     """Create a tiny FAKE SQLite DB and 2-question JSON test file in tmp_path."""
     db_path = tmp_path / "audit.sqlite"
@@ -76,25 +99,7 @@ def _seed_tiny_audit_corpus(tmp_path: Path) -> tuple[Path, Path]:
     finally:
         conn.close()
     tests_path = tmp_path / "tests.json"
-    payload = [
-        {
-            "id": 1,
-            "question": "obligation sans retard ?",
-            "level": "direct",
-            "expected_version_ids": [v1],
-            "as_of_date": None,
-            "should_refuse": False,
-        },
-        {
-            "id": 2,
-            "question": "hors champ",
-            "level": "direct",
-            "expected_version_ids": [],
-            "as_of_date": None,
-            "should_refuse": True,
-        },
-    ]
-    tests_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    _write_sample_questions(tests_path, v1)
     return db_path, tests_path
 
 
