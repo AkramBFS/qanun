@@ -18,6 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DB = REPO_ROOT / "data" / "db" / "jurideazor.sqlite"
 DEFAULT_RAW = REPO_ROOT / "data" / "raw"
 DEFAULT_OUT = REPO_ROOT / "docs" / "results" / "corpus_stats.md"
+_JO_REL_PATH = Path("data") / "labels" / "jo_text_inventory.csv"
 _JO_CSV_REV = "origin/chore/f1-text-inventory:data/labels/jo_text_inventory.csv"
 
 
@@ -37,17 +38,9 @@ def _connect_ro(db_path: Path) -> sqlite3.Connection:
 def fetch_legal_text_stats(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Query article and version counts per legal_text from SQLite.
 
-    Inputs:
-        conn: Read-only SQLite connection.
-
-    Outputs:
-        List of dicts ordered by ref_key with ref_key, kind, number, language,
-        snapshot_not_before, articles, and versions.
-
-    Example:
-        >>> # fetch_legal_text_stats(conn)
-        >>> True
-        True
+    Inputs: conn (read-only SQLite connection).
+    Outputs: List of dicts ordered by ref_key with counts per legal_text.
+    Example: fetch_legal_text_stats(conn)
     """
     sql = """
         SELECT lt.ref_key, lt.kind, lt.number, sd.language, lt.snapshot_not_before,
@@ -68,16 +61,9 @@ def fetch_legal_text_stats(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 def fetch_source_stats(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Query document, page, and article totals grouped by DB source row.
 
-    Inputs:
-        conn: Read-only SQLite connection.
-
-    Outputs:
-        List of dicts ordered by source name with source, documents, pages, articles.
-
-    Example:
-        >>> # fetch_source_stats(conn)
-        >>> True
-        True
+    Inputs: conn (read-only SQLite connection).
+    Outputs: List of dicts ordered by source name with documents, pages, articles.
+    Example: fetch_source_stats(conn)
     """
     sql = """
         SELECT s.name AS source,
@@ -101,6 +87,86 @@ def fetch_source_stats(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         ORDER BY s.name ASC, s.id ASC
     """
     return [dict(row) for row in conn.execute(sql).fetchall()]
+
+
+def _order_and_mono(rows: list[sqlite3.Row]) -> tuple[bool, bool]:
+    """Return (order_idx_contiguous_1_to_N, monotonic_base_number)."""
+    order_ok = [int(r["order_idx"]) for r in rows] == list(range(1, len(rows) + 1))
+    mono_ok = all(
+        int(rows[i]["base_number"]) <= int(rows[i + 1]["base_number"])
+        for i in range(len(rows) - 1)
+    )
+    return order_ok, mono_ok
+
+
+def _analyze_text_numbering(
+    ref_key: str, rows: list[sqlite3.Row], exp_max: int | None
+) -> dict[str, Any]:
+    """Compute the 4 numbering checks for one legal_text with articles."""
+    plain = [r for r in rows if r["sub_number"] is None and r["suffix"] is None]
+    sub = [r for r in rows if r["sub_number"] is not None]
+    suf = [r for r in rows if r["suffix"] is not None]
+    plain_bases = {int(r["base_number"]) for r in plain}
+    actual_max = max(plain_bases, default=0)
+    bound = max(actual_max, exp_max) if exp_max is not None else actual_max
+    missing = [n for n in range(1, bound + 1) if n not in plain_bases]
+    c1_ok = (
+        bool(plain_bases) and not missing and (exp_max is None or actual_max == exp_max)
+    )
+    orphans = [
+        str(r["number"])
+        for r in [*sub, *suf]
+        if int(r["base_number"]) not in plain_bases
+    ]
+    order_ok, mono_ok = _order_and_mono(rows)
+    return {
+        "ref_key": ref_key,
+        "total": len(rows),
+        "plain": len(plain),
+        "sub": len(sub),
+        "suffix": len(suf),
+        "actual_max": actual_max,
+        "expected_max": exp_max,
+        "missing": missing,
+        "check1_ok": c1_ok,
+        "orphans": orphans,
+        "check2_ok": not orphans,
+        "order_ok": order_ok,
+        "mono_ok": mono_ok,
+        "check3_ok": order_ok and mono_ok,
+        "check4_ok": len(plain) + len(sub) + len(suf) == len(rows),
+        "numbers": [str(r["number"]) for r in rows],
+    }
+
+
+# @feature F1.1  check_article_numbering - runs native read-only numbering checks per text
+# @tests   tools/tests/test_corpus_stats.py
+# @demo    python tools/run.py corpus-stats
+def check_article_numbering(
+    conn: sqlite3.Connection,
+    expected_max: dict[str, int] | None = None,
+) -> list[dict[str, Any]]:
+    """Run four native article numbering checks for each legal_text with articles.
+
+    Inputs: conn (read-only SQLite connection), optional expected_max per ref_key.
+    Outputs: List of check result dictionaries ordered by ref_key.
+    Example: check_article_numbering(conn, {"loi-90-11": 158})
+    """
+    targets = expected_max or {}
+    texts = conn.execute(
+        "SELECT DISTINCT lt.id, lt.ref_key FROM legal_text lt "
+        "JOIN article a ON a.legal_text_id = lt.id ORDER BY lt.ref_key ASC"
+    ).fetchall()
+    results: list[dict[str, Any]] = []
+    for lt in texts:
+        rows = conn.execute(
+            "SELECT number, base_number, sub_number, suffix, order_idx "
+            "FROM article WHERE legal_text_id = ? ORDER BY order_idx ASC",
+            (int(lt["id"]),),
+        ).fetchall()
+        rk = str(lt["ref_key"])
+        results.append(_analyze_text_numbering(rk, rows, targets.get(rk)))
+    return results
 
 
 def _fetch_ingested_langs(conn: sqlite3.Connection) -> dict[str, str]:
@@ -162,16 +228,8 @@ def scan_raw_pdfs(
 ) -> list[dict[str, Any]]:
     """Inspect all PDFs in raw_dir for page count, text density, SHA-256, and ingestion.
 
-    Inputs:
-        raw_dir: Directory containing raw PDF files.
-        ingested_langs: Mapping of SHA-256 hex digest to DB language code.
-
-    Outputs:
-        Sorted list of PDF metadata dicts.
-
-    Example:
-        >>> scan_raw_pdfs(Path("missing_raw_dir"), {})
-        []
+    Inputs: raw_dir, ingested_langs SHA-256 map. Outputs: sorted list of PDF metadata dicts.
+    Example: scan_raw_pdfs(Path("missing_raw_dir"), {})
     """
     if not raw_dir.is_dir():
         return []
@@ -183,55 +241,45 @@ def scan_raw_pdfs(
     ]
 
 
-def _run_validate_law_help() -> str:
-    """Invoke `python tools/run.py validate-law --help` and return raw output."""
-    cmd = [
-        sys.executable,
-        str(REPO_ROOT / "tools" / "run.py"),
-        "validate-law",
-        "--help",
-    ]
-    proc = subprocess.run(
-        cmd, cwd=REPO_ROOT, capture_output=True, text=True, check=False
-    )
-    out = proc.stdout.strip() or proc.stderr.strip()
-    return out
+def _read_jo_inventory_csv(repo_root: Path | None = None) -> tuple[str, str]:
+    """Read JO inventory CSV from disk if present, else via git show on inventory branch."""
+    root = repo_root or REPO_ROOT
+    disk_path = root / _JO_REL_PATH
+    if disk_path.is_file():
+        return disk_path.read_text(
+            encoding="utf-8-sig"
+        ), f"disk: {_JO_REL_PATH.as_posix()}"
+    raw = subprocess.check_output(["git", "show", _JO_CSV_REV], cwd=root)
+    return raw.decode("utf-8-sig"), f"git: {_JO_CSV_REV}"
 
 
-def _read_jo_inventory_csv() -> str:
-    """Read JO inventory CSV bytes from the remote inventory branch."""
-    raw = subprocess.check_output(["git", "show", _JO_CSV_REV], cwd=REPO_ROOT)
-    return raw.decode("utf-8-sig")
-
-
-# @feature F1.1  summarize_jo_inventory - parses JO text inventory CSV header and label counts
+# @feature F1.1  summarize_jo_inventory - parses JO CSV header, label, mention, and page counts
 # @tests   tools/tests/test_corpus_stats.py
 # @demo    python tools/run.py corpus-stats
-def summarize_jo_inventory(
-    csv_text: str,
-) -> tuple[list[str], int, list[tuple[str, int]]]:
-    """Extract column header, row count, and sorted label counts from JO inventory CSV.
+def summarize_jo_inventory(csv_text: str) -> dict[str, Any]:
+    """Extract header, total rows, label counts, mentionne_90_11 and page_90_11 stats.
 
-    Inputs:
-        csv_text: Decoded UTF-8 CSV content.
-
-    Outputs:
-        Tuple of (header_columns, total_rows, sorted_(label, count)_pairs).
-
-    Example:
-        >>> summarize_jo_inventory("a,label\\n1,pertinent\\n")
-        (['a', 'label'], 1, [('pertinent', 1)])
+    Inputs: csv_text (decoded UTF-8 CSV content).
+    Outputs: dict with header, total, labels, mentions, non_empty_page_90_11.
+    Example: summarize_jo_inventory("a,label,mentionne_90_11,page_90_11\\n1,np,non,\\n")
     """
     reader = csv.DictReader(io.StringIO(csv_text))
-    header = list(reader.fieldnames or [])
-    counts: Counter[str] = Counter()
-    total = 0
+    labels: Counter[str] = Counter()
+    mentions: Counter[str] = Counter()
+    total, non_empty_pages = 0, 0
     for row in reader:
-        label = (row.get("label") or "").strip() or "<empty>"
-        counts[label] += 1
+        labels[(row.get("label") or "").strip() or "<empty>"] += 1
+        mentions[(row.get("mentionne_90_11") or "").strip() or "<empty>"] += 1
+        if (row.get("page_90_11") or "").strip():
+            non_empty_pages += 1
         total += 1
-    ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
-    return header, total, ordered
+    return {
+        "header": list(reader.fieldnames or []),
+        "total": total,
+        "labels": sorted(labels.items(), key=lambda kv: (-kv[1], kv[0])),
+        "mentions": sorted(mentions.items(), key=lambda kv: (-kv[1], kv[0])),
+        "non_empty_page_90_11": non_empty_pages,
+    }
 
 
 def _render_legal_text_section(rows: list[dict[str, Any]]) -> list[str]:
@@ -243,9 +291,11 @@ def _render_legal_text_section(rows: list[dict[str, Any]]) -> list[str]:
         "| --- | --- | --- | --- | --- | ---: | ---: |",
     ]
     for r in rows:
-        num = r["number"] or "-"
-        snap = r["snapshot_not_before"] or "-"
-        lang = r["language"] or "-"
+        num, snap, lang = (
+            r["number"] or "-",
+            r["snapshot_not_before"] or "-",
+            r["language"] or "-",
+        )
         lines.append(
             f"| {r['ref_key']} | {r['kind']} | {num} | {lang} | {snap} | "
             f"{r['articles']} | {r['versions']} |"
@@ -269,35 +319,46 @@ def _render_source_section(rows: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
-_VALIDATE_NOTE = (
-    "Result for `loi-90-11` and `constitution-1996-extract`: `validate-law` requires a "
-    "`--json` file with `articles` or `structure.articles` and does not accept database "
-    "`ref_key` arguments (`data/interim/loi90-11.articles.json` uses top-level keys "
-    "`['source_file', 'front', 'main']`, and no JSON file exists for "
-    "`constitution-1996-extract`). Not run against DB rows."
-)
-
-
-def _render_numbering_section(validate_help: str) -> list[str]:
-    """Render validate-law --help raw output and applicability note."""
-    return [
+def _render_text_numbering_block(item: dict[str, Any]) -> list[str]:
+    """Render the four native numbering check lines for one legal_text."""
+    exp = (
+        f", expected={item['expected_max']}" if item["expected_max"] is not None else ""
+    )
+    s1 = "PASS" if item["check1_ok"] else "FAIL"
+    s2 = "PASS" if item["check2_ok"] else "FAIL"
+    s3 = "PASS" if item["check3_ok"] else "FAIL"
+    s4 = "PASS" if item["check4_ok"] else "FAIL"
+    lines = [
+        f"### `{item['ref_key']}`",
         "",
-        "## (c) Article Numbering Check (`validate-law`)",
-        "",
-        "Command: `python tools/run.py validate-law --help`",
-        "",
-        "```text",
-        validate_help,
-        "```",
-        "",
-        _VALIDATE_NOTE,
+        f"- Check 1 (plain 1..max no gap): **{s1}** (max={item['actual_max']}{exp}; missing={item['missing']})",
+        f"- Check 2 (sub/suffix bases exist as plain): **{s2}** (sub+suffix={item['sub'] + item['suffix']}; orphans={item['orphans']})",
+        f"- Check 3 (order_idx 1..N & monotonic base): **{s3}** (order_1_to_N={item['order_ok']}; monotonic_base={item['mono_ok']})",
+        f"- Check 4 (count identity): **{s4}** (plain={item['plain']} + sub={item['sub']} + suffix={item['suffix']} = {item['plain'] + item['sub'] + item['suffix']} vs total={item['total']})",
     ]
+    if item["ref_key"] == "constitution-1996-extract":
+        lines.append(f"- Article numbers: {', '.join(item['numbers'])}")
+    lines.append("")
+    return lines
+
+
+def _render_numbering_section(checks: list[dict[str, Any]]) -> list[str]:
+    """Render native numbering checks for all texts with articles."""
+    lines = [
+        "",
+        "## (c) Article Numbering Check (Native Read-Only DB)",
+        "",
+        "Note: `python tools/run.py validate-law` requires a `--json` file (`articles` / `structure.articles`), not a SQLite DB; checks below query the DB read-only.",
+        "",
+    ]
+    for item in checks:
+        lines.extend(_render_text_numbering_block(item))
+    return lines
 
 
 def _render_raw_section(entries: list[dict[str, Any]]) -> list[str]:
     """Render Markdown table for data/raw PDF inventory."""
     lines = [
-        "",
         "## (d) `data/raw` PDF Inventory",
         "",
         "| file | language | pages | mean_chars_p1_5 | type | bytes | sha256[:12] | ingested |",
@@ -311,36 +372,40 @@ def _render_raw_section(entries: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
-def _render_jo_section(
-    header: list[str], total: int, counts: list[tuple[str, int]]
-) -> list[str]:
-    """Render JO inventory CSV header and counts per label value."""
+def _render_jo_section(summary: dict[str, Any], csv_source: str) -> list[str]:
+    """Render JO inventory source, header, label counts, mentionne_90_11 and page_90_11."""
     lines = [
         "",
-        "## (e) JO Text Inventory Labels (`origin/chore/f1-text-inventory`)",
+        "## (e) JO Text Inventory Labels",
         "",
-        f"Header: `{','.join(header)}`",
+        f"Source: `{csv_source}`",
         "",
-        f"Total rows: {total}",
+        f"Header: `{','.join(summary['header'])}`",
+        "",
+        f"Total rows: {summary['total']} | Non-empty `page_90_11` rows: {summary['non_empty_page_90_11']}",
         "",
         "| label | count |",
         "| --- | ---: |",
     ]
-    for label, count in counts:
-        lines.append(f"| {label} | {count} |")
+    lines.extend(f"| {lbl} | {cnt} |" for lbl, cnt in summary["labels"])
+    lines.extend(["", "| mentionne_90_11 | count |", "| --- | ---: |"])
+    lines.extend(f"| {val} | {cnt} |" for val, cnt in summary["mentions"])
     return lines
 
 
 def _load_db_stats(
-    db_path: Path,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, str]]:
-    """Read legal_text stats, source stats, and sha256 language map read-only."""
+    db_path: Path, expected_max: dict[str, int] | None
+) -> tuple[
+    list[dict[str, Any]], list[dict[str, Any]], dict[str, str], list[dict[str, Any]]
+]:
+    """Read legal_text stats, source stats, sha256 map, and numbering checks read-only."""
     conn = _connect_ro(db_path)
     try:
         return (
             fetch_legal_text_stats(conn),
             fetch_source_stats(conn),
             _fetch_ingested_langs(conn),
+            check_article_numbering(conn, expected_max),
         )
     finally:
         conn.close()
@@ -353,20 +418,25 @@ def build_corpus_stats_markdown(
     db_path: Path,
     raw_dir: Path,
     *,
-    validate_help: str | None = None,
+    expected_max: dict[str, int] | None = None,
     jo_csv_text: str | None = None,
+    jo_csv_source: str | None = None,
 ) -> str:
     """Build deterministic Markdown corpus statistics from DB, raw PDFs, and JO labels.
 
-    Inputs: db_path, raw_dir, optional validate_help and jo_csv_text overrides.
+    Inputs: db_path, raw_dir, optional expected_max map and jo_csv overrides.
     Outputs: Markdown document string ending with LF newline.
     Example: build_corpus_stats_markdown(Path("db.sqlite"), Path("data/raw"))
     """
-    text_rows, source_rows, ingested_langs = _load_db_stats(db_path)
+    text_rows, source_rows, ingested_langs, num_checks = _load_db_stats(
+        db_path, expected_max
+    )
     raw_entries = scan_raw_pdfs(raw_dir, ingested_langs)
-    help_text = validate_help if validate_help is not None else _run_validate_law_help()
-    csv_text = jo_csv_text if jo_csv_text is not None else _read_jo_inventory_csv()
-    header, total, counts = summarize_jo_inventory(csv_text)
+    if jo_csv_text is not None:
+        csv_text, csv_source = jo_csv_text, jo_csv_source or "override"
+    else:
+        csv_text, csv_source = _read_jo_inventory_csv()
+    summary = summarize_jo_inventory(csv_text)
     parts = [
         "# Corpus Statistics",
         "",
@@ -374,11 +444,26 @@ def build_corpus_stats_markdown(
         "",
         *_render_legal_text_section(text_rows),
         *_render_source_section(source_rows),
-        *_render_numbering_section(help_text),
+        *_render_numbering_section(num_checks),
         *_render_raw_section(raw_entries),
-        *_render_jo_section(header, total, counts),
+        *_render_jo_section(summary, csv_source),
     ]
     return "\n".join(parts) + "\n"
+
+
+def _parse_expected_max(items: list[str]) -> dict[str, int]:
+    """Parse repeatable REF=N options into a ref_key -> int mapping."""
+    parsed: dict[str, int] = {}
+    for raw in items:
+        if "=" not in raw:
+            raise ValueError(f"Expected REF=N for --expected-max, got {raw!r}")
+        ref_key, val_str = raw.split("=", 1)
+        ref_key = ref_key.strip()
+        val = int(val_str.strip())
+        if not ref_key or val < 1:
+            raise ValueError(f"Invalid --expected-max entry: {raw!r}")
+        parsed[ref_key] = val
+    return parsed
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -387,6 +472,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
     parser.add_argument("--raw-dir", type=Path, default=DEFAULT_RAW)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--expected-max", action="append", default=[], metavar="REF=N")
     return parser.parse_args(argv)
 
 
@@ -396,23 +482,16 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     """Generate corpus statistics Markdown file from DB, data/raw, and JO inventory.
 
-    Inputs:
-        argv: Optional CLI argument list.
-
-    Outputs:
-        Exit code 0 on success, 2 on missing DB or generation error.
-
-    Example:
-        >>> # main(["--out", "docs/results/corpus_stats.md"])
-        >>> True
-        True
+    Inputs: optional argv list. Outputs: exit code 0 on success, 2 on error.
+    Example: main(["--expected-max", "loi-90-11=158"])
     """
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     ns = _parse_args(argv)
     try:
-        md = build_corpus_stats_markdown(ns.db, ns.raw_dir)
-    except FileNotFoundError as exc:
+        exp_map = _parse_expected_max(ns.expected_max)
+        md = build_corpus_stats_markdown(ns.db, ns.raw_dir, expected_max=exp_map)
+    except (FileNotFoundError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
     ns.out.parent.mkdir(parents=True, exist_ok=True)

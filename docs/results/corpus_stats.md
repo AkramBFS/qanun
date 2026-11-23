@@ -20,25 +20,24 @@ Generated deterministically by `python tools/run.py corpus-stats` (read-only DB)
 | --- | ---: | ---: | ---: |
 | WIPO Lex | 1 | 35 | 178 |
 
-## (c) Article Numbering Check (`validate-law`)
+## (c) Article Numbering Check (Native Read-Only DB)
 
-Command: `python tools/run.py validate-law --help`
+Note: `python tools/run.py validate-law` requires a `--json` file (`articles` / `structure.articles`), not a SQLite DB; checks below query the DB read-only.
 
-```text
-usage: validation.py [-h] --json JSON [--expected-max EXPECTED_MAX]
-                     [--out-dir OUT_DIR]
+### `constitution-1996-extract`
 
-Validate structured legal articles.
+- Check 1 (plain 1..max no gap): **FAIL** (max=59; missing=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53])
+- Check 2 (sub/suffix bases exist as plain): **PASS** (sub+suffix=0; orphans=[])
+- Check 3 (order_idx 1..N & monotonic base): **PASS** (order_1_to_N=True; monotonic_base=True)
+- Check 4 (count identity): **PASS** (plain=6 + sub=0 + suffix=0 = 6 vs total=6)
+- Article numbers: 54, 55, 56, 57, 58, 59
 
-options:
-  -h, --help            show this help message and exit
-  --json JSON           Structured law JSON file
-  --expected-max EXPECTED_MAX
-                        Expected max article number
-  --out-dir OUT_DIR     Output directory
-```
+### `loi-90-11`
 
-Result for `loi-90-11` and `constitution-1996-extract`: `validate-law` requires a `--json` file with `articles` or `structure.articles` and does not accept database `ref_key` arguments (`data/interim/loi90-11.articles.json` uses top-level keys `['source_file', 'front', 'main']`, and no JSON file exists for `constitution-1996-extract`). Not run against DB rows.
+- Check 1 (plain 1..max no gap): **PASS** (max=158, expected=158; missing=[])
+- Check 2 (sub/suffix bases exist as plain): **PASS** (sub+suffix=14; orphans=[])
+- Check 3 (order_idx 1..N & monotonic base): **PASS** (order_1_to_N=True; monotonic_base=True)
+- Check 4 (count identity): **PASS** (plain=158 + sub=6 + suffix=8 = 172 vs total=172)
 
 ## (d) `data/raw` PDF Inventory
 
@@ -63,12 +62,19 @@ Result for `loi-90-11` and `constitution-1996-extract`: `validate-law` requires 
 | FConsti.pdf | French | 46 | 2494.8 | text | 234925 | `5135a33b772e` | no |
 | loi90-11_1990.pdf | French | 35 | 1733.6 | text | 396104 | `c015de4dc224` | yes |
 
-## (e) JO Text Inventory Labels (`origin/chore/f1-text-inventory`)
+## (e) JO Text Inventory Labels
+
+Source: `git: origin/chore/f1-text-inventory:data/labels/jo_text_inventory.csv`
 
 Header: `fichier,page_debut,type,numero,date,titre,label,raison,mentionne_90_11,page_90_11,remarque`
 
-Total rows: 87
+Total rows: 87 | Non-empty `page_90_11` rows: 4
 
 | label | count |
 | --- | ---: |
 | non_pertinent | 87 |
+
+| mentionne_90_11 | count |
+| --- | ---: |
+| non | 83 |
+| oui | 4 |
