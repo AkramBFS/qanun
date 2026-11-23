@@ -32,3 +32,4 @@ data/db/*
 !data/db/.gitkeep
 data/embeddings/*
 !data/embeddings/.gitkeep
+!data/embeddings/README.md
