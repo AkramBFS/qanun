@@ -99,6 +99,21 @@ def _order_and_mono(rows: list[sqlite3.Row]) -> tuple[bool, bool]:
     return order_ok, mono_ok
 
 
+def _check_plain_range(
+    plain_bases: set[int], exp_max: int | None
+) -> tuple[int, int, bool, list[int], bool]:
+    """Check plain base numbers are contiguous from actual min to actual max."""
+    if not plain_bases:
+        return 0, 0, False, [], False
+    actual_min = min(plain_bases)
+    actual_max = max(plain_bases)
+    starts_at_1 = actual_min == 1
+    bound = max(actual_max, exp_max) if exp_max is not None else actual_max
+    missing = [n for n in range(actual_min, bound + 1) if n not in plain_bases]
+    check1_ok = (not missing) and (exp_max is None or actual_max == exp_max)
+    return actual_min, actual_max, starts_at_1, missing, check1_ok
+
+
 def _analyze_text_numbering(
     ref_key: str, rows: list[sqlite3.Row], exp_max: int | None
 ) -> dict[str, Any]:
@@ -107,11 +122,8 @@ def _analyze_text_numbering(
     sub = [r for r in rows if r["sub_number"] is not None]
     suf = [r for r in rows if r["suffix"] is not None]
     plain_bases = {int(r["base_number"]) for r in plain}
-    actual_max = max(plain_bases, default=0)
-    bound = max(actual_max, exp_max) if exp_max is not None else actual_max
-    missing = [n for n in range(1, bound + 1) if n not in plain_bases]
-    c1_ok = (
-        bool(plain_bases) and not missing and (exp_max is None or actual_max == exp_max)
+    actual_min, actual_max, starts_at_1, missing, c1_ok = _check_plain_range(
+        plain_bases, exp_max
     )
     orphans = [
         str(r["number"])
@@ -125,7 +137,9 @@ def _analyze_text_numbering(
         "plain": len(plain),
         "sub": len(sub),
         "suffix": len(suf),
+        "actual_min": actual_min,
         "actual_max": actual_max,
+        "starts_at_1": starts_at_1,
         "expected_max": exp_max,
         "missing": missing,
         "check1_ok": c1_ok,
@@ -324,14 +338,18 @@ def _render_text_numbering_block(item: dict[str, Any]) -> list[str]:
     exp = (
         f", expected={item['expected_max']}" if item["expected_max"] is not None else ""
     )
+    starts = "yes" if item["starts_at_1"] else "no"
+    note = ", extract" if not item["starts_at_1"] and item["actual_min"] > 0 else ""
     s1 = "PASS" if item["check1_ok"] else "FAIL"
     s2 = "PASS" if item["check2_ok"] else "FAIL"
     s3 = "PASS" if item["check3_ok"] else "FAIL"
     s4 = "PASS" if item["check4_ok"] else "FAIL"
+    c1_range = f"range {item['actual_min']}..{item['actual_max']}"
+    c1_meta = f"starts at 1: {starts}{note}{exp}; missing={item['missing']}"
     lines = [
         f"### `{item['ref_key']}`",
         "",
-        f"- Check 1 (plain 1..max no gap): **{s1}** (max={item['actual_max']}{exp}; missing={item['missing']})",
+        f"- Check 1 (plain articles contiguous min..max): **{s1}** ({c1_range}, {c1_meta})",
         f"- Check 2 (sub/suffix bases exist as plain): **{s2}** (sub+suffix={item['sub'] + item['suffix']}; orphans={item['orphans']})",
         f"- Check 3 (order_idx 1..N & monotonic base): **{s3}** (order_1_to_N={item['order_ok']}; monotonic_base={item['mono_ok']})",
         f"- Check 4 (count identity): **{s4}** (plain={item['plain']} + sub={item['sub']} + suffix={item['suffix']} = {item['plain'] + item['sub'] + item['suffix']} vs total={item['total']})",

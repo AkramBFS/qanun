@@ -134,10 +134,53 @@ def test_build_corpus_stats_markdown_and_jo_counts(tmp_path: Path) -> None:
     assert "| fake-law | loi | 99-01 | fr | 2000-01-01 | 3 | 3 |" in md1
     assert "Article numbers: 54, 55" in md1
     assert (
-        "Check 1 (plain 1..max no gap): **PASS** (max=3, expected=3; missing=[])" in md1
+        "Check 1 (plain articles contiguous min..max): **PASS** "
+        "(range 54..55, starts at 1: no, extract; missing=[])" in md1
+    )
+    assert (
+        "Check 1 (plain articles contiguous min..max): **PASS** "
+        "(range 1..3, starts at 1: yes, expected=3; missing=[])" in md1
     )
     assert "| non_pertinent | 2 |" in md1 and "| oui | 1 |" in md1
     assert "Non-empty `page_90_11` rows: 1" in md1
+
+
+def test_numbering_extract_and_full_law_behaviours(tmp_path: Path) -> None:
+    """Verify (a) extract 54..59 passes, (b) 54,55,57 fails, (c) full law unchanged."""
+    db_path = tmp_path / "extracts.sqlite"
+    db_init(db_path)
+    conn = connect(db_path)
+    try:
+        t_ok = insert_legal_text(
+            conn, ref_key="ext-ok", kind="constitution", norm_rank=1
+        )
+        for idx, num in enumerate(range(54, 60), start=1):
+            _add_article(conn, t_ok, num=str(num), base=num, order_idx=idx)
+        t_gap = insert_legal_text(
+            conn, ref_key="ext-gap", kind="constitution", norm_rank=1
+        )
+        for idx, num in enumerate((54, 55, 57), start=1):
+            _add_article(conn, t_gap, num=str(num), base=num, order_idx=idx)
+        t_full = insert_legal_text(conn, ref_key="full-law", kind="loi", norm_rank=2)
+        for idx in range(1, 5):
+            _add_article(conn, t_full, num=str(idx), base=idx, order_idx=idx)
+        conn.commit()
+        res = {
+            r["ref_key"]: r
+            for r in corpus_stats.check_article_numbering(conn, {"full-law": 4})
+        }
+        assert res["ext-ok"]["check1_ok"] is True
+        assert res["ext-ok"]["starts_at_1"] is False
+        assert res["ext-ok"]["actual_min"] == 54 and res["ext-ok"]["actual_max"] == 59
+        assert res["ext-gap"]["check1_ok"] is False and res["ext-gap"]["missing"] == [
+            56
+        ]
+        assert (
+            res["full-law"]["check1_ok"] is True
+            and res["full-law"]["starts_at_1"] is True
+        )
+    finally:
+        conn.close()
 
 
 def test_numbering_reports_base_gap_and_expected_max_mismatch(tmp_path: Path) -> None:

@@ -26,7 +26,7 @@ Note: `python tools/run.py validate-law` requires a `--json` file (`articles` / 
 
 ### `constitution-1996-extract`
 
-- Check 1 (plain 1..max no gap): **FAIL** (max=59; missing=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53])
+- Check 1 (plain articles contiguous min..max): **PASS** (range 54..59, starts at 1: no, extract; missing=[])
 - Check 2 (sub/suffix bases exist as plain): **PASS** (sub+suffix=0; orphans=[])
 - Check 3 (order_idx 1..N & monotonic base): **PASS** (order_1_to_N=True; monotonic_base=True)
 - Check 4 (count identity): **PASS** (plain=6 + sub=0 + suffix=0 = 6 vs total=6)
@@ -34,7 +34,7 @@ Note: `python tools/run.py validate-law` requires a `--json` file (`articles` / 
 
 ### `loi-90-11`
 
-- Check 1 (plain 1..max no gap): **PASS** (max=158, expected=158; missing=[])
+- Check 1 (plain articles contiguous min..max): **PASS** (range 1..158, starts at 1: yes, expected=158; missing=[])
 - Check 2 (sub/suffix bases exist as plain): **PASS** (sub+suffix=14; orphans=[])
 - Check 3 (order_idx 1..N & monotonic base): **PASS** (order_1_to_N=True; monotonic_base=True)
 - Check 4 (count identity): **PASS** (plain=158 + sub=6 + suffix=8 = 172 vs total=172)
