@@ -280,3 +280,35 @@ git blame -w -M -C --line-porcelain -- backend/app/f5_reasoning/pipeline.py (gro
   - **AI tools**: TO BE WRITTEN BY THE MEMBER
 - **Anas**: TO BE WRITTEN BY THE MEMBER
   - **AI tools**: TO BE WRITTEN BY THE MEMBER
+
+## Attribution cross-check (raw)
+
+```text
+git log origin/dev --format="%h | %aN | %ad | %s" --date=short -- docs/results/llm_alone_baseline.md docs/results/bm25_first_look.md docs/results/f2_1_boundary_check.md data/questions/baseline_questions.txt
+b9cd13a | Mohammed Akram Boufas | 2026-11-17 | Merge pull request #10 from AkramBFS/chore/baseline-human-columns
+cbf12aa | Mohammed Akram Boufas | 2026-11-17 | Merge pull request #11 from AkramBFS/chore/bm25-first-look-labels
+4b2fea7 | AnasGT | 2026-11-17 | F2.1: tick boundary checklist (46 checked, 0 errors)
+5a74527 | AnasGT | 2026-11-16 | F4.1: label first BM25 results
+e569787 | AnasGT | 2026-11-16 | F7.1: fill baseline error columns
+d232113 | Mohammed Akram Boufas | 2026-11-15 | X3: demo forwards arguments
+39b0dca | Mohammed Akram Boufas | 2026-11-15 | F4.1: search command and demo
+57fd37d | Mohammed Akram Boufas | 2026-11-13 | X1: cli ask, baseline and cache sharing
+188d36c | Mohammed Akram Boufas | 2026-11-10 | F2.1: unit reports, leftover furniture audit, and integration assertions
+29a44c1 | Mohammed Akram Boufas | 2026-11-10 | docs: update F1/F2 readmes, D-004 decision record, and boundary checklist
+```
+
+```text
+git log origin/chore/f1-text-inventory --format="%h | %aN | %ad | %s" --date=short -- data/labels docs/results
+158ad43 | AnasGT | 2026-11-19 | F1.5: add JO 77 and 78 text inventory
+b9cd13a | Mohammed Akram Boufas | 2026-11-17 | Merge pull request #10 from AkramBFS/chore/baseline-human-columns
+cbf12aa | Mohammed Akram Boufas | 2026-11-17 | Merge pull request #11 from AkramBFS/chore/bm25-first-look-labels
+4b2fea7 | AnasGT | 2026-11-17 | F2.1: tick boundary checklist (46 checked, 0 errors)
+5a74527 | AnasGT | 2026-11-16 | F4.1: label first BM25 results
+e569787 | AnasGT | 2026-11-16 | F7.1: fill baseline error columns
+d232113 | Mohammed Akram Boufas | 2026-11-15 | X3: demo forwards arguments
+39b0dca | Mohammed Akram Boufas | 2026-11-15 | F4.1: search command and demo
+656baf5 | Mohammed Akram Boufas | 2026-11-14 | docs: D-009 contracts
+188d36c | Mohammed Akram Boufas | 2026-11-10 | F2.1: unit reports, leftover furniture audit, and integration assertions
+29a44c1 | Mohammed Akram Boufas | 2026-11-10 | docs: update F1/F2 readmes, D-004 decision record, and boundary checklist
+4893748 | Mohammed Akram Boufas | 2026-11-08 | docs: initialize documentation structure, ADRs, clickthrough, and feature index
+```
