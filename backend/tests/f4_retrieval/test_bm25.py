@@ -298,6 +298,22 @@ def test_build_fts_query_exact_strings() -> None:
     assert '"me"' not in fts_me and fts_me == '"employeur" OR "renvoyer"'
 
 
+def test_build_fts_query_and_search_prefix_len(fake_corpus: tuple[Path, dict[str, int]]) -> None:
+    """Verify optional prefix_len cuts tokens > prefix_len, keeps short exact, validates input."""
+    assert build_fts_query("cas essai obligations", prefix_len=5) == '"cas" OR "essai" OR "oblig"*'
+    assert build_fts_query("obligations obligation", prefix_len=5) == '"oblig"*'
+    for bad in (0, -1, True):
+        with pytest.raises(ValueError):
+            build_fts_query("essai", prefix_len=bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            Bm25Retriever(fake_corpus[0], prefix_len=bad)  # type: ignore[arg-type]
+
+    db_file, _ = fake_corpus
+    assert Bm25Retriever(db_file).search("lanterne", as_of="2020-01-01") == []
+    pref_hits = Bm25Retriever(db_file, prefix_len=5).search("lanterne", as_of="2020-01-01")
+    assert [r.ref for r in pref_hits] == ["fake-law#3"]
+
+
 def test_search_basics(fake_corpus: tuple[Path, dict[str, int]]) -> None:
     """Verify ranking, fields, snippet cap, determinism and k cap."""
     db_file, _ = fake_corpus

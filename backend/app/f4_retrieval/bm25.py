@@ -73,20 +73,40 @@ def tokenize_query(text: str) -> list[str]:
     return tokens
 
 
+def _validate_prefix_len(prefix_len: int | None) -> None:
+    """Validate optional stem prefix length (>= 1 or None)."""
+    if prefix_len is None:
+        return
+    if isinstance(prefix_len, bool) or not isinstance(prefix_len, int) or prefix_len < 1:
+        raise ValueError(f"prefix_len must be None or a positive int, got {prefix_len!r}")
+
+
+def _format_fts_term(token: str, prefix_len: int | None) -> str:
+    """Format one token as exact quoted FTS5 term or quoted prefix stem."""
+    if prefix_len is not None and len(token) > prefix_len:
+        escaped = token[:prefix_len].replace('"', '""')
+        return f'"{escaped}"*'
+    escaped = token.replace('"', '""')
+    return f'"{escaped}"'
+
+
 # @feature F4.1  build_fts_query - converts user text into a safe FTS5 MATCH expression
 # @tests   backend/tests/f4_retrieval/test_bm25.py
 # @demo    make demo F=F4.1
-def build_fts_query(text: str) -> str:
+def build_fts_query(text: str, *, prefix_len: int | None = None) -> str:
     """Turn free user text into a safe SQLite FTS5 MATCH expression.
 
     Owner: Lead. Feature F4.1.
-    Inputs: Free user query text. Outputs: double-quoted OR query or ''.
+    Inputs: Free user query text and optional stem prefix length (default None).
+    Outputs: double-quoted OR query (with optional FTS5 prefix *) or ''.
     Example: build_fts_query("conge annuel")
     """
+    _validate_prefix_len(prefix_len)
     tokens = tokenize_query(text)
     if not tokens:
         return ""
-    return " OR ".join(f'"{tok.replace(chr(34), chr(34) * 2)}"' for tok in tokens)
+    terms = list(dict.fromkeys(_format_fts_term(tok, prefix_len) for tok in tokens))
+    return " OR ".join(terms)
 
 
 def _query_fts(
@@ -129,10 +149,18 @@ class Bm25Retriever:
 
     name: str = "bm25"
 
-    def __init__(self, db_path: Path, version_manager: VersionManager | None = None) -> None:
-        """Store database path, optional version manager, and default column weights."""
+    def __init__(
+        self,
+        db_path: Path,
+        version_manager: VersionManager | None = None,
+        *,
+        prefix_len: int | None = None,
+    ) -> None:
+        """Store database path, version manager, optional prefix_len, and column weights."""
+        _validate_prefix_len(prefix_len)
         self.db_path = db_path
         self.version_manager = version_manager
+        self.prefix_len = prefix_len
         self.column_weights = DEFAULT_COLUMN_WEIGHTS
 
     # @feature F4.1  Bm25Retriever.search - searches FTS5 index filtered by date and language
@@ -156,7 +184,7 @@ class Bm25Retriever:
         Example: retriever.search("conge", k=10)
         """
         as_of_date = validate_search_args(as_of, k, languages)
-        match_expr = build_fts_query(query)
+        match_expr = build_fts_query(query, prefix_len=self.prefix_len)
         if not match_expr:
             return []
         candidates, views_by_id = _query_fts(self.db_path, match_expr, self.column_weights)
