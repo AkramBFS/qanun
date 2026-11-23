@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate deterministic corpus statistics from SQLite, raw PDFs, and JO labels (F1.5)."""
+"""Generate deterministic corpus statistics per source from SQLite, PDFs, and JO labels (F1.1)."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def _connect_ro(db_path: Path) -> sqlite3.Connection:
     return conn
 
 
-# @feature F1.5  fetch_legal_text_stats - queries per-text counts from SQLite read-only
+# @feature F1.1  fetch_legal_text_stats - queries per-text counts from SQLite read-only
 # @tests   tools/tests/test_corpus_stats.py
 # @demo    python tools/run.py corpus-stats
 def fetch_legal_text_stats(conn: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -62,7 +62,7 @@ def fetch_legal_text_stats(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return [dict(row) for row in conn.execute(sql).fetchall()]
 
 
-# @feature F1.5  fetch_source_stats - queries document, page, and article counts per source
+# @feature F1.1  fetch_source_stats - queries document, page, and article counts per source
 # @tests   tools/tests/test_corpus_stats.py
 # @demo    python tools/run.py corpus-stats
 def fetch_source_stats(conn: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -154,7 +154,7 @@ def _inspect_one_pdf(
     }
 
 
-# @feature F1.5  scan_raw_pdfs - inspects raw PDFs with PyMuPDF for pages, text, and hash
+# @feature F1.1  scan_raw_pdfs - inspects raw PDFs with PyMuPDF for pages, text, and hash
 # @tests   tools/tests/test_corpus_stats.py
 # @demo    python tools/run.py corpus-stats
 def scan_raw_pdfs(
@@ -204,7 +204,7 @@ def _read_jo_inventory_csv() -> str:
     return raw.decode("utf-8-sig")
 
 
-# @feature F1.5  summarize_jo_inventory - parses JO text inventory CSV header and label counts
+# @feature F1.1  summarize_jo_inventory - parses JO text inventory CSV header and label counts
 # @tests   tools/tests/test_corpus_stats.py
 # @demo    python tools/run.py corpus-stats
 def summarize_jo_inventory(
@@ -346,7 +346,7 @@ def _load_db_stats(
         conn.close()
 
 
-# @feature F1.5  build_corpus_stats_markdown - builds full Markdown corpus report
+# @feature F1.1  build_corpus_stats_markdown - builds full Markdown corpus statistics per source report
 # @tests   tools/tests/test_corpus_stats.py
 # @demo    python tools/run.py corpus-stats
 def build_corpus_stats_markdown(
@@ -390,7 +390,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-# @feature F1.5  main - CLI entry point generating docs/results/corpus_stats.md
+# @feature F1.1  main - CLI entry point generating corpus statistics per source
 # @tests   tools/tests/test_corpus_stats.py
 # @demo    python tools/run.py corpus-stats
 def main(argv: list[str] | None = None) -> int:
