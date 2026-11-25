@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import importlib.util
 import json
 import re
 import statistics
@@ -33,6 +34,7 @@ PREPROCESSORS: tuple[str, ...] = (
     "denoise_clahe",
     "denoise_clahe_x1.5",
 )
+CV2_PREPROCESSORS: frozenset[str] = frozenset({"clahe", "denoise_clahe", "denoise_clahe_x1.5"})
 DEFAULT_DPIS: tuple[int, ...] = (200, 300)
 DEFAULT_PSMS: tuple[int, ...] = (3,)
 
@@ -131,6 +133,19 @@ def parse_variant_name(name: str) -> OcrVariant:
     return OcrVariant(dpi=dpi, preprocess=preprocess, psm=psm)
 
 
+# @feature F1.3  cv2_available - returns True when optional OpenCV package is importable
+# @tests   backend/tests/f1_collect/test_ocr.py
+# @demo    make demo F=F1.2
+def cv2_available() -> bool:
+    """Return True when optional OpenCV (cv2) is installed and importable.
+
+    Inputs: None. Outputs: bool indicating cv2 availability. Example: cv2_available()
+    """
+    if "cv2" in sys.modules:
+        return sys.modules["cv2"] is not None
+    return importlib.util.find_spec("cv2") is not None
+
+
 # @feature F1.3  default_variants - builds ordered grid of OCR variants to evaluate
 # @tests   backend/tests/f1_collect/test_ocr.py
 # @demo    make demo F=F1.2
@@ -150,16 +165,18 @@ def default_variants(
         List of OcrVariant instances.
 
     Example:
-        >>> len(default_variants())
-        14
+        >>> len(default_variants(preprocessors=("raw", "gray")))
+        4
     """
     for prep in preprocessors:
         if prep not in PREPROCESSORS:
             raise ValueError(f"Unknown preprocessor: {prep!r}")
+    has_cv2 = cv2_available()
+    active = [p for p in preprocessors if has_cv2 or p not in CV2_PREPROCESSORS]
     return [
         OcrVariant(dpi=dpi, preprocess=prep, psm=psm)
         for dpi in dpis
-        for prep in preprocessors
+        for prep in active
         for psm in psms
     ]
 
@@ -341,8 +358,13 @@ def apply_preprocess(image: Image.Image, preprocess: str) -> Image.Image:
             angle, resample=Image.Resampling.BICUBIC, fillcolor=255, expand=False
         )
         return deskewed if preprocess == "deskew_autocontrast" else _binarize_otsu(deskewed)
-    if preprocess in ("clahe", "denoise_clahe", "denoise_clahe_x1.5"):
-        import cv2
+    if preprocess in CV2_PREPROCESSORS:
+        try:
+            import cv2
+        except ImportError as exc:
+            raise OcrUnavailable(
+                "OpenCV is required for CLAHE preprocessing; install opencv-python-headless."
+            ) from exc
         import numpy as np
 
         arr = np.array(gray)

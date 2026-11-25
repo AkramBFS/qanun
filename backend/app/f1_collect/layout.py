@@ -8,8 +8,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
-import cv2
 import numpy as np
+
+
+def _require_cv2() -> Any:
+    """Import cv2 on demand or raise OcrUnavailable with install guidance."""
+    try:
+        import cv2
+    except ImportError as exc:
+        from app.f1_collect.ocr import OcrUnavailable
+
+        raise OcrUnavailable(
+            "OpenCV is required for layout detection; install opencv-python-headless."
+        ) from exc
+    return cv2
 
 
 # @feature F1.3  PageLayout - structural layout descriptor for multi-column legal gazettes
@@ -62,6 +74,7 @@ def detect_layout(gray: np.ndarray) -> PageLayout:
     if h < 20 or w < 20:
         return PageLayout("none", None, None, None)
 
+    cv2 = _require_cv2()
     _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     close_k = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(3, h // 300)))
     open_k = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(10, int(h * 0.25))))
@@ -100,6 +113,7 @@ def _detect_layout_gap(
     hi: int,
 ) -> PageLayout:
     """Locate whitespace column separation gap when no vertical rule is drawn."""
+    cv2 = _require_cv2()
     no_lines = cv2.subtract(binary, vertical)
     band = no_lines[int(h * 0.2) : int(h * 0.92), :]
     if band.size == 0:
@@ -205,6 +219,7 @@ def save_layout_debug(path: Path, gray: np.ndarray, layout: PageLayout) -> None:
         >>> save_layout_debug(Path("thumb.jpg"), arr, PageLayout("none", None, None, None))
     """
     path.parent.mkdir(parents=True, exist_ok=True)
+    cv2 = _require_cv2()
     dbg = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
     h, w = gray.shape[:2]
     if layout.split_x_ratio is not None:
@@ -241,9 +256,11 @@ def build_compare_html(
         Resolved output Path of generated HTML file.
 
     Example:
-        >>> p = build_compare_html(np.zeros((50,50), np.uint8), 1, [("full", ["Text"])], Path("test.html"))
+        >>> arr = np.zeros((50, 50), np.uint8)
+        >>> p = build_compare_html(arr, 1, [("full", ["Text"])], Path("test.html"))
     """
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    cv2 = _require_cv2()
     success, encoded = cv2.imencode(".png", img_gray)
     b64_img = base64.b64encode(encoded).decode("ascii") if success else ""
     direction = "rtl" if lang.startswith("ar") else "ltr"

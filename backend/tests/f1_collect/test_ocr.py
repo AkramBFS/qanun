@@ -13,10 +13,12 @@ import pytest
 
 import app.f1_collect.ocr as ocr_mod
 from app.f1_collect.ocr import (
+    CV2_PREPROCESSORS,
     PREPROCESSORS,
     OcrUnavailable,
     OcrVariant,
     apply_preprocess,
+    cv2_available,
     default_variants,
     estimate_skew,
     extract_pages_ocr,
@@ -41,8 +43,8 @@ def _make_1page_pdf(path: Path) -> Path:
     return path
 
 
-def test_variant_names_and_default_variants() -> None:
-    """Verify variant round-trip formatting/parsing and default grid ordering."""
+def test_variant_names_and_default_variants(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify variant round-trip parsing across ALL preprocessors and default grid filtering."""
     for prep in PREPROCESSORS:
         v = OcrVariant(300, prep, 3)
         name = variant_name(v)
@@ -53,12 +55,26 @@ def test_variant_names_and_default_variants() -> None:
         with pytest.raises(ValueError):
             parse_variant_name(bad)
 
+    monkeypatch.setattr(ocr_mod, "cv2_available", lambda: False)
     grid = default_variants()
     assert len(grid) == 14
     assert grid[0] == OcrVariant(200, "raw", 3)
     assert grid[1] == OcrVariant(200, "gray", 3)
     assert grid[7] == OcrVariant(300, "raw", 3)
     assert grid[-1] == OcrVariant(300, "deskew_otsu", 3)
+
+    monkeypatch.setattr(ocr_mod, "cv2_available", lambda: True)
+    full_grid = default_variants()
+    assert len(full_grid) == 20
+    assert full_grid[-1] == OcrVariant(300, "denoise_clahe_x1.5", 3)
+
+
+def test_cv2_available_respects_sys_modules(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify cv2_available() reflects missing and present cv2 modules cleanly."""
+    monkeypatch.setitem(sys.modules, "cv2", None)
+    assert cv2_available() is False
+    monkeypatch.setitem(sys.modules, "cv2", SimpleNamespace())
+    assert cv2_available() is True
 
 
 def test_render_page_dpi_scaling_and_bounds(tmp_path: Path) -> None:
@@ -99,13 +115,15 @@ def test_otsu_threshold_bimodal_and_uniform() -> None:
 
 
 def test_apply_preprocess_modes_sizes_and_binarization() -> None:
-    """All preprocessors preserve size, return expected modes, and reject unknown names."""
+    """Non-cv2 preprocessors preserve size, return expected modes, and reject unknown names."""
     Image = pytest.importorskip("PIL.Image")
     src = Image.new("RGB", (64, 48), (240, 240, 240))
     for x in range(10, 50):
         src.putpixel((x, 20), (20, 20, 20))
 
     for prep in PREPROCESSORS:
+        if prep in CV2_PREPROCESSORS:
+            continue
         out = apply_preprocess(src, prep)
         assert out.size == (64, 48)
         expected_mode = "RGB" if prep == "raw" else "L"
@@ -116,6 +134,47 @@ def test_apply_preprocess_modes_sizes_and_binarization() -> None:
 
     with pytest.raises(ValueError):
         apply_preprocess(src, "does_not_exist")
+
+
+def test_apply_preprocess_cv2_variants() -> None:
+    """Optional cv2 preprocessors run when OpenCV is installed and resize x1.5 cleanly."""
+    pytest.importorskip("cv2")
+    Image = pytest.importorskip("PIL.Image")
+    src = Image.new("RGB", (64, 48), (240, 240, 240))
+    for x in range(10, 50):
+        src.putpixel((x, 20), (20, 20, 20))
+
+    for prep in CV2_PREPROCESSORS:
+        out = apply_preprocess(src, prep)
+        assert out.mode == "L"
+        expected_size = (96, 72) if prep == "denoise_clahe_x1.5" else (64, 48)
+        assert out.size == expected_size
+
+
+def test_apply_preprocess_cv2_missing_raises_ocr_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Missing cv2 raises OcrUnavailable naming opencv-python-headless on CLAHE variants."""
+    Image = pytest.importorskip("PIL.Image")
+    src = Image.new("RGB", (64, 48), (240, 240, 240))
+    monkeypatch.setitem(sys.modules, "cv2", None)
+    for prep in CV2_PREPROCESSORS:
+        with pytest.raises(OcrUnavailable, match="opencv-python-headless"):
+            apply_preprocess(src, prep)
+
+
+def test_layout_import_without_cv2(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Importing app.f1_collect.layout succeeds without cv2; calls raise OcrUnavailable."""
+    import importlib
+
+    import numpy as np
+
+    monkeypatch.setitem(sys.modules, "cv2", None)
+    sys.modules.pop("app.f1_collect.layout", None)
+    layout_mod = importlib.import_module("app.f1_collect.layout")
+    arr = np.ones((40, 40), dtype=np.uint8) * 255
+    with pytest.raises(OcrUnavailable, match="opencv-python-headless"):
+        layout_mod.detect_layout(arr)
 
 
 def test_estimate_skew_detects_and_deskews_rotated_bars() -> None:
