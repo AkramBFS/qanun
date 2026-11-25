@@ -205,14 +205,20 @@ Renumbered from D-007 (duplicate number).
   2. When a download proceeds after an absent `robots.txt`, `download_issue` appends `"robots.txt absent (HTTP <code>) at <url>"` to the result message so `collect_log.jsonl` records it; `joradp.dz`'s 404 observation is also recorded in `docs/results/source_terms.md`.
 - **Consequences**: Collector runs proceed politely against sites with no `robots.txt` per standard RFC 9309 while still failing safely on server errors or timeouts.
 
+### D-019: Dev/held-out split rule
+- **Status**: Accepted
+- **Context**: Curated benchmark questions (`data/questions/test_set_v1.csv`) must be partitioned into development and held-out sets without leakage or PRNG ambiguity.
+- **Decision**: Within each level, order the questions by `external_id`; with positions starting at 1, positions where `(position mod 5)` is 2 or 4 are `heldout` (40%), all others are `dev` (60%). Reason: deterministic, stratified by level, and explainable at the oral defence; held-out questions are never evaluated before the final numbers.
+- **Consequences**: Every machine produces the identical split from `external_id` order without PRNG dependence, all difficulty levels remain proportionally represented, and `test_set_v1.heldout.json` stays untouched during retrieval/pipeline tuning.
+
 ---
 
 ## Pending Decisions
 
 - **P-001: Effective-date rule for amendments**
   - Use the date explicitly stated in the amending text; otherwise fall back to the JORADP publication date. Confirm against one or two real amending texts in P2 before treating as final.
-- **P-002: Dev / held-out split rule for benchmark evaluation**
-  - Establish exact splitting methodology and ratio for the curated evaluation test set (F7.1).
+- **P-002: Dev / held-out split rule for benchmark evaluation (Resolved — see D-019)**
+  - Resolved by **D-019**: within each level, sort by `external_id`; 1-based positions with `(pos mod 5) in {2, 4}` are `heldout`, all others are `dev`. Held-out is never evaluated before final numbers.
 - **P-003: Language of code and documentation**
   - Retain English as the sole language for code, comments, docstrings, commit messages, and PRs per AGENTS.md, with Arabic/French reserved for legal domain text.
 - **P-004: Common model name (Resolved — see D-008)**
