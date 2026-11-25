@@ -409,6 +409,12 @@ def cmd_bm25_audit(args: list[str]) -> int:
     return run_command([py, str(REPO_ROOT / "tools" / "bm25_audit.py"), *args])
 
 
+def cmd_hybrid_depth_check(args: list[str]) -> int:
+    """Measure hybrid RRF ranks across candidate depths (F4.3)."""
+    py = str(get_venv_python())
+    return run_command([py, str(REPO_ROOT / "tools" / "hybrid_depth_check.py"), *args])
+
+
 COMMANDS = {
     "setup": cmd_setup,
     "dev-backend": cmd_dev_backend,
@@ -447,6 +453,7 @@ COMMANDS = {
     "validate-law": cmd_validate_law,
     "corpus-stats": cmd_corpus_stats,
     "bm25-audit": cmd_bm25_audit,
+    "hybrid-depth-check": cmd_hybrid_depth_check,
     "smoke": cmd_smoke,
 }
 
