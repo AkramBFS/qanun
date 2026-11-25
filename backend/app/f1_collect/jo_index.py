@@ -295,7 +295,9 @@ def main(argv: list[str] | None = None) -> int:
             if entry is None:
                 print(f"Issue {args.issue} not found in archive.")
                 return 1
-            print(f"Issue {entry.year}:{entry.issue} (FR: {entry.edition_fr}, AR: {entry.edition_ar})")
+            print(
+                f"Issue {entry.year}:{entry.issue} (FR: {entry.edition_fr}, AR: {entry.edition_ar})"
+            )
             if entry.url_fr:
                 print(f"  FR URL: {entry.url_fr}")
             if entry.url_ar:
