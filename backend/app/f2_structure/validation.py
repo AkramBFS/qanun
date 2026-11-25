@@ -1,4 +1,4 @@
-"""Quality validation for structured legal texts: numbering gaps, duplicates, and page distribution (Feature F2.6)."""
+"""Quality validation for structured legal texts: numbering, duplicates, pages (Feature F2.6)."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ class ValidationReport:
     articles_per_page: dict[int, int]
     anomaly_flags: list[str]
 
-    # @feature F2.6  ValidationReport.is_valid - returns True if no missing or duplicate articles exist
+    # @feature F2.6  ValidationReport.is_valid - True if no missing or duplicate articles exist
     # @tests   backend/tests/f2_structure/test_validation.py
     # @demo    make demo F=F2.6
     @property
@@ -117,7 +117,9 @@ def validate_articles(
         if a.flags:
             anomalies.extend([f"article_{num}_{flg}" for flg in a.flags])
 
-    max_base = expected_count if expected_count is not None else (max(base_numbers) if base_numbers else 0)
+    max_base = (
+        expected_count if expected_count is not None else (max(base_numbers) if base_numbers else 0)
+    )
     missing: list[int] = []
     for expected in range(1, max_base + 1):
         if expected not in base_numbers:
@@ -175,7 +177,9 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Validate structured legal articles.")
     parser.add_argument("--json", type=Path, required=True, help="Structured law JSON file")
     parser.add_argument("--expected-max", type=int, default=158, help="Expected max article number")
-    parser.add_argument("--out-dir", type=Path, default=Path("data/interim/validation"), help="Output directory")
+    parser.add_argument(
+        "--out-dir", type=Path, default=Path("data/interim/validation"), help="Output directory"
+    )
     return parser
 
 
@@ -210,7 +214,10 @@ def main(argv: list[str] | None = None) -> int:
     articles: list[ArticleDraft] = []
     for a in raw_articles:
         num_str = str(a.get("number") or a.get("article_number") or "")
-        base = int(a.get("base_number") or (int(num_str.split("-")[0]) if num_str.isdigit() or "-" in num_str else 1))
+        base = int(
+            a.get("base_number")
+            or (int(num_str.split("-")[0]) if num_str.isdigit() or "-" in num_str else 1)
+        )
         content = str(a.get("text") or a.get("content") or "")
         pages = a.get("pages") or [a.get("page", 1)]
         articles.append(

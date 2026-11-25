@@ -13,7 +13,7 @@ from app.common.models import ArticleDraft
 from app.f2_structure.models import Heading
 
 
-# @feature F2.2  StructuralNode - hierarchical node representing a Title, Chapter, Section, or Article
+# @feature F2.2  StructuralNode - hierarchy node representing a Title, Chapter, or Article
 # @tests   backend/tests/f2_structure/test_headings.py
 # @demo    make demo F=F2.1
 @dataclass
@@ -175,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     """
     args = _build_parser().parse_args(argv if argv is not None else sys.argv[1:])
     if args.file and args.file.is_file():
-        data = json.loads(args.file.read_text(encoding="utf-8"))
+        json.loads(args.file.read_text(encoding="utf-8"))
         print(f"Loaded {args.file.name}: tree inspection ready.")
         return 0
     print("Document tree builder ready. Provide --file to inspect structured JSON.")

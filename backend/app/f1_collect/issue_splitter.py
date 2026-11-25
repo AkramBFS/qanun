@@ -1,4 +1,4 @@
-"""Issue splitting: segments a Journal officiel issue into individual legal enactments (Feature F1.4)."""
+"""Issue splitting: segment a Journal officiel issue into legal enactments (Feature F1.4)."""
 
 from __future__ import annotations
 
@@ -42,13 +42,44 @@ _FR_SIGN_RE = re.compile(r"(?i)^\s*Fait\s+[àa]\s+Alger\b")
 _AR_SIGN_RE = re.compile(r"^\s*حرر\s+بالجزائر\b")
 
 _FR_GREG_MONTHS = {
-    "janvier": 1, "fevrier": 2, "février": 2, "mars": 3, "avril": 4, "mai": 5, "juin": 6,
-    "juillet": 7, "aout": 8, "août": 8, "septembre": 9, "octobre": 10, "novembre": 11, "decembre": 12, "décembre": 12,
+    "janvier": 1,
+    "fevrier": 2,
+    "février": 2,
+    "mars": 3,
+    "avril": 4,
+    "mai": 5,
+    "juin": 6,
+    "juillet": 7,
+    "aout": 8,
+    "août": 8,
+    "septembre": 9,
+    "octobre": 10,
+    "novembre": 11,
+    "decembre": 12,
+    "décembre": 12,
 }
 _AR_GREG_MONTHS = {
-    "جانفي": 1, "يناير": 1, "فيفري": 2, "فبراير": 2, "مارس": 3, "افريل": 4, "ابريل": 4,
-    "ماي": 5, "مايو": 5, "جوان": 6, "يونيو": 6, "جويلية": 7, "يوليو": 7, "اوت": 8,
-    "غشت": 8, "اغسطس": 8, "سبتمبر": 9, "شتنبر": 9, "اكتوبر": 10, "نوفمبر": 11, "ديسمبر": 12,
+    "جانفي": 1,
+    "يناير": 1,
+    "فيفري": 2,
+    "فبراير": 2,
+    "مارس": 3,
+    "افريل": 4,
+    "ابريل": 4,
+    "ماي": 5,
+    "مايو": 5,
+    "جوان": 6,
+    "يونيو": 6,
+    "جويلية": 7,
+    "يوليو": 7,
+    "اوت": 8,
+    "غشت": 8,
+    "اغسطس": 8,
+    "سبتمبر": 9,
+    "شتنبر": 9,
+    "اكتوبر": 10,
+    "نوفمبر": 11,
+    "ديسمبر": 12,
 }
 
 
@@ -74,7 +105,9 @@ class LegalEnactment:
         Immutable LegalEnactment instance.
 
     Example:
-        >>> le = LegalEnactment("01_loi_90_11", "law", "Loi", "90-11", "relations de travail", "1990-04-21", 2, 8, "...")
+        >>> le = LegalEnactment(
+        ...     "01_loi_90_11", "law", "Loi", "90-11", "relations", "1990-04-21", 2, 8, "..."
+        ... )
         >>> le.number
         '90-11'
     """
@@ -138,7 +171,10 @@ def _match_enactment_type(line: str, lang: str) -> tuple[str, str, str | None] |
     """Identify if line starts a new legal enactment and extract its type and number."""
     type_table = ARABIC_TYPES if lang.startswith("ar") else FRENCH_TYPES
     for code, label, pattern in type_table:
-        m = re.search(rf"(?i)^\s*({pattern})\b(?:\s+n[°o.]?\s*([0-9OlI٠-٩]{{1,3}}[-–—/][0-9OlI٠-٩]{{1,3}}))?", line)
+        m = re.search(
+            rf"(?i)^\s*({pattern})\b(?:\s+n[°o.]?\s*([0-9OlI٠-٩]{{1,3}}[-–—/][0-9OlI٠-٩]{{1,3}}))?",
+            line,
+        )
         if m:
             num = m.group(2)
             if num:
@@ -165,7 +201,8 @@ def split_gazette(
         List of LegalEnactment objects representing distinct statutes/decrees.
 
     Example:
-        >>> enactments = split_gazette([PageText(number=1, text="Loi n° 90-11 du 21 avril 1990\\nFait à Alger")])
+        >>> txt = "Loi n° 90-11 du 21 avril 1990\\nFait à Alger"
+        >>> enactments = split_gazette([PageText(number=1, text=txt)])
         >>> len(enactments)
         1
     """
@@ -188,14 +225,16 @@ def split_gazette(
         match = _match_enactment_type(line, lang)
         if match is not None:
             code, label, num = match
-            boundaries.append({
-                "line_idx": idx,
-                "page": p_num,
-                "type_code": code,
-                "type_label": label,
-                "number": num,
-                "first_line": line,
-            })
+            boundaries.append(
+                {
+                    "line_idx": idx,
+                    "page": p_num,
+                    "type_code": code,
+                    "type_label": label,
+                    "number": num,
+                    "first_line": line,
+                }
+            )
 
     if not boundaries:
         # Fallback: treat entire stream as one single unnamed enactment
@@ -216,7 +255,9 @@ def split_gazette(
 
     for b_idx, b in enumerate(boundaries):
         start_idx = b["line_idx"]
-        end_idx = boundaries[b_idx + 1]["line_idx"] if b_idx + 1 < len(boundaries) else len(line_stream)
+        end_idx = (
+            boundaries[b_idx + 1]["line_idx"] if b_idx + 1 < len(boundaries) else len(line_stream)
+        )
 
         # Look for signing line before the next boundary
         for cand_idx in range(start_idx, end_idx):
@@ -250,8 +291,12 @@ def split_gazette(
 def _build_parser() -> argparse.ArgumentParser:
     """Create CLI parser for gazette issue splitting."""
     parser = argparse.ArgumentParser(description="Split gazette OCR pages into legal enactments.")
-    parser.add_argument("--input-dir", type=Path, required=True, help="Directory containing page text files")
-    parser.add_argument("--out-dir", type=Path, default=Path("data/interim/structured"), help="Output directory")
+    parser.add_argument(
+        "--input-dir", type=Path, required=True, help="Directory containing page text files"
+    )
+    parser.add_argument(
+        "--out-dir", type=Path, default=Path("data/interim/structured"), help="Output directory"
+    )
     parser.add_argument("--lang", default="fra", choices=["fra", "ara"], help="Language edition")
     return parser
 
@@ -304,7 +349,8 @@ def main(argv: list[str] | None = None) -> int:
             "raw_text": e.raw_text,
         }
         target.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"Wrote {target.name} ({e.type_label} {e.number or ''}, pages {e.start_page}..{e.end_page})")
+        pages_span = f"{e.start_page}..{e.end_page}"
+        print(f"Wrote {target.name} ({e.type_label} {e.number or ''}, pages {pages_span})")
 
     return 0
 

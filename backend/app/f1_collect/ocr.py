@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import importlib.util
 import json
 import re
 import statistics
@@ -33,10 +34,11 @@ PREPROCESSORS: tuple[str, ...] = (
     "denoise_clahe",
     "denoise_clahe_x1.5",
 )
+CV2_PREPROCESSORS: frozenset[str] = frozenset({"clahe", "denoise_clahe", "denoise_clahe_x1.5"})
 DEFAULT_DPIS: tuple[int, ...] = (200, 300)
 DEFAULT_PSMS: tuple[int, ...] = (3,)
 
-_VARIANT_RE = re.compile(r"^d(\d+)_([a-z0-9_]+)_psm(\d+)$")
+_VARIANT_RE = re.compile(r"^d(\d+)_([a-z0-9_.]+)_psm(\d+)$")
 _TESSERACT_HINT = (
     "install Tesseract (Windows build from UB Mannheim) with the Arabic and French "
     "language data, then set TESSERACT_CMD in .env if it is not on PATH"
@@ -131,6 +133,19 @@ def parse_variant_name(name: str) -> OcrVariant:
     return OcrVariant(dpi=dpi, preprocess=preprocess, psm=psm)
 
 
+# @feature F1.3  cv2_available - returns True when optional OpenCV package is importable
+# @tests   backend/tests/f1_collect/test_ocr.py
+# @demo    make demo F=F1.2
+def cv2_available() -> bool:
+    """Return True when optional OpenCV (cv2) is installed and importable.
+
+    Inputs: None. Outputs: bool indicating cv2 availability. Example: cv2_available()
+    """
+    if "cv2" in sys.modules:
+        return sys.modules["cv2"] is not None
+    return importlib.util.find_spec("cv2") is not None
+
+
 # @feature F1.3  default_variants - builds ordered grid of OCR variants to evaluate
 # @tests   backend/tests/f1_collect/test_ocr.py
 # @demo    make demo F=F1.2
@@ -150,16 +165,18 @@ def default_variants(
         List of OcrVariant instances.
 
     Example:
-        >>> len(default_variants())
-        14
+        >>> len(default_variants(preprocessors=("raw", "gray")))
+        4
     """
     for prep in preprocessors:
         if prep not in PREPROCESSORS:
             raise ValueError(f"Unknown preprocessor: {prep!r}")
+    has_cv2 = cv2_available()
+    active = [p for p in preprocessors if has_cv2 or p not in CV2_PREPROCESSORS]
     return [
         OcrVariant(dpi=dpi, preprocess=prep, psm=psm)
         for dpi in dpis
-        for prep in preprocessors
+        for prep in active
         for psm in psms
     ]
 
@@ -341,8 +358,13 @@ def apply_preprocess(image: Image.Image, preprocess: str) -> Image.Image:
             angle, resample=Image.Resampling.BICUBIC, fillcolor=255, expand=False
         )
         return deskewed if preprocess == "deskew_autocontrast" else _binarize_otsu(deskewed)
-    if preprocess in ("clahe", "denoise_clahe", "denoise_clahe_x1.5"):
-        import cv2
+    if preprocess in CV2_PREPROCESSORS:
+        try:
+            import cv2
+        except ImportError as exc:
+            raise OcrUnavailable(
+                "OpenCV is required for CLAHE preprocessing; install opencv-python-headless."
+            ) from exc
         import numpy as np
 
         arr = np.array(gray)
@@ -562,6 +584,7 @@ def fix_law_numbers(text: str, *, lang: str = "fra") -> str:
         'loi n° 90-11'
     """
     if lang.startswith("ar"):
+
         def _ar_sub(m: re.Match[str]) -> str:
             kw = m.group(1)
             num1 = m.group(2).translate(_DIGITS_AR_TO_EN)
@@ -650,8 +673,9 @@ def ocr_page_multi_column(
         >>> True
         True
     """
-    from PIL import Image
     import numpy as np
+    from PIL import Image
+
     from app.f1_collect.layout import detect_layout, split_regions
 
     active = variant if variant is not None else _default_variant()
@@ -714,7 +738,9 @@ def _build_ocr_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pages", default=None, help="Page list/ranges, e.g. 1-3,7")
     parser.add_argument("--lang", default="ara", help="Tesseract language code(s)")
     parser.add_argument("--variant", default=None, help="Variant name, e.g. d300_otsu_psm3")
-    parser.add_argument("--multi-column", action="store_true", help="Apply two-column layout detection")
+    parser.add_argument(
+        "--multi-column", action="store_true", help="Apply two-column layout detection"
+    )
     parser.add_argument("--out", type=Path, default=Path("data/interim/ocr"))
     return parser
 
