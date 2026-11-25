@@ -8,7 +8,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Sequence
 
 from app.f1_collect.issue_splitter import parse_enactment_dates
 
@@ -36,7 +36,9 @@ class DocumentMetadata:
         Immutable DocumentMetadata instance.
 
     Example:
-        >>> meta = DocumentMetadata("loi", "90-11", "1990-04-21", "Relations de travail", "Président", [])
+        >>> meta = DocumentMetadata(
+        ...     "loi", "90-11", "1990-04-21", "Relations de travail", "Président", []
+        ... )
         >>> meta.number
         '90-11'
     """
@@ -95,7 +97,8 @@ def extract_document_metadata(
         DocumentMetadata containing parsed statutory headers.
 
     Example:
-        >>> meta = extract_document_metadata(["Loi n° 90-11 du 21 avril 1990 relative aux relations de travail"])
+        >>> line = "Loi n° 90-11 du 21 avril 1990 relative aux relations de travail"
+        >>> meta = extract_document_metadata([line])
         >>> meta.number
         '90-11'
     """
@@ -173,13 +176,19 @@ def main(argv: list[str] | None = None) -> int:
     lines = content.splitlines()
     meta = extract_document_metadata(lines, lang=args.lang)
 
-    print(json.dumps({
-        "doc_type": meta.doc_type,
-        "number": meta.number,
-        "date_signed": meta.date_signed,
-        "title": meta.title,
-        "visas_count": len(meta.visas),
-    }, indent=2, ensure_ascii=False))
+    print(
+        json.dumps(
+            {
+                "doc_type": meta.doc_type,
+                "number": meta.number,
+                "date_signed": meta.date_signed,
+                "title": meta.title,
+                "visas_count": len(meta.visas),
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
     return 0
 
 

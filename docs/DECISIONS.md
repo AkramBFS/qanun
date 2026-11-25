@@ -188,6 +188,15 @@ Renumbered from D-007 (duplicate number).
   10. *Graceful degradation on `EmbeddingsMissing`*: When dense vectors are missing in SQLite and `.npz`, `DenseRetriever` raises `EmbeddingsMissing` with CLI instructions, and `HybridRetriever` catches `EmbeddingsMissing`, records `'dense'` in `self.skipped`, and returns BM25 results instead of failing.
 - **Consequences**: Automated tests and CI run offline without `torch` or `sentence-transformers`; dense + hybrid retrieval stays inspectable, deterministic, and resilient when embeddings are absent.
 
+### D-017: OpenCV is an optional extra for OCR layout and CLAHE variants
+- **Status**: Accepted (`D-016` is reserved by the dense-retrieval branch)
+- **Context**: `PR #18` introduced three OpenCV CLAHE variants (`clahe`, `denoise_clahe`, `denoise_clahe_x1.5` in `PREPROCESSORS`) and layout detection (`app.f1_collect.layout`), causing CI and minimal environments without `cv2` to fail on `import cv2` and on `default_variants()`.
+- **Decision**:
+  1. *Optional extra (`backend/requirements-ocr.txt`)*: `opencv-python-headless==5.1.0.95` is packaged as an optional extra alongside `backend/requirements.txt`; CI continues installing `requirements-dev.txt` (`requirements.txt`) only.
+  2. *Supersedes `D-013` point 7 for CLAHE/layout only*: Pillow-only preprocessing remains the core baseline, while OpenCV-backed CLAHE variants and two-column layout helpers remain available so all preprocessing variants can be measured empirically in `docs/results/ocr_arabic_eval.md` before selecting the active variant.
+  3. *Lazy import & graceful test skip*: `default_variants()` excludes `CV2_PREPROCESSORS` unless `cv2_available()` is True; `layout.py` and `apply_preprocess` import `cv2` lazily via helpers raising `OcrUnavailable` naming `opencv-python-headless` when absent; OpenCV tests skip cleanly via `pytest.importorskip("cv2")` when absent while missing-`cv2` error paths are covered with `monkeypatch`.
+- **Consequences**: Minimal installs and CI pass all offline tests with zero OpenCV binary requirement, while OCR evaluation runs can opt in with `pip install -r backend/requirements-ocr.txt`.
+
 ---
 
 ## Pending Decisions
