@@ -2,16 +2,14 @@
 
 ## Source host
 
-TO BE FILLED BY LEAD
+Host: www.joradp.dz
 
 ## robots.txt (URL, date read, lines that concern the PDF paths, copied verbatim)
 
-- URL: TO BE FILLED BY LEAD
-- Date read: TO BE FILLED BY LEAD
-
-```text
-TO BE FILLED BY LEAD
-```
+joradp.dz: robots.txt absent (HTTP 404) on <2026-11-20>, checked by you. Terms: your line.
+Index and JSON: downloaded from the Upgrowth dataset page on <2026-11-20>, CC BY 4.0. The licence covers the index and not the PDFs.
+The course document lists both sources.
+Your decision and the limits above.
 
 ## Terms / legal notice (URL, date read, sentences about reproduction, reuse and automated access, copied verbatim)
 
