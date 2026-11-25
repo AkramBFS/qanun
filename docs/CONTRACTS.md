@@ -891,9 +891,11 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| load_questions_csv | `(path: pathlib.Path) -> list[app.common.models.EvalQuestion]` | F7.1 | Moundji | stub |
-| import_questions | `(db_path: pathlib.Path, questions: collections.abc.Sequence[app.common.models.EvalQuestion], *, replace: bool = False) -> int` | F7.1 | Moundji | stub |
-| assign_split | `(questions: collections.abc.Sequence[app.common.models.EvalQuestion], *, heldout_fraction: float = 0.4, seed: int = 20260101) -> list[app.common.models.EvalQuestion]` | F7.1 | Moundji | stub |
+| load_questions_csv | `(path: 'Path') -> 'list[EvalQuestion]'` | F7.1 |  | implemented |
+| assign_split | `(questions: 'Sequence[EvalQuestion]', *, heldout_fraction: 'float' = 0.4, seed: 'int' = 20260101) -> 'list[EvalQuestion]'` | F7.1 |  | implemented |
+| resolve_refs | `(conn: 'sqlite3.Connection', refs: 'Sequence[str]', as_of: 'str \| None' = None) -> 'tuple[list[int], list[str]]'` | F7.1 |  | implemented |
+| import_questions | `(db_path: 'Path', questions: 'Sequence[EvalQuestion]', *, replace: 'bool' = False) -> 'int'` | F7.1 |  | implemented |
+| export_testset_json | `(questions: 'Sequence[EvalQuestion]', resolved: 'Mapping[str, tuple[Sequence[int], Sequence[str]]]', split: 'Mapping[str, str]', out_dir: 'Path') -> 'tuple[Path, Path, list[str]]'` | F7.1 |  | implemented |
 
 ### app.f7_eval.runner
 

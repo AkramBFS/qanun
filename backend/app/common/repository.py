@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from app.common.models import ArticleVersionView, TextRelationView
+from app.common.models import ArticleVersionView, EvalQuestion, TextRelationView
 from app.common.refs import format_article_ref
 
 REF_KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -1262,3 +1262,48 @@ def count_embeddings_by_model(conn: sqlite3.Connection) -> list[tuple[str, int, 
         "FROM article_embedding GROUP BY model, dim ORDER BY model ASC, dim ASC;"
     ).fetchall()
     return [(str(row["model"]), int(row["dim"]), int(row["cnt"])) for row in rows]
+
+
+# @feature X2  save_qa_tests - writes benchmark questions into qa_test
+# @tests   backend/tests/f7_eval/test_questions.py
+# @demo    make demo F=X2
+def save_qa_tests(
+    conn: sqlite3.Connection,
+    items: Sequence[tuple[EvalQuestion, Sequence[str]]],
+    *,
+    replace: bool = False,
+) -> int:
+    """Upsert EvalQuestion rows into qa_test (optionally clearing first). Caller commits.
+
+    Inputs: connection, (EvalQuestion, resolved_refs) pairs, replace flag.
+    Outputs: number of rows written. Example: save_qa_tests(conn, [(q, ["law#1"])])
+    """
+    if replace:
+        conn.execute("DELETE FROM qa_test;")
+    sql = (
+        "INSERT INTO qa_test (external_id, question, level, split, expected_answer, "
+        "expected_article_refs_json, as_of_date, should_refuse, annotated_by, notes) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(external_id) DO UPDATE SET "
+        "question=excluded.question, level=excluded.level, split=excluded.split, "
+        "expected_answer=excluded.expected_answer, "
+        "expected_article_refs_json=excluded.expected_article_refs_json, "
+        "as_of_date=excluded.as_of_date, should_refuse=excluded.should_refuse, "
+        "annotated_by=excluded.annotated_by, notes=excluded.notes;"
+    )
+    rows = [
+        (
+            q.external_id,
+            q.question,
+            q.level,
+            q.split,
+            q.expected_answer,
+            json.dumps(list(refs), ensure_ascii=False),
+            q.as_of_date,
+            int(q.should_refuse),
+            q.annotated_by,
+            q.notes,
+        )
+        for q, refs in items
+    ]
+    conn.executemany(sql, rows)
+    return len(rows)
