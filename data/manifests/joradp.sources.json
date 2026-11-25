@@ -3,10 +3,10 @@
   "base_url": "https://www.joradp.dz",
   "url_template_ar": "https://www.joradp.dz/FTP/jo-arabe/{year}/{filename}",
   "url_template_fr": "https://www.joradp.dz/FTP/jo-francais/{year}/{filename}",
-  "licence": "Official PDFs of the Secretariat general du Gouvernement; no robots.txt on the site (checked <DATE>); issue list from the UpGrowth index, CC BY 4.0",
+  "licence": "Official PDFs of the Secretariat general du Gouvernement; no robots.txt on the site (checked 2026-11-20); issue list from the UpGrowth index, CC BY 4.0",
   "terms_url": "https://www.joradp.dz",
   "terms_checked_on": "2026-11-20",
-  "terms_summary": "No robots.txt (HTTP 404). Terms: <what you found, or: no terms page found>. Collector limits: 5 s between requests, contact in User-Agent, stop after 3 failures, a few issues only.",
+  "terms_summary": "No robots.txt (HTTP 404). Terms: no terms page found. Collector limits: 5 s between requests, contact in User-Agent, stop after 3 failures, a few issues only.",
   "automatic_download_ok": true,
   "notes": "Journal officiel de la Republique algerienne. Filled by the Lead from docs/results/source_terms.md."
 }

@@ -14,12 +14,16 @@
 | AConsti.pdf | AR | - | - | 44 | `6b4914ae40e3` | text | TO BE FILLED BY LEAD | TO BE FILLED BY LEAD |
 | F1990017.pdf | FR | 1990 | 17 | 15 | `b7c60b8cee3d` | scan | TO BE FILLED BY LEAD | TO BE FILLED BY LEAD |
 | F1991020.pdf | FR | 1991 | 20 | 31 | `9bf7ef867cc4` | scan | TO BE FILLED BY LEAD | TO BE FILLED BY LEAD |
+| F1991068.pdf | FR | 1991 | 68 | 45 | `15c9472c1acf` | scan | https://www.joradp.dz/FTP/jo-francais/1991/F1991068.pdf | 2026-11-25 |
+| F1994020.pdf | FR | 1994 | 20 | 18 | `dd42ae5f66c4` | scan | https://www.joradp.dz/FTP/jo-francais/1994/F1994020.pdf | 2026-11-25 |
 | F1994043.pdf | FR | 1994 | 43 | 32 | `bc32d46bd6bc` | scan | TO BE FILLED BY LEAD | TO BE FILLED BY LEAD |
 | F1996043.pdf | FR | 1996 | 43 | 24 | `4bacbe5021c5` | scan | TO BE FILLED BY LEAD | TO BE FILLED BY LEAD |
 | F1997003.pdf | FR | 1997 | 3 | 19 | `8fe254d8c46e` | scan | TO BE FILLED BY LEAD | TO BE FILLED BY LEAD |
 | F2026078.pdf | FR | 2026 | 78 | 32 | `1705187acd85` | text | TO BE FILLED BY LEAD | TO BE FILLED BY LEAD |
 | FConsti.pdf | FR | - | - | 46 | `5135a33b772e` | text | TO BE FILLED BY LEAD | TO BE FILLED BY LEAD |
 | loi90-11_1990.pdf | FR | - | - | 35 | `c015de4dc224` | text | TO BE FILLED BY LEAD | TO BE FILLED BY LEAD |
+
+F1991020 and F1994043 are other issues than the planned ones (see Plan check); kept for reference.
 
 ## Lead Notes
 
