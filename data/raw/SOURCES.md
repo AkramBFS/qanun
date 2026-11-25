@@ -29,3 +29,73 @@ F1991020 and F1994043 are other issues than the planned ones (see Plan check); k
 
 - A1990017 = JO No. 17 of 25 April 1990 (cover read by the Lead); contains loi 90-11 on printed pages 562-576.
 - A1990057 = JO No. 57 of 31 December 1990; its cover index lists loi 90-36 (finance law for 1991); not one of the planned amending issues (17/1990, 68/1991, 20/1994, 43/1996, 3/1997); relevance to loi 90-11 not checked.
+
+## Cover check (Tesseract fra, 2026-11-25)
+
+### F1991068.pdf (45 pages)
+
+```text
+30- ANNEE — N° 68 Mercredi 25 décembre 1991
+ADS AS 675
+ee
+, . + - - 0.
+NOM A AQU
+SEM 5 SEM e le 6 She cebl GL\T0
+Tunisie DIRECTION ET REDACTION :
+Algérie Maroc ETRANGER SECRETARIAT GENERAL
+Libye (Pays autres DU GOUVERNEMENT
+Mauritanie que le Maghreb) Abonnements et publicité :
+IMPRIMERIE OFFICIELLE
+7,9 et 13 Av. A. Benbarek — ALGER
+```
+
+### F1994020.pdf (18 pages)
+
+```text
+Mercredi 2 Dhou El Kaada 1414
+33è ANNEE
+SEUNs 9 SEMI A TLe 6 Shcells Shi»
+JOURNAL OFFICIEL
+DB LA REPUBLIQUE ALGERIENNE DEMOCRATIQUE ET POPULAIRE
+CONVENTIONS ET ACCORDS INTERNATIONAUX - LOIS ET DECRETS
+ARRETES, DECISIONS, AVIS, COMMUNICATIONS ET ANNONCES
+(TRADUCTION FRANÇAISE)
+Algérie ; DIRECTION ET REDACTION: .
+Tunisie ETRANGER SECRETARIAT GENERAL
+ABONNEMENT Maroc (Pays autres DU GOUVERNEMENT
+ANNUEL Libye que le Maghreb)
+```
+
+### F1991020.pdf (31 pages)
+
+```text
+30* ANNEE — N° 20 Mercredi 1“ mai 1991
+“NL TRE
+7 .… - - 0.
+24 LS Hp 060!
+DIRECTION ET REDACTION :
+RIRANGER SECRETARIAT GENERAL
+(Pays autres DU GOUVERNEMENT
+_ que le Maghreb) Abonnements et publicité :
+IMPRIMERIE OFFICIELLE
+7, 9 et 13 Av. A. Benbarek — ALGER
+Tél. : 65. 18. 15 à 17 — C.C.P. 3200-50 ALGER
+Télex : 65 180 IMPOF DZ
+```
+
+### F1994043.pdf (32 pages)
+
+```text
+Dimanche 23 Moharram 1415
+33è ANNEE Ke! \ ; correspondant au 3 juillet 1994
+(TIONAUX - LOIS ET DECRETS |
+ICATIONS ET ANNONCES
+Algérie ETRANGER DIRECTION ET REDACTION:
+Tunisie ; SECRETARIAT GENERAL
+ABONNEMENT Maroc DU GOUVERNEMENT
+. Pays autres
+ANNUEL Libye que le Maghreb)
+Mauritanie Abonnement et publicité:
+IMPRIMERIE OFFICIELLE
+7,9 et 13 Av. A. Benbarek-ALGER
+```
