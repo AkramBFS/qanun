@@ -714,6 +714,19 @@ extra='forbid'
 | export_articles_jsonl | `(db_path: 'Path', out_path: 'Path', *, languages: 'tuple[Language, ...] \| None' = None) -> 'int'` | F4.2 | Lead | stub |
 | import_embeddings | `(db_path: 'Path', npz_path: 'Path', *, model_name: 'str') -> 'int'` | F4.2 | Lead | stub |
 
+### app.f4_retrieval.f4_6_eval
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| to_version_id | `(result: Any) -> int` | F4.6 |  | implemented |
+| evaluate_retriever | `(search: collections.abc.Callable[[str, str \| None, int], list[typing.Any]], tests: collections.abc.Iterable[dict], k_retrieve: int = 20, today: str \| None = None) -> list[app.f4_retrieval.f4_6_metrics.Case]` | F4.6 |  | implemented |
+| question_rows | `(cases: collections.abc.Iterable[app.f4_retrieval.f4_6_metrics.Case], tests: collections.abc.Iterable[dict]) -> list[dict]` | F4.6 |  | implemented |
+| build_report | `(label: str, cases: list[app.f4_retrieval.f4_6_metrics.Case], tests: list[dict], ks: collections.abc.Sequence[int] = (1, 3, 5), retriever_info: dict[str, typing.Any] \| None = None) -> dict[str, typing.Any]` | F4.6 |  | implemented |
+| report_to_markdown | `(report: dict[str, typing.Any]) -> str` | F4.6 |  | implemented |
+| save_report | `(report: dict[str, typing.Any], out_dir: str \| pathlib.Path, *, overwrite: bool = False) -> tuple[str, str]` | F4.6 |  | implemented |
+| make_bm25_search | `(db_path: pathlib.Path) -> collections.abc.Callable[[str, str \| None, int], list[typing.Any]]` | F4.6 |  | implemented |
+| main | `(argv: list[str] \| None = None) -> int` | F4.6 |  | implemented |
+
 ### app.f4_retrieval.f4_6_metrics
 
 | Class or function | Signature | Feature | Owner | Status |
