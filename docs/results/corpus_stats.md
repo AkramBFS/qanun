@@ -18,6 +18,8 @@ Generated deterministically by `python tools/run.py corpus-stats` (read-only DB)
 
 | source | documents | pages | articles |
 | --- | ---: | ---: | ---: |
+| JORADP | 2 | 63 | 0 |
+| Local files | 17 | 670 | 0 |
 | WIPO Lex | 1 | 35 | 178 |
 
 ## (c) Article Numbering Check (Native Read-Only DB)
@@ -43,23 +45,25 @@ Note: `python tools/run.py validate-law` requires a `--json` file (`articles` / 
 
 | file | language | pages | mean_chars_p1_5 | type | bytes | sha256[:12] | ingested |
 | --- | --- | ---: | ---: | --- | ---: | --- | --- |
-| A1990001.pdf | Arabic | 48 | 0.0 | scan | 1795894 | `fcc957bd48ff` | no |
-| A1990017.pdf | Arabic | 16 | 0.0 | scan | 622659 | `9999c31323eb` | no |
-| A1990057.pdf | Arabic | 158 | 0.0 | scan | 6749199 | `52a7ad574195` | no |
-| A1991068.pdf | Arabic | 57 | 0.0 | scan | 1990493 | `f9d1dc6a42e8` | no |
-| A1994020.pdf | Arabic | 24 | 0.0 | scan | 1070528 | `e23aa4bf4e79` | no |
-| A1996043.pdf | Arabic | 30 | 0.0 | scan | 1309940 | `e9d833d0ce72` | no |
-| A1997003.pdf | Arabic | 24 | 0.0 | scan | 1108853 | `0dd3def7864e` | no |
-| A2026077.pdf | Arabic | 34 | 3304.2 | text | 468832 | `fb3d27070e42` | no |
-| A2026078.pdf | Arabic | 36 | 3436.0 | text | 498016 | `c8d34fbc22d4` | no |
-| AConsti.pdf | Arabic | 44 | 1800.2 | text | 356228 | `6b4914ae40e3` | no |
-| F1990017.pdf | French | 15 | 0.0 | scan | 958334 | `b7c60b8cee3d` | no |
-| F1991020.pdf | French | 31 | 0.0 | scan | 1918697 | `9bf7ef867cc4` | no |
-| F1994043.pdf | French | 32 | 0.0 | scan | 2223188 | `bc32d46bd6bc` | no |
-| F1996043.pdf | French | 24 | 0.0 | scan | 1649447 | `4bacbe5021c5` | no |
-| F1997003.pdf | French | 19 | 0.0 | scan | 1328057 | `8fe254d8c46e` | no |
-| F2026078.pdf | French | 32 | 4222.2 | text | 296785 | `1705187acd85` | no |
-| FConsti.pdf | French | 46 | 2494.8 | text | 234925 | `5135a33b772e` | no |
+| A1990001.pdf | Arabic | 48 | 0.0 | scan | 1795894 | `fcc957bd48ff` | yes |
+| A1990017.pdf | Arabic | 16 | 0.0 | scan | 622659 | `9999c31323eb` | yes |
+| A1990057.pdf | Arabic | 158 | 0.0 | scan | 6749199 | `52a7ad574195` | yes |
+| A1991068.pdf | Arabic | 57 | 0.0 | scan | 1990493 | `f9d1dc6a42e8` | yes |
+| A1994020.pdf | Arabic | 24 | 0.0 | scan | 1070528 | `e23aa4bf4e79` | yes |
+| A1996043.pdf | Arabic | 30 | 0.0 | scan | 1309940 | `e9d833d0ce72` | yes |
+| A1997003.pdf | Arabic | 24 | 0.0 | scan | 1108853 | `0dd3def7864e` | yes |
+| A2026077.pdf | Arabic | 34 | 3304.2 | text | 468832 | `fb3d27070e42` | yes |
+| A2026078.pdf | Arabic | 36 | 3436.0 | text | 498016 | `c8d34fbc22d4` | yes |
+| AConsti.pdf | Arabic | 44 | 1800.2 | text | 356228 | `6b4914ae40e3` | yes |
+| F1990017.pdf | French | 15 | 0.0 | scan | 958334 | `b7c60b8cee3d` | yes |
+| F1991020.pdf | French | 31 | 0.0 | scan | 1918697 | `9bf7ef867cc4` | yes |
+| F1991068.pdf | French | 45 | 0.0 | scan | 2507010 | `15c9472c1acf` | yes |
+| F1994020.pdf | French | 18 | 0.0 | scan | 1156146 | `dd42ae5f66c4` | yes |
+| F1994043.pdf | French | 32 | 0.0 | scan | 2223188 | `bc32d46bd6bc` | yes |
+| F1996043.pdf | French | 24 | 0.0 | scan | 1649447 | `4bacbe5021c5` | yes |
+| F1997003.pdf | French | 19 | 0.0 | scan | 1328057 | `8fe254d8c46e` | yes |
+| F2026078.pdf | French | 32 | 4222.2 | text | 296785 | `1705187acd85` | yes |
+| FConsti.pdf | French | 46 | 2494.8 | text | 234925 | `5135a33b772e` | yes |
 | loi90-11_1990.pdf | French | 35 | 1733.6 | text | 396104 | `c015de4dc224` | yes |
 
 ## (e) JO Text Inventory Labels
