@@ -5,8 +5,8 @@ Teacher request: audit BM25 indexing (normalisation, stop words, one row per art
 ## Setup
 
 - Corpus: SQLite database (`178` `article_version` rows across `loi-90-11` and `constitution-1996-extract`).
-- Benchmark: `data/questions/pilot7.json` (6 scorable French questions + Q6 `should_refuse=true`; `k_retrieve=20`).
-- Evaluated code commits: baseline `7d61ed3`, optional `prefix_len` `ee00635`, audit runner `e4dac99`, `"qu"` fix `8cb557c`, semantic comparison `1010d7a`.
+- Benchmark: `data/questions/pilot7.json` (6 scorable French questions + Q6 `should_refuse=true`; `k_retrieve=20`); levels in `pilot7.json` are provisional (`combined` if two or more expected articles) and carry no meaning.
+- Evaluated code commits: baseline `7d61ed3`, optional `prefix_len` `ee00635`, audit runner `e4dac99`, `"qu"` fix `8cb557c`, depth-20 comparison & caveats.
 
 ## Indexing & Query Diagnosis (Read-Only DB Copy)
 
@@ -22,7 +22,9 @@ Teacher request: audit BM25 indexing (normalisation, stop words, one row per art
 
 ## Before / Ablation / After Measures (`docs/measures/*.json`)
 
-| label | n | recall@1 | recall@3 | recall@5 | mrr | Q1 | Q2 | Q3 | Q4 | Q5 | Q6 | Q7 |
+Hit@k = at least one expected article in the top k (called Recall@k in D-010/D-015).
+
+| label | n | Hit@1 | Hit@3 | Hit@5 | mrr | Q1 | Q2 | Q3 | Q4 | Q5 | Q6 | Q7 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `bm25_before` | 6 | 0.0000 | 0.5000 | 0.6667 | 0.3045 | 4 | 2 | 13 | 2 | 2 | refuse | - |
 | `bm25_ablation_nostop` | 6 | 0.1667 | 0.6667 | 0.8333 | 0.3750 | 4 | 1 | 3 | 3 | 3 | refuse | - |
@@ -40,7 +42,13 @@ Teacher request: audit BM25 indexing (normalisation, stop words, one row per art
 - **Genuine vocabulary mismatch (top-5 misses in `bm25_before`)**:
   - **Q3** (`['cas', 'cdd', 'autorisé']`): expected `loi-90-11#12` (rank 13, body overlap `['cas']`), `#12 bis` (rank 15, body overlap `['cas']`), and `#14` (absent from top 20, overlap `[]`) state *"durée déterminée"* rather than `"cdd"` or `"autorisé"`.
   - **Q7** (`['employeur', 'renvoyer', 'jour', 'lendemain']`): expected `loi-90-11#73-5` (`"licenciement"`, `"délai-congé"`, overlap `[]`), `#20` (`"période d'essai"`, overlap `[]`), and `#73` (overlap `['employeur']` only) are all absent from top 20.
-  - On the same 6 questions (`docs/results/retrieval_comparison_pilot7.md`, `k=10`), `dense` (`BAAI/bge-m3`) reaches `Hit@5=1.000`, `MRR=0.806` and `hybrid` reaches `Hit@5=0.833`, `MRR=0.519`.
+  - On the same 6 questions (`docs/results/retrieval_comparison_pilot7.md`, `k=20`), `bm25` reaches `Hit@5=0.667`, `MRR=0.304`, `dense` (`BAAI/bge-m3`) reaches `Hit@5=1.000`, `MRR=0.806`, and `hybrid` reaches `Hit@5=0.833`, `MRR=0.500`.
+
+## Label caveat
+
+1. The pilot labels were assigned by a human after looking at BM25's results (`docs/results/bm25_first_look.md`), so they are biased toward what BM25 returned and strict about the top-1.
+2. For Q4 the rank-1 result `#5` is not in the expected set (`#7`, `#77`, `#94`), although `#5` lists the workers' right to health, safety and occupational medicine and `#7` lists the workers' duties.
+3. `0/6` Top-1 therefore partly reflects labelling strictness; the final test set must be annotated from the legal text BEFORE looking at any system output, with graded relevance (`2` = answers the question, `1` = related).
 
 ## Limits
 
@@ -48,10 +56,14 @@ Teacher request: audit BM25 indexing (normalisation, stop words, one row per art
 - No tuning was performed for the reported default numbers; synonyms were intentionally not added yet.
 - Only full test-set evaluation (`F7.1` / `F4.6`) will provide reliable retrieval metrics.
 
+## Observation
+
+On the pilot (`k=20`), `hybrid` (equal-weight RRF, `k=60`) ranks below `dense` (`Hit@5` `0.833` vs `1.000`; `MRR` `0.500` vs `0.806`) because BM25's weaker ranking dilutes dense's top results (`Q1`: `dense` rank `1`, `hybrid` rank `3`; `Q7`: `dense` rank `1`, `hybrid` rank `-` / outside top 20). `n=6`, no tuning; to be re-measured on the final test set.
+
 ## Reproduce
 
 ```powershell
 python tools/run.py bm25-audit --tests data\questions\pilot7.json --variants bm25_after_fix
-$env:HF_HUB_OFFLINE="1"; python tools/run.py retrieval-compare --questions data\questions\pilot7.json --out docs\results\retrieval_comparison_pilot7.md
+$env:HF_HUB_OFFLINE="1"; python tools/run.py retrieval-compare --questions data\questions\pilot7.json --k 20 --out docs\results\retrieval_comparison_pilot7.md
 $env:PYTHONPATH="backend"; .\.venv\Scripts\python.exe -m pytest backend/tests/f4_retrieval/test_bm25.py tools/tests/test_bm25_audit.py
 ```
