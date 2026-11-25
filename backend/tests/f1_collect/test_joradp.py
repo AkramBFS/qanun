@@ -285,7 +285,10 @@ def test_robots_checker_rules_and_caching() -> None:
     )
     rc_multi = RobotsChecker(client_multi, ua)
     assert rc_multi.check("https://deny.invalid/a.pdf")[0] is False
-    assert rc_multi.check("https://missing.invalid/a.pdf") == (True, "no robots.txt")
+    assert rc_multi.check("https://missing.invalid/a.pdf") == (
+        True,
+        "robots.txt absent (HTTP 404) at https://missing.invalid/robots.txt",
+    )
     ok_500, msg_500 = rc_multi.check("https://err500.invalid/a.pdf")
     assert ok_500 is False and "500" in msg_500
     ok_boom, msg_boom = rc_multi.check("https://boom.invalid/a.pdf")
@@ -983,3 +986,58 @@ def test_cli_collect_and_register_local(
         assert "F1990017.pdf: registered" in out_reg
     finally:
         get_settings.cache_clear()
+
+
+def test_robots_rfc9309_status_and_run_log(tmp_path: Path) -> None:
+    """RFC 9309: 200 Disallow blocks, 4xx (not 429) allows + logs, 429/5xx/timeout refuses."""
+    robots_url = "https://example.invalid/robots.txt"
+    pdf_url = "https://example.invalid/ar/1990/A1990017.pdf"
+
+    res_blk, *_ = _download_helper(
+        tmp_path / "blk",
+        {robots_url: [_FakeResponse(200, b"User-agent: *\nDisallow: /ar/\n")]},
+    )
+    assert res_blk.status == "blocked_by_robots"
+
+    for code in (410, 403):
+        checker = RobotsChecker(_FakeHttpClient({robots_url: [_FakeResponse(code)]}), "ua")
+        assert checker.check(pdf_url) == (True, f"robots.txt absent (HTTP {code}) at {robots_url}")
+
+    for item in (
+        _FakeResponse(429),
+        _FakeResponse(500),
+        TimeoutError("timed out"),
+        ConnectionError("refused"),
+    ):
+        sub_dir = tmp_path / f"err_{type(item).__name__}_{getattr(item, 'status_code', 'exc')}"
+        res_err, cli_err, *_ = _download_helper(sub_dir, {robots_url: [item]})
+        assert res_err.status == "robots_unavailable"
+        assert [c[0] for c in cli_err.calls] == [robots_url]
+
+    db_file = tmp_path / "log.sqlite"
+    db_init(db_file)
+    log_path = tmp_path / "collect_log.jsonl"
+    pdf_bytes = _make_pdf_bytes(1, _long_fake_lines())
+    clock = _FakeClock()
+    report = collect(
+        [IssueRef("ar", 1990, 17)],
+        _make_valid_config(),
+        db_path=db_file,
+        out_dir=tmp_path / "raw_404",
+        client=_FakeHttpClient(
+            {
+                robots_url: [_FakeResponse(404)],
+                pdf_url: [_FakeResponse(200, pdf_bytes, url=pdf_url)],
+            }
+        ),
+        user_agent="ua",
+        limiter=MinIntervalLimiter(0.0, clock=clock.now, sleep=clock.sleep),
+        timeout_s=5.0,
+        max_retries=0,
+        log_path=log_path,
+        repo_root=tmp_path,
+        sleep=clock.sleep,
+    )
+    assert [line.status for line in report.lines] == ["downloaded"]
+    logged = json.loads(log_path.read_text(encoding="utf-8").splitlines()[0])
+    assert f"robots.txt absent (HTTP 404) at {robots_url}" in logged["message"]

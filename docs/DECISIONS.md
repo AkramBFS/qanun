@@ -197,6 +197,14 @@ Renumbered from D-007 (duplicate number).
   3. *Lazy import & graceful test skip*: `default_variants()` excludes `CV2_PREPROCESSORS` unless `cv2_available()` is True; `layout.py` and `apply_preprocess` import `cv2` lazily via helpers raising `OcrUnavailable` naming `opencv-python-headless` when absent; OpenCV tests skip cleanly via `pytest.importorskip("cv2")` when absent while missing-`cv2` error paths are covered with `monkeypatch`.
 - **Consequences**: Minimal installs and CI pass all offline tests with zero OpenCV binary requirement, while OCR evaluation runs can opt in with `pip install -r backend/requirements-ocr.txt`.
 
+### D-018: A missing robots.txt (HTTP 404) means no restriction
+- **Status**: Accepted
+- **Context**: `joradp.dz` has no `/robots.txt` (returns HTTP 404). Under RFC 9309, an unreachable/absent `robots.txt` due to `4xx` (excluding `429`) means no crawl restriction, whereas `429`, `5xx`, timeouts, and connection errors mean the policy cannot be determined safely.
+- **Decision**:
+  1. `RobotsChecker` parses and obeys `2xx` responses, treats non-`429` `4xx` responses (including `404` and `410`) as allowed with message `"robots.txt absent (HTTP <code>) at <url>"`, and refuses `429`, `5xx`, timeouts, and network errors with `download_issue` status `"robots_unavailable"`.
+  2. When a download proceeds after an absent `robots.txt`, `download_issue` appends `"robots.txt absent (HTTP <code>) at <url>"` to the result message so `collect_log.jsonl` records it; `joradp.dz`'s 404 observation is also recorded in `docs/results/source_terms.md`.
+- **Consequences**: Collector runs proceed politely against sites with no `robots.txt` per standard RFC 9309 while still failing safely on server errors or timeouts.
+
 ---
 
 ## Pending Decisions
