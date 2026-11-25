@@ -30,3 +30,7 @@ A manifest provides authoritative metadata about a corpus document:
 2. Set `base_url` to the `https://<host>` origin, and set `url_template_ar` / `url_template_fr` by replacing the year and PDF filename parts with `{year}` and `{filename}` (or `{number3}` / `{number}`).
 3. Read the site's terms of use and `robots.txt`, record `licence`, `terms_url`, `terms_summary`, and `terms_checked_on` (`YYYY-MM-DD`), then set `automatic_download_ok` to `true`.
 4. Set `COLLECT_CONTACT` in your local `.env` before running a real download.
+
+## Sources
+
+Index of Journal officiel issues: UpGrowth (2026), Algerian Official Journal index: 5,288 issues, 1962 to 2026, upgrowth.dz/en/datasets/journal-officiel-1962-2026, CC BY 4.0. The licence covers the index, not the PDFs; the PDFs are published by the Secretariat general du Gouvernement on joradp.dz and are not hosted by UpGrowth.

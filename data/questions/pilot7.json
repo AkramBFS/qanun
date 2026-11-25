@@ -1,0 +1,84 @@
+[
+  {
+    "id": 1,
+    "question": "Quel est le jour de repos hebdomadaire légal ?",
+    "level": "direct",
+    "expected_version_ids": [
+      40
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 2,
+    "question": "Un contrat de travail peut-il être conclu à l’oral ?",
+    "level": "combined",
+    "expected_version_ids": [
+      17,
+      14,
+      15,
+      16
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 3,
+    "question": "Dans quels cas un CDD est-il autorisé ?",
+    "level": "combined",
+    "expected_version_ids": [
+      18,
+      19,
+      21
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 4,
+    "question": "Quelles sont les obligations de l’employeur en matière d’hygiène et de sécurité ?",
+    "level": "combined",
+    "expected_version_ids": [
+      13,
+      93,
+      112
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 5,
+    "question": "Un salarié est licencié sans motif : quels recours et quelles garanties prévoient les textes ?",
+    "level": "combined",
+    "expected_version_ids": [
+      89,
+      85,
+      86,
+      87,
+      88,
+      82
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 6,
+    "question": "Quelle est la durée du préavis en France ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 7,
+    "question": "Mon employeur peut-il me renvoyer du jour au lendemain ?",
+    "level": "combined",
+    "expected_version_ids": [
+      88,
+      83,
+      27
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  }
+]

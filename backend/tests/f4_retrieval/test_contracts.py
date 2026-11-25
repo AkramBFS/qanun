@@ -27,8 +27,8 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 def test_bm25_contracts(tmp_path: Path) -> None:
     """Verify Bm25Retriever and build_fts_query signatures, protocol and Lead stubs."""
     assert_params(Retriever.search, ["query", "as_of", "k", "languages"])
-    assert_params(build_fts_query, ["text"])
-    assert_params(Bm25Retriever.__init__, ["db_path", "version_manager"])
+    assert_params(build_fts_query, ["text", "prefix_len"])
+    assert_params(Bm25Retriever.__init__, ["db_path", "version_manager", "prefix_len"])
     assert_params(Bm25Retriever.search, ["query", "as_of", "k", "languages"])
 
     bm25 = Bm25Retriever(tmp_path / "fake.sqlite")
@@ -36,6 +36,7 @@ def test_bm25_contracts(tmp_path: Path) -> None:
     assert isinstance(bm25, Retriever)
     assert isinstance(HybridRetriever([bm25]), Retriever)
     assert build_fts_query("conge annuel") == '"conge" OR "annuel"'
+    assert build_fts_query("obligations annuel", prefix_len=5) == '"oblig"* OR "annue"*'
     with pytest.raises(ValueError, match="k must be an int"):
         bm25.search("conge annuel", k=0)
 
@@ -57,14 +58,6 @@ def test_dense_contracts(tmp_path: Path) -> None:
     dense = DenseRetriever(tmp_path / "db.sqlite", embedder, tmp_path / "v.npz")
     assert dense.name == "dense"
     assert isinstance(dense, Retriever)
-    for call in (
-        lambda: embedder.encode(["fake"]),
-        lambda: dense.search("fake"),
-        lambda: export_articles_jsonl(tmp_path / "db.sqlite", tmp_path / "out.jsonl"),
-        lambda: import_embeddings(tmp_path / "db.sqlite", tmp_path / "v.npz", model_name="m"),
-    ):
-        with pytest.raises(NotImplementedError, match="Lead"):
-            call()
 
 
 def test_dense_does_not_import_numpy_at_module_import() -> None:

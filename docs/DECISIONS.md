@@ -172,6 +172,22 @@ Renumbered from D-007 (duplicate number).
 - **Decision**: Retrieval evaluation runner and measures files. Retrieval is run with k_retrieve=20 and metrics are reported at 1/3/5 so the rank of the expected article is visible for diagnosis. Refusal questions are not searched. Search errors propagate instead of being skipped. Each run is saved as JSON and Markdown under a label, existing files are never overwritten, and the before and after of any fix use the same questions. Hit@5 in the teacher's wording equals Recall@5. Reason: the teacher asked for a verifiable measured before and after, on the same questions.
 - **Consequences**: Diagnostic tables show whether expected articles are absent or placed at ranks 6-20; runs produce immutable, audit-ready measures files.
 
+### D-016: Dense retrieval with BGE-M3 and hybrid fusion
+- **Status**: Accepted
+- **Context**: Keyword BM25 over FTS5 (`D-011`) misses lexical paraphrases and cross-phrasing queries (e.g. "renvoyer" vs "licenciement"). Feature F4.2 adds multilingual dense semantic retrieval and Feature F4.3 fuses BM25 and dense rankings via Reciprocal Rank Fusion without introducing orchestration frameworks or heavy mandatory test dependencies.
+- **Decision**:
+  1. *Article as retrieval unit*: Each `article_version` is embedded as a single vector rather than chunked sub-passages. `BAAI/bge-m3`'s long context window (`EMBED_MAX_LENGTH=1024` default, up to `8192`) avoids truncating all but the longest outlier articles, and `tools/colab/embed_corpus.py` prints token-length statistics (`max`, count above `max_length`, `mean`) before encoding so truncation is explicitly observed.
+  2. *Heading in embedded text (`v1` recipe)*: `embedding_text` prepends the deepest structural heading (`<last heading label>\n<normalised content>`) whenever `heading_path` is non-empty, giving short statutory articles the topical vocabulary of their title/chapter.
+  3. *Dense-only representation (no sparse or multi-vector)*: Only `BAAI/bge-m3`'s single dense 1024-d normalised embedding is used. SQLite FTS5 BM25 already supplies exact keyword and digit matching, and a single dense matrix keeps storage and dot-product scoring simple in pure NumPy.
+  4. *`float32` in SQLite, `fp16` `.npz` for team exchange*: `article_embedding` stores exact `float32` blobs (`dim * 4` bytes) for direct NumPy matrix multiplication, whereas `dump_embeddings_npz` and Colab export compressed `float16` `.npz` archives (halving size to stay under the 500 KB pre-commit gate) and `import_embeddings` re-normalises vectors back to unit `float32`.
+  5. *Matching by `(ref, content_hash)`*: Archives store canonical `<ref_key>#<number>` and `content_hash` rather than database primary keys; imports and read-only `.npz` fallbacks reject or mark unmatched any stale vector whose article text changed.
+  6. *Three ways to obtain vectors*: Vectors are not committed (git-ignored by `9e2ad66`); teammates run `embed` (about 6 minutes on CPU once the model is cached), run `tools/colab/embed_corpus.py`, or receive the `.npz` from the team drive and run `import-embeddings`.
+  7. *Query embedding on CPU at query time*: `BgeM3Embedder` loads `sentence_transformers` lazily on first `encode()` (default `EMBED_DEVICE=cpu`, `EMBED_BATCH_SIZE=8`, no query prefix needed for `BAAI/bge-m3`), keeping `app.f4_retrieval.dense` import-clean (`numpy` not imported at module load).
+  8. *`HashingEmbedder` for tests*: Deterministic `blake2b` unigram+bigram feature hashing (`HashingEmbedder`) stands in for `BgeM3Embedder` in all unit tests and CI so tests stay 100% offline with zero model weights.
+  9. *RRF with `k=60` and `k_each = min(100, 3 * k)`*: `HybridRetriever` queries each child retriever with identical `as_of` and `languages` and `k_each = min(100, k * 3)`, then merges version IDs via `rrf_fuse(..., k=60, limit=k)` and unions `found_by`, `method_scores`, and `method_ranks`.
+  10. *Graceful degradation on `EmbeddingsMissing`*: When dense vectors are missing in SQLite and `.npz`, `DenseRetriever` raises `EmbeddingsMissing` with CLI instructions, and `HybridRetriever` catches `EmbeddingsMissing`, records `'dense'` in `self.skipped`, and returns BM25 results instead of failing.
+- **Consequences**: Automated tests and CI run offline without `torch` or `sentence-transformers`; dense + hybrid retrieval stays inspectable, deterministic, and resilient when embeddings are absent.
+
 ### D-017: OpenCV is an optional extra for OCR layout and CLAHE variants
 - **Status**: Accepted (`D-016` is reserved by the dense-retrieval branch)
 - **Context**: `PR #18` introduced three OpenCV CLAHE variants (`clahe`, `denoise_clahe`, `denoise_clahe_x1.5` in `PREPROCESSORS`) and layout detection (`app.f1_collect.layout`), causing CI and minimal environments without `cv2` to fail on `import cv2` and on `default_variants()`.
@@ -180,6 +196,14 @@ Renumbered from D-007 (duplicate number).
   2. *Supersedes `D-013` point 7 for CLAHE/layout only*: Pillow-only preprocessing remains the core baseline, while OpenCV-backed CLAHE variants and two-column layout helpers remain available so all preprocessing variants can be measured empirically in `docs/results/ocr_arabic_eval.md` before selecting the active variant.
   3. *Lazy import & graceful test skip*: `default_variants()` excludes `CV2_PREPROCESSORS` unless `cv2_available()` is True; `layout.py` and `apply_preprocess` import `cv2` lazily via helpers raising `OcrUnavailable` naming `opencv-python-headless` when absent; OpenCV tests skip cleanly via `pytest.importorskip("cv2")` when absent while missing-`cv2` error paths are covered with `monkeypatch`.
 - **Consequences**: Minimal installs and CI pass all offline tests with zero OpenCV binary requirement, while OCR evaluation runs can opt in with `pip install -r backend/requirements-ocr.txt`.
+
+### D-018: A missing robots.txt (HTTP 404) means no restriction
+- **Status**: Accepted
+- **Context**: `joradp.dz` has no `/robots.txt` (returns HTTP 404). Under RFC 9309, an unreachable/absent `robots.txt` due to `4xx` (excluding `429`) means no crawl restriction, whereas `429`, `5xx`, timeouts, and connection errors mean the policy cannot be determined safely.
+- **Decision**:
+  1. `RobotsChecker` parses and obeys `2xx` responses, treats non-`429` `4xx` responses (including `404` and `410`) as allowed with message `"robots.txt absent (HTTP <code>) at <url>"`, and refuses `429`, `5xx`, timeouts, and network errors with `download_issue` status `"robots_unavailable"`.
+  2. When a download proceeds after an absent `robots.txt`, `download_issue` appends `"robots.txt absent (HTTP <code>) at <url>"` to the result message so `collect_log.jsonl` records it; `joradp.dz`'s 404 observation is also recorded in `docs/results/source_terms.md`.
+- **Consequences**: Collector runs proceed politely against sites with no `robots.txt` per standard RFC 9309 while still failing safely on server errors or timeouts.
 
 ---
 

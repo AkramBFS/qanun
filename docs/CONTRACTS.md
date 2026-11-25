@@ -696,23 +696,52 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | tokenize_query | `(text: str) -> list[str]` | F4.1 | Lead | implemented |
-| build_fts_query | `(text: str) -> str` | F4.1 | Lead | implemented |
-| Bm25Retriever | `(db_path: pathlib.Path, version_manager: app.f3_versions.version_manager.VersionManager \| None = None) -> None` | F4.1 | Lead | implemented |
+| build_fts_query | `(text: str, *, prefix_len: int \| None = None) -> str` | F4.1 | Lead | implemented |
+| Bm25Retriever | `(db_path: pathlib.Path, version_manager: app.f3_versions.version_manager.VersionManager \| None = None, *, prefix_len: int \| None = None) -> None` | F4.1 | Lead | implemented |
 | Bm25Retriever.search | `(self, query: str, *, as_of: str \| None = None, k: int = 10, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> list[app.common.models.RetrievedArticle]` | F4.1 | Lead | implemented |
 | main | `(argv: list[str] \| None = None) -> int` | F4.1 | Lead | implemented |
+
+### app.f4_retrieval.common
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| validate_search_args | `(as_of: 'str \| None', k: 'int', languages: 'tuple[Language, ...] \| None') -> 'str'` | F4.1 | Lead | implemented |
+| filter_candidates | `(candidates: 'Sequence[tuple[int, float]]', views_by_id: 'Mapping[int, ArticleVersionView]', *, as_of: 'str', languages: 'tuple[Language, ...] \| None', version_manager: 'VersionManager \| None') -> 'list[tuple[ArticleVersionView, float]]'` | F4.1 | Lead | implemented |
+| make_snippet | `(content: 'str', max_chars: 'int' = 240) -> 'str'` | F4.1 | Lead | implemented |
+| to_retrieved_article | `(view: 'ArticleVersionView', score: 'float', rank: 'int', *, method: 'str') -> 'RetrievedArticle'` | F4.1 | Lead | implemented |
+| build_results | `(method: 'str', ranked: 'Sequence[tuple[int, float]]', views: 'Mapping[int, ArticleVersionView]', *, as_of: 'str', languages: 'tuple[Language, ...] \| None', version_manager: 'VersionManager \| None', k: 'int') -> 'list[RetrievedArticle]'` | F4.1 | Lead | implemented |
+| format_result_line | `(res: 'RetrievedArticle', *, show_found_by: 'bool' = False) -> 'str'` | F4.1 | Lead | implemented |
+
+### app.f4_retrieval.compare
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| main | `(argv: 'list[str] \| None' = None) -> 'int'` | F4.6 | Lead | implemented |
 
 ### app.f4_retrieval.dense
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
+| EmbedderUnavailable | `(*args: 'object') -> 'None'` | F4.2 | Lead | implemented |
+| EmbeddingsMissing | `(*args: 'object') -> 'None'` | F4.2 | Lead | implemented |
+| ImportReport | `(written: 'int', unmatched_rows: 'int', versions_without_vector: 'int', total_rows: 'int') -> None` | F4.2 | Lead | implemented |
 | TextEmbedder | `(*args, **kwargs)` | F4.2 | Lead | implemented |
 | TextEmbedder.encode | `(self, texts: 'Sequence[str]', *, is_query: 'bool' = False) -> 'np.ndarray'` | F4.2 | Lead | protocol |
+| embedding_text | `(view: 'ArticleVersionView') -> 'str'` | F4.2 | Lead | implemented |
+| HashingEmbedder | `(dim: 'int' = 128) -> 'None'` | F4.2 | Lead | implemented |
+| HashingEmbedder.encode | `(self, texts: 'Sequence[str]', *, is_query: 'bool' = False) -> 'np.ndarray'` | F4.2 | Lead | implemented |
 | BgeM3Embedder | `(*, device: 'str' = 'cpu', max_length: 'int' = 1024) -> 'None'` | F4.2 | Lead | implemented |
-| BgeM3Embedder.encode | `(self, texts: 'Sequence[str]', *, is_query: 'bool' = False) -> 'np.ndarray'` | F4.2 | Lead | stub |
+| BgeM3Embedder.encode | `(self, texts: 'Sequence[str]', *, is_query: 'bool' = False) -> 'np.ndarray'` | F4.2 | Lead | implemented |
+| make_embedder | `(settings: 'Settings \| None' = None) -> 'BgeM3Embedder'` | F4.2 | Lead | implemented |
 | DenseRetriever | `(db_path: 'Path', embedder: 'TextEmbedder', vectors_path: 'Path', version_manager: 'VersionManager \| None' = None) -> 'None'` | F4.2 | Lead | implemented |
-| DenseRetriever.search | `(self, query: 'str', *, as_of: 'str \| None' = None, k: 'int' = 10, languages: 'tuple[Language, ...] \| None' = None) -> 'list[RetrievedArticle]'` | F4.2 | Lead | stub |
-| export_articles_jsonl | `(db_path: 'Path', out_path: 'Path', *, languages: 'tuple[Language, ...] \| None' = None) -> 'int'` | F4.2 | Lead | stub |
-| import_embeddings | `(db_path: 'Path', npz_path: 'Path', *, model_name: 'str') -> 'int'` | F4.2 | Lead | stub |
+| DenseRetriever.reload | `(self) -> 'None'` | F4.2 | Lead | implemented |
+| DenseRetriever.search | `(self, query: 'str', *, as_of: 'str \| None' = None, k: 'int' = 10, languages: 'tuple[Language, ...] \| None' = None) -> 'list[RetrievedArticle]'` | F4.2 | Lead | implemented |
+| export_articles_jsonl | `(db_path: 'Path', out_path: 'Path', *, languages: 'tuple[Language, ...] \| None' = None) -> 'int'` | F4.2 | Lead | implemented |
+| embed_corpus | `(db_path: 'Path', embedder: 'TextEmbedder', *, languages: 'tuple[Language, ...] \| None' = None, batch_size: 'int' = 8, limit: 'int \| None' = None, progress: 'Callable[[int, int], None] \| None' = None) -> 'int'` | F4.2 | Lead | implemented |
+| dump_embeddings_npz | `(db_path: 'Path', out_path: 'Path', *, model_name: 'str', max_length: 'int' = 1024) -> 'int'` | F4.2 | Lead | implemented |
+| import_embeddings_report | `(db_path: 'Path', npz_path: 'Path', *, model_name: 'str') -> 'ImportReport'` | F4.2 | Lead | implemented |
+| import_embeddings | `(db_path: 'Path', npz_path: 'Path', *, model_name: 'str') -> 'int'` | F4.2 | Lead | implemented |
+| main | `(argv: 'list[str] \| None' = None) -> 'int'` | F4.2 | Lead | implemented |
 
 ### app.f4_retrieval.f4_6_eval
 
@@ -744,7 +773,7 @@ extra='forbid'
 | --- | --- | --- | --- | --- |
 | rrf_fuse | `(rankings: collections.abc.Sequence[collections.abc.Sequence[int]], *, k: int = 60, limit: int \| None = None) -> list[tuple[int, float]]` | F4.3 |  | implemented |
 | HybridRetriever | `(retrievers: collections.abc.Sequence[app.f4_retrieval.retriever.Retriever], *, rrf_k: int = 60) -> None` | F4.3 | Lead | implemented |
-| HybridRetriever.search | `(self, query: str, *, as_of: str \| None = None, k: int = 10, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> list[app.common.models.RetrievedArticle]` | F4.3 | Lead | stub |
+| HybridRetriever.search | `(self, query: str, *, as_of: str \| None = None, k: int = 10, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> list[app.common.models.RetrievedArticle]` | F4.3 | Lead | implemented |
 
 ### app.f4_retrieval.graph
 
@@ -769,6 +798,12 @@ extra='forbid'
 | --- | --- | --- | --- | --- |
 | Retriever | `(*args, **kwargs)` | F4.1-F4.3 | Lead | implemented |
 | Retriever.search | `(self, query: str, *, as_of: str \| None = None, k: int = 10, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> list[app.common.models.RetrievedArticle]` | F4.1-F4.3 |  | protocol |
+
+### app.f4_retrieval.search_cli
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| main | `(argv: 'list[str] \| None' = None) -> 'int'` | F4.1 | Lead | implemented |
 
 ### app.f5_reasoning.calculator
 

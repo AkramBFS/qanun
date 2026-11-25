@@ -18,5 +18,5 @@ Hand-typed ground-truth reference pages used by `python tools/run.py ocr-eval` t
 ## Reference Sign-Off Table
 
 | file | typed by | checked by | date | notes |
-| --- | --- | --- | --- | --- |
-| | | | | |
+| A1990017_p002.txt | AkramBFS | AnasGT | 2026-11-25 | LGTM |
+| A1990017_p005.txt| AkramBFS | AnasGT | 2026-11-25 | LGTM |

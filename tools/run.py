@@ -290,9 +290,45 @@ def cmd_llm_ask(args: list[str]) -> int:
 
 
 def cmd_search(args: list[str]) -> int:
-    """Run BM25 keyword search CLI (F4.1)."""
+    """Run unified retrieval search CLI across BM25, dense and hybrid (F4.1-F4.3)."""
     py = str(get_venv_python())
-    return run_command([py, "-m", "app.f4_retrieval.bm25", *args])
+    return run_command([py, "-m", "app.f4_retrieval.search_cli", *args])
+
+
+def cmd_export_articles(args: list[str]) -> int:
+    """Export article texts as JSONL for external dense embedding (F4.2)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f4_retrieval.dense", "export", *args])
+
+
+def cmd_embed(args: list[str]) -> int:
+    """Compute and store dense embeddings locally using BGE-M3 (F4.2)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f4_retrieval.dense", "embed", *args])
+
+
+def cmd_dump_embeddings(args: list[str]) -> int:
+    """Export stored dense embeddings from SQLite to fp16 .npz archive (F4.2)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f4_retrieval.dense", "dump", *args])
+
+
+def cmd_import_embeddings(args: list[str]) -> int:
+    """Import fp16 .npz dense embeddings into SQLite (F4.2)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f4_retrieval.dense", "import", *args])
+
+
+def cmd_embed_stats(args: list[str]) -> int:
+    """Print version and stored dense embedding statistics (F4.2)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f4_retrieval.dense", "stats", *args])
+
+
+def cmd_retrieval_compare(args: list[str]) -> int:
+    """Compare BM25, dense and hybrid retrieval on annotated questions (F4.6)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f4_retrieval.compare", *args])
 
 
 def cmd_ask(args: list[str]) -> int:
@@ -361,6 +397,24 @@ def cmd_validate_law(args: list[str]) -> int:
     return run_command([py, "-m", "app.f2_structure.validation", *args])
 
 
+def cmd_corpus_stats(args: list[str]) -> int:
+    """Generate deterministic corpus statistics report (F1.5)."""
+    py = str(get_venv_python())
+    return run_command([py, str(REPO_ROOT / "tools" / "corpus_stats.py"), *args])
+
+
+def cmd_bm25_audit(args: list[str]) -> int:
+    """Run BM25 baseline, stop-word ablation, and prefix-stemming audits (F4.1)."""
+    py = str(get_venv_python())
+    return run_command([py, str(REPO_ROOT / "tools" / "bm25_audit.py"), *args])
+
+
+def cmd_hybrid_depth_check(args: list[str]) -> int:
+    """Measure hybrid RRF ranks across candidate depths (F4.3)."""
+    py = str(get_venv_python())
+    return run_command([py, str(REPO_ROOT / "tools" / "hybrid_depth_check.py"), *args])
+
+
 COMMANDS = {
     "setup": cmd_setup,
     "dev-backend": cmd_dev_backend,
@@ -380,6 +434,12 @@ COMMANDS = {
     "llm-stats": cmd_llm_stats,
     "llm-ask": cmd_llm_ask,
     "search": cmd_search,
+    "export-articles": cmd_export_articles,
+    "embed": cmd_embed,
+    "dump-embeddings": cmd_dump_embeddings,
+    "import-embeddings": cmd_import_embeddings,
+    "embed-stats": cmd_embed_stats,
+    "retrieval-compare": cmd_retrieval_compare,
     "ask": cmd_ask,
     "llm-baseline": cmd_llm_baseline,
     "llm-cache-export": cmd_llm_cache_export,
@@ -391,6 +451,9 @@ COMMANDS = {
     "jo-index": cmd_jo_index,
     "split-issue": cmd_split_issue,
     "validate-law": cmd_validate_law,
+    "corpus-stats": cmd_corpus_stats,
+    "bm25-audit": cmd_bm25_audit,
+    "hybrid-depth-check": cmd_hybrid_depth_check,
     "smoke": cmd_smoke,
 }
 

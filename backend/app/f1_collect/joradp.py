@@ -619,9 +619,9 @@ class RobotsChecker:
                 timeout=self._timeout_s,
                 stream=True,
             )
-            if resp.status_code in (404, 410):
-                return (True, "no robots.txt")
-            if resp.status_code == 200:
+            if 400 <= resp.status_code < 500 and resp.status_code != 429:
+                return (True, f"robots.txt absent (HTTP {resp.status_code}) at {robots_url}")
+            if 200 <= resp.status_code < 300:
                 text = _read_response_text(resp)
                 parser = urllib.robotparser.RobotFileParser()
                 parser.parse(text.splitlines())
@@ -911,18 +911,25 @@ def _retry_loop(
 
 def _precheck_download(
     ref: IssueRef, url: str, target: Path, robots: RobotsChecker
-) -> DownloadResult | None:
-    """Return early DownloadResult if already present locally or blocked by robots.txt."""
+) -> tuple[DownloadResult | None, str | None]:
+    """Return early DownloadResult if local/blocked/unavailable, else optional robots note."""
     if _is_valid_existing_pdf(target):
         size = target.stat().st_size
         digest = _file_sha256(target)
-        return DownloadResult(
+        res = DownloadResult(
             "already_present", ref, url, target, None, size, digest, 0, "already present"
         )
+        return (res, None)
     allowed, reason = robots.check(url)
     if not allowed:
-        return DownloadResult("blocked_by_robots", ref, url, None, None, 0, None, 0, reason)
-    return None
+        status = (
+            "robots_unavailable"
+            if reason.startswith("robots.txt unavailable")
+            else "blocked_by_robots"
+        )
+        return (DownloadResult(status, ref, url, None, None, 0, None, 0, reason), None)
+    note = reason if reason.startswith("robots.txt absent") else None
+    return (None, note)
 
 
 # @feature F1.2  download_issue - downloads one JORADP PDF with robots, limiter, and retries
@@ -951,10 +958,10 @@ def download_issue(
     """
     url = build_url(cfg, ref)
     target = out_dir / issue_filename(ref)
-    early = _precheck_download(ref, url, target, robots)
+    early, robots_note = _precheck_download(ref, url, target, robots)
     if early is not None:
         return early
-    return _retry_loop(
+    res = _retry_loop(
         ref,
         url,
         target,
@@ -967,6 +974,11 @@ def download_issue(
         rand=rand,
         max_bytes=max_bytes,
     )
+    if robots_note and res.message:
+        res.message = f"{res.message}; {robots_note}"
+    elif robots_note:
+        res.message = robots_note
+    return res
 
 
 # @feature F1.2  PdfProbe - text-layer inspection result for a local PDF

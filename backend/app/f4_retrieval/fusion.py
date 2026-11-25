@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 
 from app.common.models import Language, RetrievedArticle
+from app.f4_retrieval.dense import EmbeddingsMissing
 from app.f4_retrieval.retriever import Retriever
 
 
@@ -50,7 +51,7 @@ def rrf_fuse(
 # @tests   backend/tests/f4_retrieval/test_fusion.py
 # @demo    make demo F=F4.3
 class HybridRetriever:
-    """Stub hybrid retriever combining child retrievers via Reciprocal Rank Fusion.
+    """Hybrid retriever combining child retrievers via Reciprocal Rank Fusion.
 
     Owner: Lead. Feature F4.3.
     Inputs: sequence of Retriever instances and RRF constant rrf_k.
@@ -64,6 +65,58 @@ class HybridRetriever:
         """Store child retrievers and fusion constant without executing retrieval."""
         self.retrievers = tuple(retrievers)
         self.rrf_k = rrf_k
+        self.skipped: list[str] = []
+
+    def _collect_hits(
+        self,
+        query: str,
+        *,
+        as_of: str | None,
+        k_each: int,
+        languages: tuple[Language, ...] | None,
+    ) -> list[tuple[str, list[RetrievedArticle]]]:
+        """Run each child retriever, skipping and recording EmbeddingsMissing."""
+        collected: list[tuple[str, list[RetrievedArticle]]] = []
+        for retriever in self.retrievers:
+            try:
+                hits = retriever.search(query, as_of=as_of, k=k_each, languages=languages)
+            except EmbeddingsMissing:
+                self.skipped.append(retriever.name)
+                continue
+            collected.append((retriever.name, hits))
+        return collected
+
+    def _merge_hits(
+        self,
+        collected: list[tuple[str, list[RetrievedArticle]]],
+        fused: list[tuple[int, float]],
+    ) -> list[RetrievedArticle]:
+        """Build fused RetrievedArticle items preserving constructor order for ties."""
+        by_vid: dict[int, list[tuple[str, RetrievedArticle]]] = {}
+        for rname, hits in collected:
+            for hit in hits:
+                by_vid.setdefault(hit.version_id, []).append((rname, hit))
+        merged: list[RetrievedArticle] = []
+        for rank, (vid, fused_score) in enumerate(fused, start=1):
+            entries = by_vid[vid]
+            found_by = list(dict.fromkeys(rname for rname, _ in entries))
+            scores: dict[str, float] = {}
+            ranks: dict[str, int] = {}
+            for _, hit in entries:
+                scores.update(hit.method_scores)
+                ranks.update(hit.method_ranks)
+            merged.append(
+                entries[0][1].model_copy(
+                    update={
+                        "rank": rank,
+                        "score": fused_score,
+                        "found_by": found_by,
+                        "method_scores": scores,
+                        "method_ranks": ranks,
+                    }
+                )
+            )
+        return merged
 
     # @feature F4.3  HybridRetriever.search - fans out to retrievers and fuses with RRF
     # @tests   backend/tests/f4_retrieval/test_fusion.py
@@ -76,11 +129,17 @@ class HybridRetriever:
         k: int = 10,
         languages: tuple[Language, ...] | None = None,
     ) -> list[RetrievedArticle]:
-        """Search all child retrievers with k * 3 and merge rankings via rrf_fuse.
+        """Search all child retrievers with min(100, k * 3) and merge via rrf_fuse.
 
-        Owner: Lead. Feature F4.3. Real implementation guarantees: calls every retriever
-        with the same arguments and k * 3, fuses with rrf_fuse on version ids, fills
-        found_by, method_scores, method_ranks and rank, returns at most k.
+        Owner: Lead. Feature F4.3. Skips retrievers raising EmbeddingsMissing (recorded
+        in self.skipped); propagates all other exceptions.
         Example: retriever.search("conge annuel", k=5)
         """
-        raise NotImplementedError("HybridRetriever.search: not implemented yet (Lead, F4.3)")
+        if isinstance(k, bool) or not isinstance(k, int) or not 1 <= k <= 100:
+            raise ValueError(f"k must be an int from 1 to 100, got {k!r}")
+        self.skipped = []
+        k_each = min(100, k * 3)
+        collected = self._collect_hits(query, as_of=as_of, k_each=k_each, languages=languages)
+        rankings = [[hit.version_id for hit in hits] for _, hits in collected]
+        fused = rrf_fuse(rankings, k=self.rrf_k, limit=k)
+        return self._merge_hits(collected, fused)

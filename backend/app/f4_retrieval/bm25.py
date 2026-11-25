@@ -10,15 +10,15 @@ from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.models import ArticleVersionView, Language, RetrievedArticle
 from app.common.repository import fetch_version_views
-from app.common.temporal import parse_iso_date, today_iso, version_reliably_in_force
 from app.f3_versions.version_manager import VersionManager
+from app.f4_retrieval.common import build_results, format_result_line, validate_search_args
 
 DEFAULT_COLUMN_WEIGHTS = (1.0, 0.5)  # weights of the fts_article columns: body, headings
 MAX_TOKENS = 32
 MAX_CANDIDATES = 1000
 FRENCH_STOPWORDS = frozenset(
     "le la les l un une des de du d et ou en au aux ce ces cette est sont etre a ont "
-    "que qui quoi quel quelle quels quelles dans par pour sur sous avec sans il elle ils "
+    "que qui quoi qu quel quelle quels quelles dans par pour sur sous avec sans il elle ils "
     "elles on ne pas se sa son ses leur leurs mon ma mes ton ta tes comment combien peut "
     "peuvent doit dois me te moi toi je tu nous vous lui eux si mais donc car ni".split()
 )
@@ -73,40 +73,40 @@ def tokenize_query(text: str) -> list[str]:
     return tokens
 
 
+def _validate_prefix_len(prefix_len: int | None) -> None:
+    """Validate optional stem prefix length (>= 1 or None)."""
+    if prefix_len is None:
+        return
+    if isinstance(prefix_len, bool) or not isinstance(prefix_len, int) or prefix_len < 1:
+        raise ValueError(f"prefix_len must be None or a positive int, got {prefix_len!r}")
+
+
+def _format_fts_term(token: str, prefix_len: int | None) -> str:
+    """Format one token as exact quoted FTS5 term or quoted prefix stem."""
+    if prefix_len is not None and len(token) > prefix_len:
+        escaped = token[:prefix_len].replace('"', '""')
+        return f'"{escaped}"*'
+    escaped = token.replace('"', '""')
+    return f'"{escaped}"'
+
+
 # @feature F4.1  build_fts_query - converts user text into a safe FTS5 MATCH expression
 # @tests   backend/tests/f4_retrieval/test_bm25.py
 # @demo    make demo F=F4.1
-def build_fts_query(text: str) -> str:
+def build_fts_query(text: str, *, prefix_len: int | None = None) -> str:
     """Turn free user text into a safe SQLite FTS5 MATCH expression.
 
     Owner: Lead. Feature F4.1.
-    Inputs: Free user query text. Outputs: double-quoted OR query or ''.
+    Inputs: Free user query text and optional stem prefix length (default None).
+    Outputs: double-quoted OR query (with optional FTS5 prefix *) or ''.
     Example: build_fts_query("conge annuel")
     """
+    _validate_prefix_len(prefix_len)
     tokens = tokenize_query(text)
     if not tokens:
         return ""
-    return " OR ".join(f'"{tok.replace(chr(34), chr(34) * 2)}"' for tok in tokens)
-
-
-def _validate_search_args(
-    as_of: str | None,
-    k: int,
-    languages: tuple[Language, ...] | None,
-) -> str:
-    """Validate search parameters and return the resolved ISO as-of date."""
-    if isinstance(k, bool) or not isinstance(k, int) or not 1 <= k <= 100:
-        raise ValueError(f"k must be an int from 1 to 100, got {k!r}")
-    if languages is not None:
-        if (
-            not isinstance(languages, tuple)
-            or not languages
-            or any(lang not in ("fr", "ar") for lang in languages)
-        ):
-            raise ValueError(f"languages must be None or non-empty fr/ar tuple, got {languages!r}")
-    if as_of is None:
-        return today_iso()
-    return parse_iso_date(as_of).isoformat()
+    terms = list(dict.fromkeys(_format_fts_term(tok, prefix_len) for tok in tokens))
+    return " OR ".join(terms)
 
 
 def _query_fts(
@@ -133,78 +133,7 @@ def _query_fts(
         conn.close()
 
 
-def _view_in_force(view: ArticleVersionView, on: str) -> bool:
-    """Return True when view passes the shared temporal in-force rule."""
-    ok, _ = version_reliably_in_force(
-        valid_from=view.valid_from,
-        valid_to=view.valid_to,
-        version_kind=view.version_kind,
-        snapshot_not_before=view.snapshot_not_before,
-        abrogated_on=view.abrogated_on,
-        on=on,
-    )
-    return ok
-
-
-def _filter_candidates(
-    candidates: list[tuple[int, float]],
-    views_by_id: dict[int, ArticleVersionView],
-    *,
-    as_of: str,
-    languages: tuple[Language, ...] | None,
-    version_manager: VersionManager | None,
-) -> list[tuple[ArticleVersionView, float]]:
-    """Filter candidate version rows by language and in-force status on as_of."""
-    in_force_ids = (
-        version_manager.versions_in_force(as_of, languages=languages)
-        if version_manager is not None
-        else None
-    )
-    kept: list[tuple[ArticleVersionView, float]] = []
-    for version_id, score in candidates:
-        view = views_by_id.get(version_id)
-        if view is None:
-            continue
-        if languages is not None and view.language not in languages:
-            continue
-        if in_force_ids is not None:
-            if version_id not in in_force_ids:
-                continue
-        elif not _view_in_force(view, as_of):
-            continue
-        kept.append((view, score))
-    return kept
-
-
-def _make_snippet(content: str, max_chars: int = 240) -> str:
-    """Build a whitespace-normalised snippet truncated cleanly before 240 chars."""
-    normalized = " ".join(content.split())
-    if len(normalized) <= max_chars:
-        return normalized
-    head = normalized[:max_chars]
-    cut = head.rfind(" ")
-    prefix = head[:cut] if cut > 0 else head
-    return f"{prefix}…"
-
-
-def _to_retrieved_article(view: ArticleVersionView, score: float, rank: int) -> RetrievedArticle:
-    """Convert a filtered view and BM25 score/rank into a RetrievedArticle."""
-    return RetrievedArticle(
-        version_id=view.version_id,
-        ref=view.ref,
-        language=view.language,
-        rank=rank,
-        score=score,
-        found_by=["bm25"],
-        method_scores={"bm25": score},
-        method_ranks={"bm25": rank},
-        heading_path=list(view.heading_path),
-        snippet=_make_snippet(view.content),
-        norm_rank=view.norm_rank,
-        is_interpretation=view.is_interpretation,
-        superseded_note=None,
-        parallel_ref=None,
-    )
+_format_result_line = format_result_line
 
 
 # @feature F4.1  Bm25Retriever - SQLite FTS5 BM25 retriever contract
@@ -220,10 +149,18 @@ class Bm25Retriever:
 
     name: str = "bm25"
 
-    def __init__(self, db_path: Path, version_manager: VersionManager | None = None) -> None:
-        """Store database path, optional version manager, and default column weights."""
+    def __init__(
+        self,
+        db_path: Path,
+        version_manager: VersionManager | None = None,
+        *,
+        prefix_len: int | None = None,
+    ) -> None:
+        """Store database path, version manager, optional prefix_len, and column weights."""
+        _validate_prefix_len(prefix_len)
         self.db_path = db_path
         self.version_manager = version_manager
+        self.prefix_len = prefix_len
         self.column_weights = DEFAULT_COLUMN_WEIGHTS
 
     # @feature F4.1  Bm25Retriever.search - searches FTS5 index filtered by date and language
@@ -246,24 +183,22 @@ class Bm25Retriever:
         diacritics): revisit when the Arabic edition is ingested.
         Example: retriever.search("conge", k=10)
         """
-        as_of_date = _validate_search_args(as_of, k, languages)
-        match_expr = build_fts_query(query)
+        as_of_date = validate_search_args(as_of, k, languages)
+        match_expr = build_fts_query(query, prefix_len=self.prefix_len)
         if not match_expr:
             return []
         candidates, views_by_id = _query_fts(self.db_path, match_expr, self.column_weights)
         if not candidates:
             return []
-        filtered = _filter_candidates(
+        return build_results(
+            "bm25",
             candidates,
             views_by_id,
             as_of=as_of_date,
             languages=languages,
             version_manager=self.version_manager,
+            k=k,
         )
-        return [
-            _to_retrieved_article(view, score, rank)
-            for rank, (view, score) in enumerate(filtered[:k], start=1)
-        ]
 
 
 def _parse_cli_args(
@@ -280,13 +215,6 @@ def _parse_cli_args(
     return ns.query, ns.k, ns.as_of, langs
 
 
-def _format_result_line(res: RetrievedArticle) -> str:
-    """Format one RetrievedArticle as rank, score, ref, heading prefix and snippet."""
-    heading = (res.heading_path[-1] if res.heading_path else "-")[:40]
-    snippet = res.snippet[:100]
-    return f"{res.rank} | {res.score:.3f} | {res.ref} | {heading} | {snippet}"
-
-
 # @feature F4.1  main - CLI entry point for BM25 keyword search
 # @tests   backend/tests/f4_retrieval/test_bm25.py
 # @demo    make demo F=F4.1
@@ -301,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     query, k, as_of, languages = _parse_cli_args(argv)
     try:
-        _validate_search_args(as_of, k, languages)
+        validate_search_args(as_of, k, languages)
     except ValueError as exc:
         print(str(exc))
         return 2

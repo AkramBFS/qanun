@@ -256,6 +256,7 @@ def test_tokenize_query_rules() -> None:
     """Verify apostrophes, accents, digits, stopwords, underscores and 32-token cap."""
     assert tokenize_query("l’employeur") == ["employeur"]
     assert tokenize_query("PÉRIODE d’Essai") == ["période", "essai"]
+    assert tokenize_query("qu'est-ce que la période d'essai") == ["période", "essai"]
     assert tokenize_query("73-1") == ["73", "1"]
     assert tokenize_query("à être où de la le zorbax") == ["zorbax"]
     assert tokenize_query("me te moi toi je tu nous vous lui eux si mais donc car ni zorbax") == [
@@ -296,6 +297,22 @@ def test_build_fts_query_exact_strings() -> None:
     assert build_fts_query("NEAR AND OR NOT") == '"near" OR "and" OR "or" OR "not"'
     fts_me = build_fts_query("Mon employeur peut-il me renvoyer ?")
     assert '"me"' not in fts_me and fts_me == '"employeur" OR "renvoyer"'
+
+
+def test_build_fts_query_and_search_prefix_len(fake_corpus: tuple[Path, dict[str, int]]) -> None:
+    """Verify optional prefix_len cuts tokens > prefix_len, keeps short exact, validates input."""
+    assert build_fts_query("cas essai obligations", prefix_len=5) == '"cas" OR "essai" OR "oblig"*'
+    assert build_fts_query("obligations obligation", prefix_len=5) == '"oblig"*'
+    for bad in (0, -1, True):
+        with pytest.raises(ValueError):
+            build_fts_query("essai", prefix_len=bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            Bm25Retriever(fake_corpus[0], prefix_len=bad)  # type: ignore[arg-type]
+
+    db_file, _ = fake_corpus
+    assert Bm25Retriever(db_file).search("lanterne", as_of="2020-01-01") == []
+    pref_hits = Bm25Retriever(db_file, prefix_len=5).search("lanterne", as_of="2020-01-01")
+    assert [r.ref for r in pref_hits] == ["fake-law#3"]
 
 
 def test_search_basics(fake_corpus: tuple[Path, dict[str, int]]) -> None:

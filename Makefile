@@ -1,4 +1,4 @@
-.PHONY: setup dev-backend dev-frontend test lint format index where demo drill eval db-init db-load audit-gray llm-ping llm-stats llm-ask llm-baseline llm-cache-export llm-cache-import search ask collect register-local ocr-eval ocr-pdf smoke
+.PHONY: setup dev-backend dev-frontend test lint format index where demo drill eval db-init db-load audit-gray llm-ping llm-stats llm-ask llm-baseline llm-cache-export llm-cache-import search export-articles embed dump-embeddings import-embeddings embed-stats retrieval-compare ask collect register-local ocr-eval ocr-pdf smoke
 
 setup:
 	python tools/run.py setup
@@ -56,6 +56,24 @@ llm-ask:
 
 search:
 	python tools/run.py search $(Q)
+
+export-articles:
+	python tools/run.py export-articles
+
+embed:
+	python tools/run.py embed
+
+dump-embeddings:
+	python tools/run.py dump-embeddings
+
+import-embeddings:
+	python tools/run.py import-embeddings
+
+embed-stats:
+	python tools/run.py embed-stats
+
+retrieval-compare:
+	python tools/run.py retrieval-compare
 
 ask:
 	python tools/run.py ask $(Q)
