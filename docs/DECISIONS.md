@@ -214,6 +214,15 @@ Renumbered from D-007 (duplicate number).
   3. Validate that `expected_version_ids` contains only positive integers (`v > 0`) without duplicates.
   4. Enforce strict integer type checking in `recall_at_k` (`type(k) is int and not isinstance(k, bool)`).
 - **Consequences**: Saved evaluation reports cannot escape their target directories, benchmark files created in Windows text editors load reliably, and evaluation metric inputs are strictly validated.
+### D-020: Retrieval evaluation report comparison and strictly identical question sets
+- **Status**: Accepted
+- **Context**: Comparing before and after retrieval measures requires reliable, reproducible delta calculations. If two runs evaluate different question sets, metrics (Recall@k, MRR) cannot be meaningfully subtracted. Furthermore, re-running retrieval during reporting violates immutability and reproducibility.
+- **Decision**:
+  1. `f7_4_report.py` reads persisted JSON evaluation reports produced by `f4_6_eval.py` and never re-runs retrieval.
+  2. Reports are strictly checked for comparability: all reports must contain exactly the same set of question IDs, have unique labels, and contain at least two runs.
+  3. Per-question changes categorize non-refusal items into 'improved', 'worse', 'same', or 'still missing'. Refusal questions are skipped.
+  4. Delta rows compute (after - before) signed differences rounded to 3 decimals.
+- **Consequences**: Comparison tables are deterministic, audit-trail compliant, and immune to metric skew caused by mismatched question sets.
 
 
 ---

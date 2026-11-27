@@ -1,0 +1,6 @@
+# JORADP robots.txt check (task C5)
+# Requested: https://www.joradp.dz/robots.txt  and  https://joradp.dz/robots.txt
+# Date read: 2026-11-27
+# Result: HTTP 404 on both hosts (IIS page "404 - Fichier ou répertoire introuvable.").
+# There is no robots.txt file to paste: the site publishes no robots rules.
+# Same result as the Lead's check of 2026-11-20 (see docs/results/source_terms.md).
