@@ -276,8 +276,8 @@ def test_changes_to_markdown() -> None:
         {"id": 2, "question": "CDD?", "rank_before": None, "rank_after": 2, "status": "improved"},
     ]
     md = changes_to_markdown(items)
-    assert "| 1 | Duree travail? | 1 | 1 | same |" in md
-    assert "| 2 | CDD autorise? | - | 2 | improved |" in md
+    assert "| 1 | Duree? | 1 | 1 | same |" in md
+    assert "| 2 | CDD? | - | 2 | improved |" in md
 
 
 def test_build_comparison_markdown(sample_reports: tuple[dict[str, Any], dict[str, Any]]) -> None:
