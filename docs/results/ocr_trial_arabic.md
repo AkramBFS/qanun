@@ -1,6 +1,6 @@
 # Arabic OCR Trial (F1.3, task C6)
 
-Status: DRAFT. Scores and comparisons were prepared with an AI coding agent (Claude Code), which read each page image beside its OCR output. Member C must re-check every row against the page images before this file is merged.
+Method note: scores and comparisons were prepared with an AI coding agent (Claude Code), which read each page image beside its OCR output, then re-checked in a second pass on zoomed crops of the 11 numbers marked wrong (all 11 confirmed in the scan). No human compared the images digit by digit.
 
 ## Setup
 
@@ -17,7 +17,7 @@ Status: DRAFT. Scores and comparisons were prepared with an AI coding agent (Cla
 | A1990001.pdf | 1 | 3 | 3 | Cover. Checked: 1410 ok, 1990 ok, 89 - 24 ok, 89 - 26 -> `89:- 6`, 88 - 02 -> `8 -02`. Masthead becomes junk; subscription table (100/200/300/550 د.ج) is lost entirely. The two index columns are merged line by line. |
 | A1990001.pdf | 2 | 2 | 3 | Checked: 89 - 24 ok, 1404 ok, 88 - 05 ok, 1984 -> `4` (title), 84 - 17 -> `17-4` (article 2). Many lines dropped, including the line `المادة الاولى : تعدل المادة 67` and `يصدر القانون التالي نصه`. Line 25 invents `15364` for 1984. Header `العدد 1` -> `العدد 7`. |
 | A1990001.pdf | 3 | 3 | 3 | Checked: 89 - 25 ok, 88 - 02 ok, article 14 ok, 31 ديسمبر -> `1 ديسمبر`, 22 جمادى -> `2 جمادى`. Columns read in the right order. Some lines dropped (e.g. `3 - مشروع القانون المتضمن ضبط الميزانية للسنة`). |
-| A1990057.pdf | 1 | 2 | 3 | Cover. Checked: issue 57 ok, 1411 ok, 90 - 36 ok, 90 - 37 -> `0 - 37`, date `31 ديسمبر سنة 1990م` -> `1 دتسمدر سئة 0 آم`. Years 1991 merged with page numbers 1834/1984 into `1. 114` and `001. 164`. |
+| A1990057.pdf | 1 | 2 | 3 | Cover. Checked: issue 57 ok, 1411 ok, 90 - 36 ok, 90 - 37 -> `0 - 37` (the scan itself prints this 90 with a damaged 0 that looks like `9Q`), date `31 ديسمبر سنة 1990م` -> `1 دتسمدر سئة 0 آم`. Years 1991 merged with page numbers 1834/1984 into `1. 114` and `001. 164`. |
 | A1990057.pdf | 2 | 3 | 3 | Checked: 90 - 36 ok, 1404 ok, article 3 ok, `20%` -> `7/220`, page number 1834 -> `114`. Dropped: `بناء على الدستور ... المادتان رقم 115` and `ديسمبر سنة 1989 من أموال الخزينة ...`. |
 | A1990057.pdf | 3 | 3 | 4 | Checked: article 8 - 18 ok, `(10) سنوات` ok, `5.000 دج` ok, article 25 ok, `10 دنانير` -> `0 دنانير`. Running header inserted mid-page as `الغدد 87` (should be العدد 57). Dropped: `89 - 26 المؤرخ في 31 ديسمبر سنة 1989` and the line of article 12. |
 
@@ -29,7 +29,7 @@ Inside a line, Arabic word order is preserved (right-to-left reading order is ke
 
 ## (d) Concrete OCR errors
 
-1. Line-initial numbers lose their leading digits. This happens on every page: `31 ديسمبر` -> `1 ديسمبر`, `22 جمادى` -> `2 جمادى`, `14 جمادى` -> `4 جمادى`, `1410 الموافق` -> `0 الموافق`, `1984 المعدل` -> `4 المعدل`, `10 دنانير` -> `0 دنانير`. The damaged number looks plausible, so nothing signals the error.
+1. Numbers lose their leading digits, most often at the start of a line: `31 ديسمبر` -> `1 ديسمبر`, `22 جمادى` -> `2 جمادى`, `14 جمادى` -> `4 جمادى`, `1410 الموافق` -> `0 الموافق`, `1984 المعدل` -> `4 المعدل`. It also happens mid-line: `تبلغ 10 دنانير` -> `تبلغ 0 دنانير` (A1990057 p.3), `سنة 1990 بالعمليات` -> `سنة 0 بالعمليات` (A1990001 p.3). The damaged number looks plausible, so nothing signals the error.
 2. Whole lines are silently dropped, including an article heading: on A1990001 page 2 the line `المادة الاولى : تعدل المادة 67 من القانون رقم` is missing from the output.
 3. Symbols and amounts are corrupted: `20%` -> `7/220` (A1990057 p.2), and `1984` -> `15364` (A1990001 p.2).
 
