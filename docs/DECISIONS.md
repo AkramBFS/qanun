@@ -205,6 +205,15 @@ Renumbered from D-007 (duplicate number).
   2. When a download proceeds after an absent `robots.txt`, `download_issue` appends `"robots.txt absent (HTTP <code>) at <url>"` to the result message so `collect_log.jsonl` records it; `joradp.dz`'s 404 observation is also recorded in `docs/results/source_terms.md`.
 - **Consequences**: Collector runs proceed politely against sites with no `robots.txt` per standard RFC 9309 while still failing safely on server errors or timeouts.
 
+### D-019: Defensive hardening for evaluation runner and test set validation
+- **Status**: Accepted
+- **Context**: Adversarial testing of the retrieval evaluation runner (`f4_6_eval.py`), metric computations (`f4_6_metrics.py`), and test set loading (`f7_3_testset.py`) uncovered edge cases: report labels containing path navigation fragments (`..` or `/`) could write outside the designated measures folder; test set files saved with a Windows UTF-8 Byte Order Mark (BOM) crashed `load_tests` with `JSONDecodeError`; non-positive or duplicate expected version IDs passed validation; and boolean or float cutoffs were accepted by `recall_at_k`.
+- **Decision**:
+  1. Enforce strict label path validation in `save_report`: reject empty labels, path separators (`/`, `\`), and directory escapes (`..`).
+  2. Use `utf-8-sig` encoding in `load_tests` to transparently accept both plain UTF-8 and BOM-prefixed UTF-8 test set files.
+  3. Validate that `expected_version_ids` contains only positive integers (`v > 0`) without duplicates.
+  4. Enforce strict integer type checking in `recall_at_k` (`type(k) is int and not isinstance(k, bool)`).
+- **Consequences**: Saved evaluation reports cannot escape their target directories, benchmark files created in Windows text editors load reliably, and evaluation metric inputs are strictly validated.
 ### D-020: Retrieval evaluation report comparison and strictly identical question sets
 - **Status**: Accepted
 - **Context**: Comparing before and after retrieval measures requires reliable, reproducible delta calculations. If two runs evaluate different question sets, metrics (Recall@k, MRR) cannot be meaningfully subtracted. Furthermore, re-running retrieval during reporting violates immutability and reproducibility.

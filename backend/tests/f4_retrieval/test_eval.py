@@ -285,3 +285,14 @@ def test_main_cli_missing_files(tmp_path: Path) -> None:
         )
         == 1
     )
+
+
+def test_save_report_rejects_path_escape_and_empty(tmp_path: Path) -> None:
+    """Verify save_report rejects labels with path separators, .., or empty names."""
+    cases = [Case(1, frozenset({10}), (10,))]
+    tests = [{"id": 1, "level": "direct", "question": "q", "expected_version_ids": [10]}]
+
+    for bad_label in ["../escape", "sub/dir", "back\\slash", "", "   "]:
+        rep = build_report(bad_label, cases, tests)
+        with pytest.raises(ValueError, match="label"):
+            save_report(rep, tmp_path)

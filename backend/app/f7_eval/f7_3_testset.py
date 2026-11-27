@@ -50,6 +50,10 @@ def _validate_expected_ids(test: dict, qid: object) -> None:
     ids = test["expected_version_ids"]
     if type(ids) is not list or not all(type(v) is int for v in ids):
         raise ValueError(f"Question {qid}: expected_version_ids must be a list of ints")
+    if any(v <= 0 for v in ids):
+        raise ValueError(f"Question {qid}: expected_version_ids must contain positive ints")
+    if len(ids) != len(set(ids)):
+        raise ValueError(f"Question {qid}: expected_version_ids contains duplicate ints")
     if test["should_refuse"] and len(ids) > 0:
         raise ValueError(
             f"Question {qid}: should_refuse is True but expected_version_ids is not empty"
@@ -123,7 +127,7 @@ def load_tests(path: str | Path) -> list[dict]:
         True
     """
     file_path = Path(path)
-    content = file_path.read_text(encoding="utf-8")
+    content = file_path.read_text(encoding="utf-8-sig")
     data = json.loads(content)
 
     if type(data) is not list:
