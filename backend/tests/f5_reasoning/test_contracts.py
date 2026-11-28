@@ -72,11 +72,12 @@ def test_analyzer_generator_verifier_contracts(tmp_path: Path) -> None:
     for call in (
         lambda: deps.analyzer.analyze("q", today="2026-01-01"),
         lambda: deps.generator.generate("q", an, []),
-        lambda: normalize_for_match("txt"),
-        lambda: deps.verifier.verify(ga, context=[], as_of="2026-01-01"),
     ):
         with pytest.raises(NotImplementedError, match="Anas"):
             call()
+    assert isinstance(normalize_for_match("txt"), str)
+    report = deps.verifier.verify(ga, context=[], as_of="2026-01-01")
+    assert isinstance(report, VerificationReport)
 
 
 def test_rules_and_calculator_contracts(tmp_path: Path) -> None:

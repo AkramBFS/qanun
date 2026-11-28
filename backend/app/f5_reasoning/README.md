@@ -26,3 +26,18 @@ TODO
 
 ## Buddy
 TODO
+
+## F5.3 Verifier (owner: Anas)
+- **Input**: `GeneratedAnswer`, the article versions given to the generator, and a date.
+- **Output**: `VerificationReport`, with one `CheckResult` per check and per claim.
+- **Checks**: 1 `ref_exists`, 2 `in_force`, 3 `quote_substring`, 4 `numbers_grounded`,
+  5 `sentences_mapped`, 6 `newer_version_stated`.
+- **Tests**: `backend/tests/f5_reasoning/test_verifier.py` and `test_number_extraction.py`
+- **Demo**: `python tools/run.py demo F=F5.3`
+- **Contract for the generator (F5.2)**: the short answer and the explanation contain only
+  sentences copied from the claims, plus the `NEWER_VERSION_NOTICES` sentence when needed.
+- **Known limits**: check 4 compares values, not units or meaning ("15 jours" proves 15 in
+  "15 mois"). Roman numerals, ordinals in words and fractions other than halves are not read.
+  Check 3 accepts very short quotes. A later abrogation is not a newer version for check 6.
+- **Choices to confirm**: TODO(Lead): check 4 also accepts the asked date and the stored dates
+  of the cited versions, because a dated answer has to name them.

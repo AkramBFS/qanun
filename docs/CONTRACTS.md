@@ -837,6 +837,12 @@ extra='forbid'
 | AnswerGenerator | `(gateway: app.common.llm_gateway.LLMGateway) -> None` | F5.2 | Anas | implemented |
 | AnswerGenerator.generate | `(self, question: str, analysis: app.common.models.Analysis, articles: collections.abc.Sequence[app.common.models.ArticleVersionView], *, trace: app.common.models.RuleTrace \| None = None, failures: collections.abc.Sequence[str] = ()) -> app.common.models.GeneratedAnswer` | F5.2 | Anas | stub |
 
+### app.f5_reasoning.number_extraction
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| extract_numbers | `(text: str) -> list[str]` | F5.3 |  | implemented |
+
 ### app.f5_reasoning.pipeline
 
 | Class or function | Signature | Feature | Owner | Status |
@@ -866,9 +872,9 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| normalize_for_match | `(text: str) -> str` | F5.3 | Anas | stub |
+| normalize_for_match | `(text: str) -> str` | F5.3 | Anas | implemented |
 | CitationVerifier | `(db_path: pathlib.Path) -> None` | F5.3 | Anas | implemented |
-| CitationVerifier.verify | `(self, generated: app.common.models.GeneratedAnswer, *, context: collections.abc.Sequence[app.common.models.ArticleVersionView], as_of: str, calc_outputs: collections.abc.Sequence[str] = (), attempt: int = 1) -> app.common.models.VerificationReport` | F5.3 | Anas | stub |
+| CitationVerifier.verify | `(self, generated: app.common.models.GeneratedAnswer, *, context: collections.abc.Sequence[app.common.models.ArticleVersionView], as_of: str, calc_outputs: collections.abc.Sequence[str] = (), attempt: int = 1) -> app.common.models.VerificationReport` | F5.3 | Anas | implemented |
 
 ### app.f7_eval.f7_3_testset
 
@@ -876,6 +882,19 @@ extra='forbid'
 | --- | --- | --- | --- | --- |
 | validate_test | `(test: dict) -> None` | F7.3 |  | implemented |
 | load_tests | `(path: str \| pathlib.Path) -> list[dict]` | F7.3 |  | implemented |
+
+### app.f7_eval.f7_4_report
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| load_report | `(path: str \| pathlib.Path) -> dict[str, typing.Any]` | F7.4 |  | implemented |
+| check_comparable | `(reports: collections.abc.Sequence[dict[str, typing.Any]]) -> None` | F7.4 |  | implemented |
+| delta_row | `(before: dict[str, typing.Any], after: dict[str, typing.Any], ks: collections.abc.Sequence[int] = (1, 3, 5)) -> dict[str, float]` | F7.4 |  | implemented |
+| comparison_table | `(reports: collections.abc.Sequence[dict[str, typing.Any]], ks: collections.abc.Sequence[int] = (1, 3, 5)) -> str` | F7.4 |  | implemented |
+| question_changes | `(before: dict[str, typing.Any], after: dict[str, typing.Any]) -> list[dict[str, typing.Any]]` | F7.4 |  | implemented |
+| changes_to_markdown | `(changes: collections.abc.Sequence[dict[str, typing.Any]]) -> str` | F7.4 |  | implemented |
+| build_comparison_markdown | `(before: dict[str, typing.Any], after: dict[str, typing.Any], ks: collections.abc.Sequence[int] = (1, 3, 5)) -> str` | F7.4 |  | implemented |
+| main | `(argv: list[str] \| None = None) -> int` | F7.4 |  | implemented |
 
 ### app.f7_eval.metrics
 
