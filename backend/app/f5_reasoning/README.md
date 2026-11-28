@@ -44,3 +44,13 @@ TODO
 - **Choices to confirm**: TODO(Lead): check 4 also accepts the asked date and the stored dates
   of the cited versions, because a dated answer has to name them. Check 3 asks for at least
   `MIN_QUOTE_WORDS` words, unless the quote is the whole article.
+
+## F5.1 Query analysis (owner: Anas)
+- **Key functions**: `QueryAnalyzer.analyze` (one JSON call, prompt `query_analysis.v1.txt`) and
+  `find_date_mentions` (dates computed by code).
+- **What code decides**: language; scope and difficulty consistency; the date (the model only
+  chooses among the dates written in the question); facts (their evidence must be in the
+  question); clarification texts (short, no number, else the fixed text of the composer).
+- **Tests**: `test_query_analyzer.py`, `test_date_mentions.py`. **Demo**: `make demo F=F5.1`
+- **Known limits**: never run on the real model yet. TODO(Lead): "en 1995" becomes 1995-01-01,
+  but Q018 of the test set uses 1993-03-15 for "en 1993".

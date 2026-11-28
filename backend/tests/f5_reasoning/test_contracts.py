@@ -69,10 +69,7 @@ def test_analyzer_generator_verifier_contracts(tmp_path: Path) -> None:
     deps = _fake_deps(tmp_path)
     an = Analysis(question_language="fr", in_scope=True, difficulty="direct")
     ga = GeneratedAnswer(short_answer="s", explanation="e")
-    for call in (
-        lambda: deps.analyzer.analyze("q", today="2026-01-01"),
-        lambda: deps.generator.generate("q", an, []),
-    ):
+    for call in (lambda: deps.generator.generate("q", an, []),):
         with pytest.raises(NotImplementedError, match="Anas"):
             call()
     assert isinstance(normalize_for_match("txt"), str)
