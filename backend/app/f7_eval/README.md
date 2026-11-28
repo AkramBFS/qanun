@@ -20,7 +20,14 @@ Manages curated benchmark test questions and ground-truth citations, validates a
 - `# @feature F7.1  resolve_refs - resolves canonical article refs to version ids`
 - `# @feature F7.1  export_testset_json - exports dev and heldout test sets in F7.3 JSON format`
 - `# @feature F7.2  EvalRunner.run_all - evaluates RunConfig across EvalQuestions`
-- `# @feature F7.4  comparison_table - renders comparative evaluation reports as text or markdown`
+- `# @feature F7.4  load_report - loads and validates a saved evaluation report JSON`
+- `# @feature F7.4  check_comparable - verifies reports share identical question IDs`
+- `# @feature F7.4  delta_row - computes signed metric differences between two runs`
+- `# @feature F7.4  comparison_table - renders Markdown metrics table with Delta row`
+- `# @feature F7.4  question_changes - computes per-question rank changes between runs`
+- `# @feature F7.4  changes_to_markdown - formats per-question changes as Markdown table`
+- `# @feature F7.4  build_comparison_markdown - formats full comparison document`
+- `# @feature F7.4  main - CLI entry point for evaluation run comparison`
 
 ## CSV Format and Split Rule (D-019)
 - CSV columns (`data/questions/test_set_v1.csv`, UTF-8 with optional BOM): `external_id`, `language` (`fr`/`ar`), `level` (`direct`/`combined`/`practical`/`dated`/`out_of_scope`), `question`, `expected_answer`, `expected_article_refs` (`;` separated `<ref_key>#<number>`), `as_of_date` (`YYYY-MM-DD` or empty), `should_refuse` (`0`/`1`), `annotated_by`, `notes`.
@@ -30,9 +37,10 @@ Manages curated benchmark test questions and ground-truth citations, validates a
 - `backend/tests/f7_eval/test_testset.py`
 - `backend/tests/f7_eval/test_questions.py`
 - `backend/tests/f7_eval/test_contracts.py`
+- `backend/tests/f7_eval/test_report.py`
 
 ## Demo
-`make demo F=F7.3` or `python -m app.f7_eval.f7_3_testset`
+`make demo F=F7.4` or `python -m app.f7_eval.f7_4_report --help`
 
 ## Known limits
 - `f7_3_testset.py` validates schema structure and integrity offline without network access; semantic verification of whether expected version IDs exist in the SQLite database is deferred to evaluation runner ingestion.
