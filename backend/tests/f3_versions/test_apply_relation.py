@@ -10,6 +10,7 @@ import pytest
 from app.common.db import connect
 from app.common.migrate import db_init
 from app.common.repository import (
+    fetch_legal_text,
     insert_article,
     insert_article_version,
     insert_legal_text,
@@ -17,7 +18,7 @@ from app.common.repository import (
     insert_text_relation,
     rebuild_fts,
 )
-from app.f3_versions.timeline import TimelineConflict
+from app.f3_versions.timeline import TimelineConflict, _check_no_overlap
 from app.f3_versions.version_manager import VersionManager
 
 LAW = "loi-00-99"
@@ -690,3 +691,64 @@ def test_old_amendment_applied_after_a_recent_one(
 def test_recent_amendment_waits_for_the_older_ones(consolidated: Db) -> None:
     """The original wording has no end yet, so two versions cover 2022: nothing is guessed."""
     refuse(consolidated, "overlap", modify(), date="2022-01-01", signed="2021-12-01")
+
+
+# --- cases found by mutation testing
+
+
+def test_change_on_the_snapshot_date_is_contained_in_it(consolidated: Db) -> None:
+    refuse(consolidated, "should contain", modify(), date=SNAPSHOT)
+    consolidated.apply(modify("Consolidé."), date=SNAPSHOT, by="loi-00-97")
+    assert consolidated.timeline()[1] == (SNAPSHOT, None, "Consolidé.")
+
+
+def test_same_wording_by_another_text_on_the_same_day_is_refused(plain: Db) -> None:
+    plain.apply(modify(), by="loi-00-01")
+    refuse(plain, "already starts", modify(), by="loi-00-02")
+
+
+def test_article_that_existed_once_cannot_be_inserted_again(plain: Db) -> None:
+    plain.conn.execute("UPDATE article_version SET valid_to = '1990-12-31'")
+    refuse(plain, "already exists", INSERT.replace("5 bis", "5"), "completes")
+
+
+def test_new_version_keeps_a_known_end(plain: Db) -> None:
+    plain.conn.execute("UPDATE article_version SET valid_to = '1995-12-31'")
+    plain.apply(modify())
+    assert plain.timeline()[1] == ("1992-01-01", "1995-12-31", "Nouveau.")
+
+
+def test_abrogation_after_the_last_known_version_is_refused(plain: Db) -> None:
+    plain.conn.execute("UPDATE article_version SET valid_to = '1990-12-31'")
+    refuse(plain, "no version is in force", ABROGATE, "abrogates")
+
+
+@pytest.mark.parametrize(
+    ("date", "signed"), [(SNAPSHOT, None), ("1997-01-12", SNAPSHOT), ("1992-01-01", None)]
+)
+def test_new_article_must_appear_in_a_later_snapshot(db: Db, date: str, signed: str | None) -> None:
+    refuse(db, "missing from the later", INSERT, "completes", date=date, signed=signed)
+
+
+def test_new_article_after_the_snapshot_is_accepted(db: Db) -> None:
+    assert db.apply(INSERT, "completes", date="1997-01-12", signed="1997-01-12") == [1]
+
+
+def test_law_not_named_in_the_evidence_is_accepted(plain: Db) -> None:
+    """Confidence 0.7 is the accepted minimum for a relation on a whole text."""
+    assert plain.apply("L'article 5 est abrogé.", "abrogates") == [1]
+
+
+@pytest.mark.parametrize(
+    ("end", "start", "overlaps"),
+    [("1991-12-31", "1992-01-01", False), ("1992-01-01", "1992-01-01", True), (None, "1992", True)],
+)
+def test_final_overlap_check(plain: Db, end: str | None, start: str, overlaps: bool) -> None:
+    plain.conn.execute("UPDATE article_version SET valid_to = ?", (end,))
+    plain.version(1, "Autre.", "1992-01-01" if start == "1992" else start)
+    law = fetch_legal_text(plain.conn, 1)
+    if overlaps:
+        with pytest.raises(TimelineConflict, match="overlap"):
+            _check_no_overlap(plain.conn, 1, law)
+    else:
+        _check_no_overlap(plain.conn, 1, law)
