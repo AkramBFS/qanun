@@ -678,7 +678,21 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| parse_amendment_text | `(text: str, *, target_ref_key: str, default_effective_date: str \| None = None) -> list[app.common.models.AmendmentOperation]` | F3.1 | Anas | stub |
+| parse_amendment_text | `(text: str, *, target_ref_key: str, default_effective_date: str \| None = None) -> list[app.common.models.AmendmentOperation]` | F3.1 | Anas | implemented |
+
+### app.f3_versions.amendment_text
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| LawMention | `(start: int, ref_key: str) -> None` | F3.1 |  | implemented |
+| clean_text | `(text: str) -> str` | F3.1 |  | implemented |
+| mask_quotes | `(text: str) -> tuple[str, list[tuple[int, int, str]]]` | F3.1 |  | implemented |
+| normalize_number | `(raw: str) -> str` | F3.1 |  | implemented |
+| find_laws | `(sentence: str) -> list[app.f3_versions.amendment_text.LawMention]` | F3.1 |  | implemented |
+| find_effective_dates | `(sentence: str) -> list[str]` | F3.1 |  | implemented |
+| split_new_articles | `(quoted: str) -> list[tuple[str \| None, str]]` | F3.1 |  | implemented |
+| join_wrapped_lines | `(text: str) -> str` | F3.1 |  | implemented |
+| is_complete_wording | `(text: str) -> bool` | F3.1 |  | implemented |
 
 ### app.f3_versions.version_manager
 

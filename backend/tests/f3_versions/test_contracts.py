@@ -29,5 +29,4 @@ def test_version_manager_signatures_and_stub_errors(tmp_path: Path) -> None:
 def test_amendment_parser_signature_and_stub_error() -> None:
     """Verify parse_amendment_text parameter names and Anas NotImplementedError stub."""
     assert_params(parse_amendment_text, ["text", "target_ref_key", "default_effective_date"])
-    with pytest.raises(NotImplementedError, match="Anas"):
-        parse_amendment_text("fake text", target_ref_key="fake-law")
+    assert parse_amendment_text("fake text", target_ref_key="fake-law") == []
