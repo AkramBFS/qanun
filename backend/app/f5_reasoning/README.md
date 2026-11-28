@@ -54,3 +54,14 @@ TODO
 - **Tests**: `test_query_analyzer.py`, `test_date_mentions.py`. **Demo**: `make demo F=F5.1`
 - **Known limits**: never run on the real model yet. TODO(Lead): "en 1995" becomes 1995-01-01,
   but Q018 of the test set uses 1993-03-15 for "en 1993".
+
+## F5.2 Answer generation (owner: Anas)
+- **Key function**: `AnswerGenerator.generate` (one JSON call, `answer_generation.v1.txt`).
+- **What code decides**: the displayed text is rebuilt from the claims, so a sentence outside
+  them never appears; "cannot answer" carries a fixed reason, never a model sentence; the
+  newer-version notice is added when the verifier asks for it.
+- **Tests**: `test_generator.py` (alone, with the real verifier, and the whole pipeline).
+  **Demo**: `make demo F=F5.2`
+- **Known limits**: never run on the real model yet. The pipeline passes `trace=None` and no
+  `calc_outputs`: TODO(Lead) when F5.4 is wired. In `LLM_MODE=fake` without a script, Q1 answers
+  "out of scope", so the application refuses every question.

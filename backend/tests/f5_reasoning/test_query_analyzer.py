@@ -266,3 +266,12 @@ def test_prompt_states_no_legal_rule() -> None:
     """AGENTS.md section 10: no article number, duration or law number in a prompt."""
     words = load_prompt("query_analysis", 1).replace("1995-01-01", "").replace("1995", "")
     assert [char for char in words if char.isdigit()] == ["8"]
+
+
+def test_today_is_not_the_future(run: Harness) -> None:
+    result = run("Aujourd'hui, quelle règle ?", as_of_date=TODAY, date_explicit=True)
+    assert (result.as_of_date, result.needs_clarification) == (TODAY, False)
+
+
+def test_name_of_the_maximum_length_is_kept(run: Harness) -> None:
+    assert run(**PRACTICAL, missing_facts=["x" * 80]).missing_facts == ["x" * 80]

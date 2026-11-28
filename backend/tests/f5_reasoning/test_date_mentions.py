@@ -81,3 +81,37 @@ def test_leap_day_and_year_change() -> None:
 def test_malformed_today_raises() -> None:
     with pytest.raises(ValueError, match="Invalid ISO date"):
         _find("hier", "demain")
+
+
+# --- cases found by mutation testing
+
+_FRENCH = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre"
+_PLAIN = "janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre"
+_ARABIC = "جانفي فيفري مارس أفريل ماي جوان جويلية أوت سبتمبر أكتوبر نوفمبر ديسمبر"
+_EASTERN = "يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر"
+
+
+@pytest.mark.parametrize("names", [_FRENCH, _PLAIN, _ARABIC, _EASTERN])
+def test_every_month_name(names: str) -> None:
+    found = [_find(f"{name} 1995")[0][0] for name in names.split()]
+    assert found == [f"1995-{number:02d}-01" for number in range(1, 13)]
+
+
+@pytest.mark.parametrize(
+    ("word", "year"),
+    [("un", 2025), ("une", 2025), ("deux", 2024), ("trois", 2023), ("quatre", 2022),
+     ("cinq", 2021), ("six", 2020), ("dix", 2016), ("12", 2014)],
+)  # fmt: skip
+def test_number_words(word: str, year: int) -> None:
+    assert _find(f"il y a {word} ans", "2026-06-15") == [(f"{year}-06-15", f"{year}-06-15")]
+
+
+@pytest.mark.parametrize(
+    ("text", "day"),
+    [("la semaine passée", "2026-03-24"), ("le mois passé", "2026-02-28"),
+     ("l'année passée", "2025-03-31"), ("اليوم", "2026-03-31"), ("الأسبوع الماضي", "2026-03-24"),
+     ("الشهر الماضي", "2026-02-28"), ("السنة الماضية", "2025-03-31"),
+     ("il y a 2 semaines", "2026-03-17")],
+)  # fmt: skip
+def test_other_relative_expressions(text: str, day: str) -> None:
+    assert _find(text) == [(day, day)]

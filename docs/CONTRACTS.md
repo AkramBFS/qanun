@@ -843,7 +843,7 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | AnswerGenerator | `(gateway: app.common.llm_gateway.LLMGateway) -> None` | F5.2 | Anas | implemented |
-| AnswerGenerator.generate | `(self, question: str, analysis: app.common.models.Analysis, articles: collections.abc.Sequence[app.common.models.ArticleVersionView], *, trace: app.common.models.RuleTrace \| None = None, failures: collections.abc.Sequence[str] = ()) -> app.common.models.GeneratedAnswer` | F5.2 | Anas | stub |
+| AnswerGenerator.generate | `(self, question: str, analysis: app.common.models.Analysis, articles: collections.abc.Sequence[app.common.models.ArticleVersionView], *, trace: app.common.models.RuleTrace \| None = None, failures: collections.abc.Sequence[str] = ()) -> app.common.models.GeneratedAnswer` | F5.2 | Anas | implemented |
 
 ### app.f5_reasoning.number_extraction
 
