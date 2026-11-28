@@ -33,7 +33,7 @@ _LINK = r"(?:\s*,\s*|\s+et\s+|\s*,?\s*ainsi\s+que\s+)"
 # "est modifié et complété": a participle alone ("modifiée et complétée, relative à") is only
 # a description of the law, so the verb "être" is required.
 _PASSIVE_RE = re.compile(
-    r"(?<!n')\b(?:est|sont|sera|seront|demeurent?)\s+(?:et\s+demeurent?\s+)?"
+    r"(?<!n')\b(?:est|sont|sera|seront|demeure(?:nt)?)\s+(?:et\s+demeure(?:nt)?\s+)?"
     rf"(?:(?:\w+ment|ainsi|désormais|aussi)\s+)?(?P<verbs>{_PARTICIPLE}(?:{_LINK}{_PARTICIPLE})*)"
     r"\b",
     re.I,

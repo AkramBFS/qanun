@@ -12,15 +12,13 @@ from tests.contract_utils import assert_params
 
 
 def test_relation_extractor_contract() -> None:
-    """Verify RelationExtractor signatures and Anas NotImplementedError stubs."""
+    """Verify RelationExtractor signatures."""
     assert_params(RelationExtractor.__init__, ["gateway"])
     assert_params(RelationExtractor.extract_from_preamble, ["preamble", "main_ref_key"])
     assert_params(RelationExtractor.extract_from_text, ["text", "source_ref_key", "known_ref_keys"])
     extractor = RelationExtractor()
-    with pytest.raises(NotImplementedError, match="Anas"):
-        extractor.extract_from_preamble("Vu fake", main_ref_key="fake-dec")
-    with pytest.raises(NotImplementedError, match="Anas"):
-        extractor.extract_from_text("txt", source_ref_key="fake-a", known_ref_keys=[])
+    assert extractor.extract_from_preamble("fake", main_ref_key="fake-dec") == []
+    assert extractor.extract_from_text("txt", source_ref_key="fake-a", known_ref_keys=[]) == []
 
 
 def test_ontology_tagger_contract(tmp_path: Path) -> None:

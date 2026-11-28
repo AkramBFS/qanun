@@ -653,8 +653,8 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | RelationExtractor | `(gateway: app.common.llm_gateway.LLMGateway \| None = None) -> None` | F2.4 | Anas | implemented |
-| RelationExtractor.extract_from_preamble | `(self, preamble: str, *, main_ref_key: str) -> list[app.common.models.ProposedRelation]` | F2.4 | Anas | stub |
-| RelationExtractor.extract_from_text | `(self, text: str, *, source_ref_key: str, known_ref_keys: collections.abc.Sequence[str]) -> list[app.common.models.ProposedRelation]` | F2.4 | Anas | stub |
+| RelationExtractor.extract_from_preamble | `(self, preamble: str, *, main_ref_key: str) -> list[app.common.models.ProposedRelation]` | F2.4 | Anas | implemented |
+| RelationExtractor.extract_from_text | `(self, text: str, *, source_ref_key: str, known_ref_keys: collections.abc.Sequence[str]) -> list[app.common.models.ProposedRelation]` | F2.4 | Anas | implemented |
 
 ### app.f2_structure.ontology_tagger
 
