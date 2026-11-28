@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from app.common.models import ArticleVersionView, EvalQuestion, TextRelationView
-from app.common.refs import format_article_ref
+from app.common.refs import article_sort_key, format_article_ref
 
 REF_KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
@@ -646,6 +646,135 @@ def fetch_abrogating_ref_key(conn: sqlite3.Connection, article_id: int) -> str |
         (article_id,),
     ).fetchone()
     return str(row["ref_key"]) if row is not None else None
+
+
+# @feature F3.2  fetch_text_relation - reads one text_relation row
+# @tests   backend/tests/f3_versions/test_apply_relation.py
+# @demo    make demo F=F3.2
+def fetch_text_relation(conn: sqlite3.Connection, relation_id: int) -> dict[str, Any] | None:
+    """Read one text_relation row.
+
+    Inputs: open SQLite connection, relation id. Outputs: row as a dict, or None.
+    Example: fetch_text_relation(conn, 7)
+    """
+    row = conn.execute("SELECT * FROM text_relation WHERE id = ?;", (relation_id,)).fetchone()
+    return dict(row) if row is not None else None
+
+
+# @feature F3.2  fetch_article - reads one article row
+# @tests   backend/tests/f3_versions/test_apply_relation.py
+# @demo    make demo F=F3.2
+def fetch_article(conn: sqlite3.Connection, article_id: int) -> dict[str, Any] | None:
+    """Read one article row.
+
+    Inputs: open SQLite connection, article id. Outputs: row as a dict, or None.
+    Example: fetch_article(conn, 5)
+    """
+    row = conn.execute("SELECT * FROM article WHERE id = ?;", (article_id,)).fetchone()
+    return dict(row) if row is not None else None
+
+
+# @feature F3.2  fetch_legal_text - reads the identity and dates of one legal text
+# @tests   backend/tests/f3_versions/test_apply_relation.py
+# @demo    make demo F=F3.2
+def fetch_legal_text(conn: sqlite3.Connection, text_id: int) -> dict[str, Any] | None:
+    """Read the identity and dates of one legal text.
+
+    Inputs: open SQLite connection, legal text id. Outputs: row as a dict, or None.
+    Example: fetch_legal_text(conn, 2)
+    """
+    row = conn.execute(
+        "SELECT id, ref_key, date_signed, snapshot_not_before FROM legal_text WHERE id = ?;",
+        (text_id,),
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
+# @feature F3.2  set_version_end - sets the last day of a version
+# @tests   backend/tests/f3_versions/test_apply_relation.py
+# @demo    make demo F=F3.2
+def set_version_end(conn: sqlite3.Connection, version_id: int, valid_to: str) -> None:
+    """Set the last day of a version.
+
+    Inputs: open SQLite connection, version id, ISO date. Outputs: None.
+    Example: set_version_end(conn, 1, "2000-12-31")
+    """
+    _validate_date(valid_to, "valid_to")
+    conn.execute("UPDATE article_version SET valid_to = ? WHERE id = ?;", (valid_to, version_id))
+
+
+# @feature F3.2  date_article_version - records when a known wording started
+# @tests   backend/tests/f3_versions/test_apply_relation.py
+# @demo    make demo F=F3.2
+def date_article_version(
+    conn: sqlite3.Connection, version_id: int, valid_from: str, introduced_by_text_id: int
+) -> None:
+    """Record when a known wording started and which text introduced it.
+
+    Inputs: open SQLite connection, version id, ISO date, amending text id. Outputs: None.
+    Example: date_article_version(conn, 3, "1996-07-10", 5)
+    """
+    _validate_date(valid_from, "valid_from")
+    conn.execute(
+        "UPDATE article_version SET valid_from = ?, introduced_by_text_id = ? WHERE id = ?;",
+        (valid_from, introduced_by_text_id, version_id),
+    )
+
+
+# @feature F3.2  set_article_abrogation - marks an article as abrogated
+# @tests   backend/tests/f3_versions/test_apply_relation.py
+# @demo    make demo F=F3.2
+def set_article_abrogation(
+    conn: sqlite3.Connection, article_id: int, abrogated_on: str, by_text_id: int
+) -> None:
+    """Mark an article as abrogated from a date.
+
+    Inputs: open SQLite connection, article id, ISO date, abrogating text id. Outputs: None.
+    Example: set_article_abrogation(conn, 5, "2001-05-01", 9)
+    """
+    _validate_date(abrogated_on, "abrogated_on")
+    conn.execute(
+        "UPDATE article SET abrogated_on = ?, abrogated_by_text_id = ? WHERE id = ?;",
+        (abrogated_on, by_text_id, article_id),
+    )
+
+
+# @feature F3.2  insert_article_in_order - inserts an article at its place in a law
+# @tests   backend/tests/f3_versions/test_apply_relation.py
+# @demo    make demo F=F3.2
+def insert_article_in_order(conn: sqlite3.Connection, legal_text_id: int, number: str) -> int:
+    """Insert an article identity after the last smaller number, shifting the next ones.
+
+    The article joins a chapter only when both its neighbours are in that chapter.
+    Inputs: open SQLite connection, legal text id, article number. Outputs: new article id.
+    Example: insert_article_in_order(conn, 2, "5 bis")
+    """
+    base, sub, _ = article_sort_key(number)
+    rows = conn.execute(
+        "SELECT id, number, unit_id, order_idx FROM article WHERE legal_text_id = ? "
+        "ORDER BY order_idx;",
+        (legal_text_id,),
+    ).fetchall()
+    smaller = [row for row in rows if article_sort_key(row["number"]) < article_sort_key(number)]
+    previous = smaller[-1] if smaller else None
+    position = int(previous["order_idx"]) + 1 if previous is not None else 1
+    following = [row for row in rows if row["order_idx"] >= position]
+    for row in reversed(following):
+        conn.execute("UPDATE article SET order_idx = order_idx + 1 WHERE id = ?;", (row["id"],))
+    same_unit = (
+        previous is not None and following and previous["unit_id"] == following[0]["unit_id"]
+    )
+    suffix = number.partition(" ")[2] or None
+    return insert_article(
+        conn,
+        legal_text_id=legal_text_id,
+        unit_id=previous["unit_id"] if same_unit else None,
+        number=number,
+        base_number=base,
+        sub_number=sub or None,
+        suffix=suffix,
+        order_idx=position,
+    )
 
 
 # @feature X2  count_rows - returns total row count for an allowlisted table

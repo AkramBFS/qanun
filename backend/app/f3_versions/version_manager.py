@@ -17,9 +17,11 @@ from app.common.repository import (
     fetch_article_versions,
     fetch_version_views,
     list_version_ids,
+    rebuild_fts,
     resolve_article_ref,
 )
 from app.common.temporal import parse_iso_date, today_iso, version_reliably_in_force
+from app.f3_versions.timeline import apply_relation_to_timeline
 from app.f3_versions.word_diff import compute_word_diff
 
 
@@ -240,13 +242,26 @@ class VersionManager:
         )
 
     # @feature F3.2  VersionManager.apply_relation - updates timeline from a relation record
-    # @tests   backend/tests/f3_versions/test_contracts.py
+    # @tests   backend/tests/f3_versions/test_apply_relation.py
     # @demo    make demo F=F3.2
     def apply_relation(self, relation_id: int) -> list[int]:
         """Apply an amending or abrogating text_relation to close or create versions.
 
         Owner: Anas. Feature F3.2. Guarantees deterministic timeline updates without overlaps.
+        The relation must be validated; its evidence_snippet holds the amending provision.
+        All or nothing: on any doubt TimelineConflict is raised and nothing changes. Applying
+        twice changes nothing and returns []. The search index is rebuilt; embeddings are not.
         Inputs: relation_id primary key. Outputs: list of affected article_version ids.
         Example: vm.apply_relation(7)
         """
-        raise NotImplementedError("VersionManager.apply_relation: not implemented yet (Anas, F3.2)")
+        with closing(self._connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE;")
+            try:
+                touched = apply_relation_to_timeline(conn, relation_id)
+                if touched:
+                    rebuild_fts(conn)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+        return touched

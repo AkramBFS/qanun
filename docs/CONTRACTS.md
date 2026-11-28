@@ -694,6 +694,13 @@ extra='forbid'
 | join_wrapped_lines | `(text: str) -> str` | F3.1 |  | implemented |
 | is_complete_wording | `(text: str) -> bool` | F3.1 |  | implemented |
 
+### app.f3_versions.timeline
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| TimelineConflict | `(message: str) -> None` | F3.2 |  | implemented |
+| apply_relation_to_timeline | `(conn: sqlite3.Connection, relation_id: int) -> list[int]` | F3.2 |  | implemented |
+
 ### app.f3_versions.version_manager
 
 | Class or function | Signature | Feature | Owner | Status |
@@ -703,7 +710,7 @@ extra='forbid'
 | VersionManager.list_versions | `(self, article_ref: str) -> list[app.common.models.ArticleVersionView]` | F3.3 | Anas | implemented |
 | VersionManager.versions_in_force | `(self, on: str, *, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> set[int]` | F3.3 | Anas | implemented |
 | VersionManager.diff | `(self, from_version_id: int, to_version_id: int) -> app.common.models.VersionDiff` | F3.4 | Anas | implemented |
-| VersionManager.apply_relation | `(self, relation_id: int) -> list[int]` | F3.2 | Anas | stub |
+| VersionManager.apply_relation | `(self, relation_id: int) -> list[int]` | F3.2 | Anas | implemented |
 
 ### app.f3_versions.word_diff
 
