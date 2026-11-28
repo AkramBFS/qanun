@@ -17,6 +17,8 @@ Manages curated benchmark test questions and ground-truth citations, validates a
 - `# @feature F7.1  load_questions_csv - parses annotated evaluation questions from CSV`
 - `# @feature F7.1  import_questions - inserts annotated benchmark questions into qa_test`
 - `# @feature F7.1  assign_split - partitions questions into stratified dev/heldout sets`
+- `# @feature F7.1  resolve_refs - resolves canonical article refs to version ids`
+- `# @feature F7.1  export_testset_json - exports dev and heldout test sets in F7.3 JSON format`
 - `# @feature F7.2  EvalRunner.run_all - evaluates RunConfig across EvalQuestions`
 - `# @feature F7.4  load_report - loads and validates a saved evaluation report JSON`
 - `# @feature F7.4  check_comparable - verifies reports share identical question IDs`
@@ -27,8 +29,13 @@ Manages curated benchmark test questions and ground-truth citations, validates a
 - `# @feature F7.4  build_comparison_markdown - formats full comparison document`
 - `# @feature F7.4  main - CLI entry point for evaluation run comparison`
 
+## CSV Format and Split Rule (D-019)
+- CSV columns (`data/questions/test_set_v1.csv`, UTF-8 with optional BOM): `external_id`, `language` (`fr`/`ar`), `level` (`direct`/`combined`/`practical`/`dated`/`out_of_scope`), `question`, `expected_answer`, `expected_article_refs` (`;` separated `<ref_key>#<number>`), `as_of_date` (`YYYY-MM-DD` or empty), `should_refuse` (`0`/`1`), `annotated_by`, `notes`.
+- Split rule (**D-019**): within each `level`, order questions by `external_id`; using 1-based positions, `(pos mod 5) in {2, 4}` go to `heldout` (40%) and all others go to `dev` (60%). Held-out questions are never evaluated during development.
+
 ## Tests
 - `backend/tests/f7_eval/test_testset.py`
+- `backend/tests/f7_eval/test_questions.py`
 - `backend/tests/f7_eval/test_contracts.py`
 - `backend/tests/f7_eval/test_report.py`
 

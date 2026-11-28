@@ -415,6 +415,20 @@ def cmd_hybrid_depth_check(args: list[str]) -> int:
     return run_command([py, str(REPO_ROOT / "tools" / "hybrid_depth_check.py"), *args])
 
 
+# @feature F7.1  cmd_testset_build - runs testset-build CLI tool
+# @tests   backend/tests/f7_eval/test_questions.py
+# @demo    python tools/run.py testset-build --csv data/questions/test_set_v1.csv --out data/questions
+def cmd_testset_build(args: list[str]) -> int:
+    """Build dev and heldout test set JSONs and report from CSV (F7.1).
+
+    Inputs: CLI args forwarded to tools/testset_build.py.
+    Outputs: subprocess exit code.
+    Example: cmd_testset_build(["--csv", "data/questions/test_set_v1.csv"])
+    """
+    py = str(get_venv_python())
+    return run_command([py, str(REPO_ROOT / "tools" / "testset_build.py"), *args])
+
+
 COMMANDS = {
     "setup": cmd_setup,
     "dev-backend": cmd_dev_backend,
@@ -454,6 +468,7 @@ COMMANDS = {
     "corpus-stats": cmd_corpus_stats,
     "bm25-audit": cmd_bm25_audit,
     "hybrid-depth-check": cmd_hybrid_depth_check,
+    "testset-build": cmd_testset_build,
     "smoke": cmd_smoke,
 }
 

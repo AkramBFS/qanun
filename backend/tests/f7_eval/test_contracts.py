@@ -18,20 +18,14 @@ from app.f7_eval.tables import comparison_table
 from tests.contract_utils import assert_params
 
 
-def test_questions_and_tables_contracts(tmp_path: Path) -> None:
+def test_questions_and_tables_contracts() -> None:
     """Verify F7.1 questions and F7.4 tables signatures and Moundji stubs."""
     assert_params(load_questions_csv, ["path"])
     assert_params(import_questions, ["db_path", "questions", "replace"])
     assert_params(assign_split, ["questions", "heldout_fraction", "seed"])
     assert_params(comparison_table, ["reports", "fmt"])
-    for call in (
-        lambda: load_questions_csv(tmp_path / "q.csv"),
-        lambda: import_questions(tmp_path / "db.sqlite", []),
-        lambda: assign_split([]),
-        lambda: comparison_table([]),
-    ):
-        with pytest.raises(NotImplementedError, match="Moundji"):
-            call()
+    with pytest.raises(NotImplementedError, match="Moundji"):
+        comparison_table([])
 
 
 def test_eval_metrics_contracts() -> None:
