@@ -688,8 +688,14 @@ extra='forbid'
 | VersionManager.as_of | `(self, article_ref: str, on: str \| None = None) -> app.common.models.VersionLookup` | F3.3 | Anas | implemented |
 | VersionManager.list_versions | `(self, article_ref: str) -> list[app.common.models.ArticleVersionView]` | F3.3 | Anas | implemented |
 | VersionManager.versions_in_force | `(self, on: str, *, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> set[int]` | F3.3 | Anas | implemented |
-| VersionManager.diff | `(self, from_version_id: int, to_version_id: int) -> app.common.models.VersionDiff` | F3.4 | Anas | stub |
+| VersionManager.diff | `(self, from_version_id: int, to_version_id: int) -> app.common.models.VersionDiff` | F3.4 | Anas | implemented |
 | VersionManager.apply_relation | `(self, relation_id: int) -> list[int]` | F3.2 | Anas | stub |
+
+### app.f3_versions.word_diff
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| compute_word_diff | `(old: str, new: str) -> tuple[list[app.common.models.DiffSegment], int, int]` | F3.4 |  | implemented |
 
 ### app.f4_retrieval.bm25
 
