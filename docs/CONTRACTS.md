@@ -685,9 +685,9 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | VersionManager | `(db_path: pathlib.Path) -> None` | F3.3 | Anas | implemented |
-| VersionManager.as_of | `(self, article_ref: str, on: str \| None = None) -> app.common.models.VersionLookup` | F3.3 | Anas | stub |
-| VersionManager.list_versions | `(self, article_ref: str) -> list[app.common.models.ArticleVersionView]` | F3.3 | Anas | stub |
-| VersionManager.versions_in_force | `(self, on: str, *, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> set[int]` | F3.3 | Anas | stub |
+| VersionManager.as_of | `(self, article_ref: str, on: str \| None = None) -> app.common.models.VersionLookup` | F3.3 | Anas | implemented |
+| VersionManager.list_versions | `(self, article_ref: str) -> list[app.common.models.ArticleVersionView]` | F3.3 | Anas | implemented |
+| VersionManager.versions_in_force | `(self, on: str, *, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> set[int]` | F3.3 | Anas | implemented |
 | VersionManager.diff | `(self, from_version_id: int, to_version_id: int) -> app.common.models.VersionDiff` | F3.4 | Anas | stub |
 | VersionManager.apply_relation | `(self, relation_id: int) -> list[int]` | F3.2 | Anas | stub |
 
@@ -876,6 +876,19 @@ extra='forbid'
 | --- | --- | --- | --- | --- |
 | validate_test | `(test: dict) -> None` | F7.3 |  | implemented |
 | load_tests | `(path: str \| pathlib.Path) -> list[dict]` | F7.3 |  | implemented |
+
+### app.f7_eval.f7_4_report
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| load_report | `(path: str \| pathlib.Path) -> dict[str, typing.Any]` | F7.4 |  | implemented |
+| check_comparable | `(reports: collections.abc.Sequence[dict[str, typing.Any]]) -> None` | F7.4 |  | implemented |
+| delta_row | `(before: dict[str, typing.Any], after: dict[str, typing.Any], ks: collections.abc.Sequence[int] = (1, 3, 5)) -> dict[str, float]` | F7.4 |  | implemented |
+| comparison_table | `(reports: collections.abc.Sequence[dict[str, typing.Any]], ks: collections.abc.Sequence[int] = (1, 3, 5)) -> str` | F7.4 |  | implemented |
+| question_changes | `(before: dict[str, typing.Any], after: dict[str, typing.Any]) -> list[dict[str, typing.Any]]` | F7.4 |  | implemented |
+| changes_to_markdown | `(changes: collections.abc.Sequence[dict[str, typing.Any]]) -> str` | F7.4 |  | implemented |
+| build_comparison_markdown | `(before: dict[str, typing.Any], after: dict[str, typing.Any], ks: collections.abc.Sequence[int] = (1, 3, 5)) -> str` | F7.4 |  | implemented |
+| main | `(argv: list[str] \| None = None) -> int` | F7.4 |  | implemented |
 
 ### app.f7_eval.metrics
 

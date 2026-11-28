@@ -630,6 +630,24 @@ def fetch_article_versions(conn: sqlite3.Connection, article_id: int) -> list[di
     return [dict(row) for row in rows]
 
 
+# @feature F3.3  fetch_abrogating_ref_key - returns the text that abrogated an article
+# @tests   backend/tests/f3_versions/test_version_manager.py
+# @demo    make demo F=F3.3
+def fetch_abrogating_ref_key(conn: sqlite3.Connection, article_id: int) -> str | None:
+    """Return the ref_key of the legal text that abrogated an article.
+
+    Inputs: open SQLite connection and article primary key.
+    Outputs: ref_key string, or None when unknown or not abrogated.
+    Example: fetch_abrogating_ref_key(conn, 5) -> 'fake-law-2'
+    """
+    row = conn.execute(
+        "SELECT lt.ref_key FROM article a "
+        "JOIN legal_text lt ON lt.id = a.abrogated_by_text_id WHERE a.id = ?;",
+        (article_id,),
+    ).fetchone()
+    return str(row["ref_key"]) if row is not None else None
+
+
 # @feature X2  count_rows - returns total row count for an allowlisted table
 # @tests   backend/tests/common/test_repository.py
 # @demo    make demo F=X2
