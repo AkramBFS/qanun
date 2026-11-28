@@ -37,7 +37,10 @@ TODO
 - **Contract for the generator (F5.2)**: the short answer and the explanation contain only
   sentences copied from the claims, plus the `NEWER_VERSION_NOTICES` sentence when needed.
 - **Known limits**: check 4 compares values, not units or meaning ("15 jours" proves 15 in
-  "15 mois"). Roman numerals, ordinals in words and fractions other than halves are not read.
-  Check 3 accepts very short quotes. A later abrogation is not a newer version for check 6.
+  "15 mois"). A negation is not understood: an exact quote can support a false sentence.
+  Roman numerals from 40 are not read, because "CDI" looks like one. A later abrogation is not
+  a newer version for check 6. Some correct answers are refused on purpose: for example
+  "1/3" when the article says "un tiers", or a number range written "10-15".
 - **Choices to confirm**: TODO(Lead): check 4 also accepts the asked date and the stored dates
-  of the cited versions, because a dated answer has to name them.
+  of the cited versions, because a dated answer has to name them. Check 3 asks for at least
+  `MIN_QUOTE_WORDS` words, unless the quote is the whole article.

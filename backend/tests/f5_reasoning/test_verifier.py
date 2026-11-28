@@ -286,7 +286,7 @@ def _say(
     sentence: str, content: str = TEXT, as_of: str = ON, **answer: object
 ) -> VerificationReport:
     """Verify one claim whose sentence is also the short answer."""
-    claim = Claim(sentence=sentence, ref="fake-law#1", quote=content[:8])
+    claim = Claim(sentence=sentence, ref="fake-law#1", quote=content)
     return _verify([claim], [_view(content=content)], as_of, **answer)
 
 
@@ -347,7 +347,7 @@ def test_citing_the_cited_articles_is_allowed(sentence: str) -> None:
         _view("fake-law-90-11#1", "Texte alpha."),
         _view("fake-law-90-11#2", "Texte beta.", version_id=3, article_id=2),
     ]
-    claims = [Claim(sentence=sentence, ref=view.ref, quote=view.content[:11]) for view in views]
+    claims = [Claim(sentence=sentence, ref=view.ref, quote=view.content) for view in views]
     report = _verify(claims, views)
     assert report.passed, report.failures
 
@@ -366,7 +366,7 @@ def test_article_number_does_not_allow_a_quantity(sentence: str) -> None:
 
 
 def test_suffixed_article_number_is_not_the_plain_one() -> None:
-    claim = Claim(sentence="Selon l'article 1 bis.", ref="fake-law#1 bis", quote="Texte")
+    claim = Claim(sentence="Selon l'article 1 bis.", ref="fake-law#1 bis", quote="Texte alpha.")
     view = _view("fake-law#1 bis", "Texte alpha.")
     assert _verify([claim], [view]).passed
     plain = claim.model_copy(update={"sentence": "Selon l'article 1."})
@@ -382,7 +382,7 @@ def test_claim_number_must_be_in_its_own_article() -> None:
     other = _view("fake-law#2", "Il faut sept jours.", version_id=3, article_id=2)
     claims = [
         Claim(sentence="Il reçoit sept jetons.", ref="fake-law#1", quote=QUOTE),
-        Claim(sentence="Il faut sept jours.", ref="fake-law#2", quote="sept jours"),
+        Claim(sentence="Il faut sept jours.", ref="fake-law#2", quote="Il faut sept jours"),
     ]
     report = _verify(claims, [_view(), other])
     bad = [c.claim_index for c in report.checks if c.name == "numbers_grounded" and not c.passed]
@@ -501,3 +501,59 @@ def test_cited_snapshot_is_not_newer_than_itself(fake_db: Path) -> None:
     _set_dates(fake_db, 1, None, "consolidated_snapshot")
     report = _verify([_claim()], [_view()], "2000-12-31")
     assert _check(report, "newer_version_stated")
+
+
+@pytest.mark.parametrize(
+    "quote", [".", "r", "...", "trois", "trois jetons", "ois jetons ble", "çoit trois jetons"]
+)
+def test_meaningless_or_cut_quote_fails(quote: str) -> None:
+    assert not _check(_verify([_claim(quote=quote)], [_view()]), "quote_substring")
+
+
+def test_short_quote_is_accepted_when_it_is_the_whole_article() -> None:
+    assert _verify([_claim(quote="Texte fictif")], [_view(content="Texte fictif.")]).passed
+
+
+def test_quote_can_start_and_end_with_punctuation() -> None:
+    view = _view(content="Avant : (trois jetons bleus) ; après.")
+    assert _verify([_claim(quote="(trois jetons bleus) ;")], [view]).passed
+
+
+def test_too_short_quote_has_its_own_message() -> None:
+    report = _verify([_claim(quote="trois jetons")], [_view()])
+    assert report.failures == ["claim 0: quote shorter than 3 words for fake-law#1"]
+
+
+@pytest.mark.parametrize("blank", ["", "   ", ".", "-"])
+def test_blank_claim_sentence_or_short_answer_fails(blank: str) -> None:
+    empty_claim = Claim(sentence=blank, ref="fake-law#1", quote=QUOTE)
+    for report in (
+        _verify([_claim(), empty_claim], [_view()]),
+        _verify([_claim()], [_view()], short_answer=blank),
+    ):
+        assert not _check(report, "sentences_mapped")
+        assert "empty" in report.failures[-1]
+
+
+@pytest.mark.parametrize(
+    "wording", ["l'article premier", "L'ARTICLE PREMIER", "l'article 1er", "المادة الأولى"]
+)
+@pytest.mark.parametrize(("ref", "accepted"), [("fake-law#1", True), ("fake-law#2", False)])
+def test_first_article_must_be_the_cited_one(wording: str, ref: str, accepted: bool) -> None:
+    ids = {"version_id": 1, "article_id": 1} if accepted else {"version_id": 3, "article_id": 2}
+    claim = Claim(sentence=f"Selon {wording}, oui.", ref=ref, quote="Texte alpha fictif.")
+    report = _verify([claim], [_view(ref, "Texte alpha fictif.", **ids)])
+    assert report.passed is accepted, report.failures
+
+
+@pytest.mark.parametrize(
+    "quantity",
+    ["un million", "un tiers", "le double", "le deuxième", "XV", "½", "une quinzaine", "الرابع"],
+)
+def test_invented_quantity_in_any_form_fails(quantity: str) -> None:
+    assert not _check(_say(f"Il reçoit {quantity}."), "numbers_grounded")
+
+
+def test_empty_quote_fails_even_against_an_article_without_words() -> None:
+    report = _verify([_claim(quote=".")], [_view(content=".")])
+    assert "claim 0: empty quote for fake-law#1" in report.failures

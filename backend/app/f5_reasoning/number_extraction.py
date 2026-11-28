@@ -13,6 +13,7 @@ _FRENCH_VALUES = {
     "sept": 7, "huit": 8, "neuf": 9, "dix": 10, "onze": 11, "douze": 12, "treize": 13,
     "quatorze": 14, "quinze": 15, "seize": 16, "vingt": 20, "vingts": 20, "trente": 30,
     "quarante": 40, "cinquante": 50, "soixante": 60, "cent": 100, "cents": 100, "mille": 1000,
+    "million": 10**6, "millions": 10**6, "milliard": 10**9, "milliards": 10**9,
 }  # fmt: skip
 # Arabic keys are written after _fold_arabic (hamza carriers on alef become a bare alef).
 _ARABIC_VALUES = {
@@ -29,7 +30,34 @@ _ARABIC_VALUES = {
     "يومان": 2, "يومين": 2, "شهران": 2, "شهرين": 2, "سنتان": 2, "سنتين": 2, "عامان": 2,
     "عامين": 2, "اسبوعان": 2, "اسبوعين": 2, "ساعتان": 2, "ساعتين": 2,
 }  # fmt: skip
+_ARABIC_VALUES |= {
+    "مليون": 10**6, "ملايين": 10**6, "مليونان": 2 * 10**6, "مليونين": 2 * 10**6,
+    "مليار": 10**9, "مليارات": 10**9,
+    "حادي": 1, "حادية": 1, "ثاني": 2, "ثانية": 2, "ثالث": 3, "ثالثة": 3, "رابع": 4,
+    "رابعة": 4, "خامس": 5, "خامسة": 5, "سادس": 6, "سادسة": 6, "سابع": 7, "سابعة": 7,
+    "ثامن": 8, "ثامنة": 8, "تاسع": 9, "تاسعة": 9, "عاشر": 10, "عاشرة": 10,
+}  # fmt: skip
 _ARABIC_HUNDREDS = ("مائة", "مئة")
+_SCALES = (100, 1000, 10**6, 10**9)
+# Words rewritten as plain number words before reading: ordinals, and nouns such as "quinzaine".
+_FRENCH_STEMS = {
+    "un": "un", "deux": "deux", "trois": "trois", "quatr": "quatre", "cinqu": "cinq",
+    "six": "six", "sept": "sept", "huit": "huit", "neuv": "neuf", "dix": "dix", "onz": "onze",
+    "douz": "douze", "treiz": "treize", "quatorz": "quatorze", "quinz": "quinze",
+    "seiz": "seize", "vingt": "vingt", "trent": "trente", "quarant": "quarante",
+    "cinquant": "cinquante", "soixant": "soixante", "cent": "cent", "mill": "mille",
+}  # fmt: skip
+_FRENCH_REWRITES = {f"{stem}ième": word for stem, word in _FRENCH_STEMS.items()}
+_FRENCH_REWRITES |= {f"{stem}aine": word for stem, word in _FRENCH_STEMS.items()}
+_FRENCH_REWRITES |= {"dizaine": "dix", "millier": "mille", "second": "deux", "seconde": "deux"}
+# Quantities kept as words: the same word must be in the source. The Arabic keys are folded.
+_QUANTITY_WORDS = {
+    "tiers": "tiers", "quart": "quart", "quarts": "quart", "moitié": "moitié",
+    "moitiés": "moitié", "double": "double", "doubles": "double", "triple": "triple",
+    "triples": "triple", "quadruple": "quadruple", "ثلث": "tiers", "ثلثان": "tiers",
+    "ثلثي": "tiers", "ثلثين": "tiers", "ربع": "quart", "نصف": "moitié", "ضعف": "double",
+    "ضعفي": "double", "ضعفين": "double",
+}  # fmt: skip
 _MONTHS = {
     "janvier": 1, "février": 2, "mars": 3, "avril": 4, "mai": 5, "juin": 6, "juillet": 7,
     "août": 8, "septembre": 9, "octobre": 10, "novembre": 11, "décembre": 12,
@@ -39,23 +67,63 @@ _MONTHS = {
 }  # fmt: skip
 
 _MONTH_NAMES = "|".join(sorted(_MONTHS, key=len, reverse=True))
+_REWRITE_RE = re.compile(rf"\b({'|'.join(sorted(_FRENCH_REWRITES, key=len, reverse=True))})s?\b")
+_TIME_UNITS = r"(?:jours?|journées?|mois|ans?|années?|semaines?|heures?|minutes?)\b"
+_FIRST_RE = re.compile(
+    rf"\b(?:premiers?|premières?)(?=\s+{_TIME_UNITS})|(?<=\barticle )premier\b"
+    r"|(?<=شهر )الاول\b|(?<=يوم )الاول\b|(?<=عام )الاول\b|(?<=اسبوع )الاول\b"
+    r"|(?<=سنة )الاولي?ى?\b|(?<=مادة )الاولى\b"
+)
+_ROMAN = r"X{0,3}(?:IX|IV|V?I{0,3})"
+_ROMAN_RE = re.compile(
+    rf"(?<!\w)((?=[IVX]{{2}}){_ROMAN})(?:er|e|ème)?(?!\w)"
+    rf"|\b(?i:titre|chapitre|section|livre|annexe) ((?=[IVX]){_ROMAN})(?:er|e)?(?!\w)"
+)
 _FRENCH_WORDS = "|".join(sorted(_FRENCH_VALUES, key=len, reverse=True))
 
 _ISO_DATE_RE = re.compile(r"(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)")
 _SLASH_DATE_RE = re.compile(r"(?<!\d)(\d{1,2})[/.](\d{1,2})[/.](\d{4})(?!\d)")
 _NAMED_DATE_RE = re.compile(rf"(?<!\d)(\d{{1,2}})(?:er)?\s+({_MONTH_NAMES})\b(?:\s+(\d{{4}})\b)?")
 _MONTH_YEAR_RE = re.compile(rf"\b({_MONTH_NAMES})\s+(\d{{4}})\b")
+_SHORT_DATE_RE = re.compile(r"(?<!\d)\d{1,2}/\d{1,2}/\d{2}(?!\d)")
+_FRACTION_RE = re.compile(r"(?<![\d/])(\d+)/(\d+)(?![\d/])")
 _DIGITS_RE = re.compile(r"\d+(?:-\d+)+|\d{1,3}(?:[ .]\d{3})+(?!\d)(?:,\d+)?|\d+(?:[.,]\d+)?")
 _FRENCH_RE = re.compile(
     rf"\b(?:{_FRENCH_WORDS})\b(?:(?:-|\s+)(?:et(?:-|\s+))?(?:{_FRENCH_WORDS})\b)*"
 )
+# What makes a lone "un" a number: a unit of time, or a range such as "un à trois".
 _ONE_UNIT_RE = re.compile(
-    r"\s+(?:seule?\s+)?(?:jours?|journées?|mois|ans?|années?|semaines?|heures?|minutes?)\b"
+    rf"\s+(?:seule?\s+)?{_TIME_UNITS}|\s+(?:à|ou|et)\s+(?:\||(?:{_FRENCH_WORDS})\b)"
 )
+_SCALE_WORDS = {word: value for word, value in _FRENCH_VALUES.items() if value >= 1000}
+_SCALE_WORDS |= {"الف": 1000, "الاف": 1000, "مليون": 10**6, "ملايين": 10**6, "مليار": 10**9}
+_SCALE_AFTER_RE = re.compile(rf"\s+({'|'.join(sorted(_SCALE_WORDS, key=len, reverse=True))})\b")
 _FRENCH_HALF_RE = re.compile(r"\s*\)?\s*(?:[^\W\d_]+\s+)?et\s+demie?\b")
 _HALF_UNIT_RE = re.compile(r"\bdemi(?:e)?-[^\W\d_]+")
 _ARABIC_WORD_RE = re.compile(r"[ء-ي]+")
 _ARABIC_PREFIXES = ("", "ال", "ب", "ل", "ك", "ف", "بال", "لل", "كال", "فال")
+
+
+def _roman_value(roman: str) -> int:
+    """Convert a Roman numeral made of I, V and X. Example: _roman_value("XIV") -> 14."""
+    values = [{"i": 1, "v": 5, "x": 10}[letter] for letter in roman.lower()]
+    following = [*values[1:], 0]
+    return sum(v if v >= after else -v for v, after in zip(values, following, strict=True))
+
+
+def _spell_symbol(char: str) -> str:
+    """Rewrite one character so that only Western digits remain, and drop invisible ones.
+
+    Inputs: one character. Outputs: text. Example: _spell_symbol("½") -> " 1/2 "
+    """
+    if char.isdecimal():
+        return str(unicodedata.decimal(char))
+    category = unicodedata.category(char)
+    if category in ("Nl", "Lo") and unicodedata.numeric(char, None) is not None:
+        return f" {int(unicodedata.numeric(char))} "
+    if category == "No":
+        return f" {unicodedata.normalize('NFKC', char)} ".replace("\u2044", "/")
+    return "" if category == "Cf" else char
 
 
 def _fold(text: str) -> str:
@@ -63,12 +131,14 @@ def _fold(text: str) -> str:
 
     Inputs: any text. Outputs: folded text. Example: _fold("٣ Mois") -> "3 mois"
     """
-    text = unicodedata.normalize("NFC", text).lower()
-    text = re.sub("[ً-ْـ٬]", "", text)
-    text = re.sub("[أإآ]", "ا", text).replace("٫", ",")
-    text = re.sub("[‐-―−]", "-", text)
-    text = "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in text)
-    return re.sub(r"\s+", " ", text)
+    text = "".join(_spell_symbol(char) for char in unicodedata.normalize("NFC", text))
+    text = re.sub(r"\s+", " ", text)
+    text = _ROMAN_RE.sub(lambda m: f" {_roman_value(m[1] or m[2])} ", text)
+    text = re.sub("[\u064b-\u0652\u0640\u066c]", "", text.lower())
+    text = re.sub("[أإآ]", "ا", text).replace("\u066b", ",")
+    text = re.sub("[\u2010-\u2015\u2212]", "-", text)
+    text = re.sub(r"\bو (?=[\u0621-\u064a])", "و", text)
+    return _FIRST_RE.sub("1", _REWRITE_RE.sub(lambda m: _FRENCH_REWRITES[m[1]], text))
 
 
 def _canonical(value: Decimal) -> str:
@@ -90,6 +160,8 @@ def _take_dates(text: str, tokens: list[str]) -> str:
 
     text = _ISO_DATE_RE.sub(lambda m: add(m[1], int(m[2]), m[3]), text)
     text = _SLASH_DATE_RE.sub(lambda m: add(m[3], int(m[2]), m[1]), text)
+    tokens.extend(_SHORT_DATE_RE.findall(text))
+    text = _SHORT_DATE_RE.sub(" | ", text)
     text = _NAMED_DATE_RE.sub(lambda m: add(m[3], _MONTHS[m[2]], m[1]), text)
     return _MONTH_YEAR_RE.sub(lambda m: add(m[2], _MONTHS[m[1]], None), text)
 
@@ -102,23 +174,48 @@ def _half_after(text: str, end: int) -> Decimal:
     return Decimal("0.5") if _FRENCH_HALF_RE.match(text, end) else Decimal(0)
 
 
+def _take_fractions(text: str, tokens: list[str]) -> str:
+    """Append tokens for fractions and quantity words; return the text without fractions.
+
+    Inputs: folded text, list to extend. Outputs: remaining text.
+    Example: "1/3 ou le double" adds "1/3" and "word:double"
+    """
+    for word in re.findall(r"[^\W\d_]+", text):
+        stems = [
+            word.removeprefix(prefix) for prefix in _ARABIC_PREFIXES if word.startswith(prefix)
+        ]
+        found = next((stem for stem in stems if stem in _QUANTITY_WORDS), None)
+        if found is not None:
+            tokens.append(f"word:{_QUANTITY_WORDS[found]}")
+    tokens.extend(f"{int(m[1])}/{int(m[2])}" for m in _FRACTION_RE.finditer(text))
+    return _FRACTION_RE.sub(" | ", text)
+
+
 def _take_digits(text: str, tokens: list[str]) -> str:
     """Append tokens for numbers written with digits and return the text without them.
 
     A hyphenated number such as "73-1" is one identifier, so it never proves 73 or 1.
     Inputs: folded text, list to extend. Outputs: remaining text.
-    Example: _take_digits("2,5 jours", tokens) adds "2.5"
+    Example: _take_digits("2,5 millions", tokens) adds "2500000"
     """
+    rest: list[str] = []
+    end = 0
     for match in _DIGITS_RE.finditer(text):
+        rest += [text[end : match.start()], " | "]
+        end = match.end()
         raw = match.group()
         if "-" in raw:
             tokens.append(raw)
             continue
         if re.fullmatch(r"\d{1,3}(?:[ .]\d{3})+(?:,\d+)?", raw):
             raw = raw.replace(" ", "").replace(".", "")
-        value = Decimal(raw.replace(",", "."))
-        tokens.append(_canonical(value + _half_after(text, match.end())))
-    return _DIGITS_RE.sub(" | ", text)
+        value = Decimal(raw.replace(",", ".")) + _half_after(text, end)
+        scale = _SCALE_AFTER_RE.match(text, end)
+        if scale:
+            value *= _SCALE_WORDS[scale[1]]
+            end = scale.end()
+        tokens.append(_canonical(value))
+    return "".join([*rest, text[end:]])
 
 
 def _french_extends(current: int, value: int) -> bool:
@@ -150,27 +247,22 @@ def _french_numbers(words: list[str]) -> list[int]:
     Example: _french_numbers(["cent", "cinquante"]) -> [150]
     """
     found: list[int] = []
-    thousands, current, started = 0, 0, False
+    total, current, last_scale, started = 0, 0, 10**12, False
     for word in words:
         value = _FRENCH_VALUES[word]
-        if value == 1000 and thousands == 0:
-            thousands, current, started = max(current, 1) * 1000, 0, True
-        elif not started:
-            current, started = value, True
-        elif current == 0 and thousands and value < 1000:
+        if value >= 1000 and value < last_scale:
+            total, current, last_scale = total + max(current, 1) * value, 0, value
+        elif not started or (current == 0 and total and value < 1000):
             current = value
         elif _french_extends(current, value):
-            if value == 100:
-                current *= 100
-            elif current % 100 == 4 and value == 20:
-                current += 76
-            else:
-                current += value
+            multiplies = value == 100
+            four_twenty = current % 100 == 4 and value == 20
+            current = current * 100 if multiplies else current + (76 if four_twenty else value)
         else:
-            found.append(thousands + current)
-            thousands, current = 0, value
-    found.append(thousands + current)
-    return found
+            found.append(total + current)
+            total, current, last_scale = (value, 0, value) if value >= 1000 else (0, value, 10**12)
+        started = True
+    return [*found, total + current]
 
 
 def _take_french_words(text: str, tokens: list[str]) -> None:
@@ -184,6 +276,8 @@ def _take_french_words(text: str, tokens: list[str]) -> None:
         words = [word for word in re.split(r"[-\s]+", match.group()) if word != "et"]
         if words in (["un"], ["une"]) and not _ONE_UNIT_RE.match(text, match.end()):
             continue
+        if words[0] in ("un", "une") and len(words) > 1 and _FRENCH_VALUES[words[1]] < 1000:
+            words = words[1:]  # "une deuxième fois": "une" is an article
         values = [Decimal(value) for value in _french_numbers(words)]
         values[-1] += _half_after(text, match.end())
         tokens.extend(_canonical(value) for value in values)
@@ -215,17 +309,19 @@ def _arabic_combine(current: int, value: int, joined: bool) -> int | None:
     Example: _arabic_combine(5, 20, True) -> 25; _arabic_combine(5, 10, False) -> 15
     """
     if not joined:
-        if value == 10 and 1 <= current <= 9:
+        if value == 10 and 1 <= current % 100 <= 9:
             return current + 10
-        if value in (100, 1000) and 0 < current < value:
-            return current * value
-        return None
+        rest = current % value
+        if value not in _SCALES or rest == 0 or (value == 100 and rest >= 10):
+            return None
+        return current - rest + rest * value
     if 0 < current % 100 < 10 and 20 <= value < 100:
         return current + value
     if current >= 100 and current % 100 == 0 and value < 100:
         return current + value
-    if current >= 1000 and current % 1000 == 0 and value < 1000:
-        return current + value
+    for scale in (1000, 10**6, 10**9):
+        if current >= scale and current % scale == 0 and value < scale:
+            return current + value
     return None
 
 
@@ -248,6 +344,8 @@ def _take_arabic_words(text: str, tokens: list[str]) -> None:
         if parsed is None:
             continue
         value, joined = parsed
+        # After folding, "وأحد" (and one) is spelled like "واحد" (one).
+        joined = joined or (word == "واحد" and current is not None and current % 100 == 0)
         combined = _arabic_combine(current, value, joined) if current and adjacent else None
         if combined is None:
             _flush_arabic(current, previous_word, tokens)
@@ -261,7 +359,7 @@ def _flush_arabic(current: int | None, wording: str, tokens: list[str]) -> None:
 
     Inputs: value or None, its wording, list to extend. Example: 15, "خمسة عشر" adds "15"
     """
-    if current is not None and wording not in ("احد", "احدى", "باحدى", "لاحد"):
+    if current is not None and wording not in ("احد", "احدى", "باحدى", "لاحد", "حادي"):
         tokens.append(_canonical(Decimal(current)))
 
 
@@ -271,14 +369,14 @@ def _flush_arabic(current: int | None, wording: str, tokens: list[str]) -> None:
 def extract_numbers(text: str) -> list[str]:
     """List every number and date of a French or Arabic text, in canonical form.
 
-    Digits, French words and Arabic words are supported, up to the thousands. Not read:
-    Roman numerals, ordinals in words, and fractions other than halves.
+    Digits, French and Arabic words, ordinals and Roman numerals below 40 give plain values.
+    Other quantities give a token of their own: "1/3", or "word:tiers" for "un tiers".
     Inputs: any text. Outputs: list of tokens, with duplicates.
     Example: extract_numbers("quinze (15) jours") -> ["15", "15"]
     """
     tokens: list[str] = []
     rest = _take_dates(_fold(text), tokens)
-    rest = _take_digits(rest, tokens)
+    rest = _take_digits(_take_fractions(rest, tokens), tokens)
     _take_french_words(rest, tokens)
     _take_arabic_words(rest, tokens)
     return tokens

@@ -25,6 +25,9 @@ NEWER_VERSION_NOTICES = {
     "ar": "توجد نسخة أحدث من مادة مذكورة.",
 }
 
+# TODO(Lead): confirm. A quote of one or two words is found in almost any article.
+MIN_QUOTE_WORDS = 3
+
 # U+2019 and U+2018 curly quotes, U+02BC modifier apostrophe, U+0060 grave, U+00B4 acute.
 _APOSTROPHES_RE = re.compile("[\u2019\u2018\u02bc\u0060\u00b4]")
 # U+0640 tatweel and U+064B to U+0652 Arabic diacritics.
@@ -34,15 +37,16 @@ _WHITESPACE_RE = re.compile(r"\s+")
 _SENTENCE_END_RE = re.compile(r"(?<=[.!?\u061f\u2026])\s+|\n+")
 _HYPHENS_RE = re.compile("[\u2010-\u2015\u2212]")
 _ARTICLE_NUMBER = (
-    r"\d+(?:-\d+)*(?:er)?"
+    r"(?:premier|الأولى|الاولى|\d+(?:-\d+)*(?:er)?)"
     r"(?: (?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies))?(?!\w)"
 )
 # "article 5", "articles 5, 6 et 7" and the Arabic equivalents.
 _ARTICLE_LIST_RE = re.compile(
     r"(?<!\w)(?:articles?|art\.|(?:و|ب|ل|ك|ف)?(?:ال|لل)?(?:مادة|مادتان|مادتين|مواد))\s+"
-    rf"{_ARTICLE_NUMBER}(?:\s*(?:,|،|et|ou|و|او|أو)\s*{_ARTICLE_NUMBER})*"
+    rf"{_ARTICLE_NUMBER}(?:\s*(?:,|،|et|ou|و|او|أو)\s*{_ARTICLE_NUMBER})*",
+    re.IGNORECASE,
 )
-_ARTICLE_NUMBER_RE = re.compile(_ARTICLE_NUMBER)
+_ARTICLE_NUMBER_RE = re.compile(_ARTICLE_NUMBER, re.IGNORECASE)
 
 
 # @feature F5.3  normalize_for_match - normalizes legal prose for exact quote verification
@@ -95,20 +99,35 @@ def _check_in_force(index: int, view: ArticleVersionView, as_of: str) -> CheckRe
 
 
 def _check_quote(index: int, quote: str, view: ArticleVersionView) -> CheckResult:
-    """Check 3: the normalized quote is a non-empty passage of the cited version.
+    """Check 3: the normalized quote is a meaningful passage of the cited version.
 
     Inputs: claim index, quote, cited view. Output: CheckResult.
     Example: _check_quote(0, "", view).passed -> False
     """
     wanted = normalize_for_match(quote)
-    passed = wanted != "" and wanted in normalize_for_match(view.content)
-    if passed:
-        detail = ""
-    elif wanted == "":
+    content = normalize_for_match(view.content)
+    words = re.findall(r"\w+", wanted)
+    if not words:
         detail = f"empty quote for {view.ref}"
-    else:
+    elif not _contains_whole_words(content, wanted):
         detail = f"quote not found in {view.ref}"
+    elif len(words) < MIN_QUOTE_WORDS and words != re.findall(r"\w+", content):
+        detail = f"quote shorter than {MIN_QUOTE_WORDS} words for {view.ref}"
+    else:
+        detail = ""
+    passed = detail == ""
     return CheckResult(name="quote_substring", passed=passed, detail=detail, claim_index=index)
+
+
+def _contains_whole_words(content: str, quote: str) -> bool:
+    """Tell whether quote is in content without cutting a word at either end.
+
+    Inputs: two normalized texts. Outputs: bool.
+    Example: _contains_whole_words("trois jetons", "ois jetons") -> False
+    """
+    start = r"(?<!\w)" if re.match(r"\w", quote) else ""
+    end = r"(?!\w)" if re.search(r"\w$", quote) else ""
+    return re.search(start + re.escape(quote) + end, content) is not None
 
 
 def _split_sentences(text: str) -> list[str]:
@@ -129,7 +148,9 @@ def _without_citations(text: str, cited: Sequence[ArticleVersionView]) -> str:
     Inputs: prose and cited versions. Outputs: text left for check 4.
     Example: _without_citations("Selon l'article 5, 3 jours", [view_5]) -> "selon l'|, 3 jours"
     """
-    text = _HYPHENS_RE.sub("-", normalize_for_match(text))
+    # Case is kept here: extract_numbers needs it to recognise Roman numerals.
+    text = _ARABIC_MARKS_RE.sub("", unicodedata.normalize("NFC", text))
+    text = _HYPHENS_RE.sub("-", _WHITESPACE_RE.sub(" ", text))
     numbers = {view.number for view in cited}
     for view in cited:
         text = text.replace(view.ref, "|")
@@ -137,17 +158,20 @@ def _without_citations(text: str, cited: Sequence[ArticleVersionView]) -> str:
         if law_number:
             text = re.sub(rf"(?<![\w-]){law_number.group()}(?![\w-])", "|", text)
 
-    def drop_cited(match: re.Match[str]) -> str:
-        return _ARTICLE_NUMBER_RE.sub(
-            lambda number: "|" if _plain_number(number.group()) in numbers else number.group(),
-            match.group(),
-        )
+    def drop_if_cited(match: re.Match[str]) -> str:
+        number = _plain_number(match.group())
+        return "|" if number in numbers else number
 
-    return _ARTICLE_LIST_RE.sub(drop_cited, text)
+    return _ARTICLE_LIST_RE.sub(
+        lambda citation: _ARTICLE_NUMBER_RE.sub(drop_if_cited, citation.group()), text
+    )
 
 
 def _plain_number(number: str) -> str:
-    """Remove the ordinal ending of "1er". Example: _plain_number("1er") -> "1"."""
+    """Write the first article as "1". Example: _plain_number("premier") -> "1"."""
+    number = number.lower()
+    if number in ("premier", "الأولى", "الاولى"):
+        return "1"
     return number.removesuffix("er") if re.fullmatch(r"\d+er", number) else number
 
 
@@ -208,8 +232,14 @@ def _check_sentences(generated: GeneratedAnswer) -> CheckResult:
         known.update(_split_sentences(notice))
     answer = _split_sentences(generated.short_answer) + _split_sentences(generated.explanation)
     missing = [sentence for sentence in answer if sentence not in known]
-    detail = "sentence without claim: " + " | ".join(missing) if missing else ""
-    return CheckResult(name="sentences_mapped", passed=not missing, detail=detail)
+    required = [generated.short_answer, *(claim.sentence for claim in generated.claims)]
+    if any(re.search(r"\w", text) is None for text in required):
+        detail = "empty short answer or empty claim sentence"
+    elif missing:
+        detail = "sentence without claim: " + " | ".join(missing)
+    else:
+        detail = ""
+    return CheckResult(name="sentences_mapped", passed=detail == "", detail=detail)
 
 
 def _is_newer(row: dict[str, object], cited: ArticleVersionView, as_of: str) -> bool:
