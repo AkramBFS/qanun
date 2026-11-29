@@ -22,9 +22,6 @@ def test_version_manager_signatures_and_stub_errors(tmp_path: Path) -> None:
     assert vm.db_path == tmp_path / "fake.sqlite"
 
     for call in (
-        lambda: vm.as_of("fake-law#1"),
-        lambda: vm.list_versions("fake-law#1"),
-        lambda: vm.versions_in_force("2025-01-01"),
         lambda: vm.diff(1, 2),
         lambda: vm.apply_relation(1),
     ):

@@ -685,9 +685,9 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | VersionManager | `(db_path: pathlib.Path) -> None` | F3.3 | Anas | implemented |
-| VersionManager.as_of | `(self, article_ref: str, on: str \| None = None) -> app.common.models.VersionLookup` | F3.3 | Anas | stub |
-| VersionManager.list_versions | `(self, article_ref: str) -> list[app.common.models.ArticleVersionView]` | F3.3 | Anas | stub |
-| VersionManager.versions_in_force | `(self, on: str, *, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> set[int]` | F3.3 | Anas | stub |
+| VersionManager.as_of | `(self, article_ref: str, on: str \| None = None) -> app.common.models.VersionLookup` | F3.3 | Anas | implemented |
+| VersionManager.list_versions | `(self, article_ref: str) -> list[app.common.models.ArticleVersionView]` | F3.3 | Anas | implemented |
+| VersionManager.versions_in_force | `(self, on: str, *, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> set[int]` | F3.3 | Anas | implemented |
 | VersionManager.diff | `(self, from_version_id: int, to_version_id: int) -> app.common.models.VersionDiff` | F3.4 | Anas | stub |
 | VersionManager.apply_relation | `(self, relation_id: int) -> list[int]` | F3.2 | Anas | stub |
 

@@ -26,3 +26,12 @@ TODO
 
 ## Buddy
 TODO
+
+## F3.3 VersionManager lookups (owner: Anas)
+- **Key functions**: `list_versions`, `as_of`, `versions_in_force`. The in-force rule itself
+  lives in `app.common.temporal.version_reliably_in_force` and is never copied here.
+- **Tests**: `backend/tests/f3_versions/test_version_manager.py`
+- **Demo**: `python tools/run.py demo F=F3.3`
+- **Known limits**: a gap between versions gives `not_found` with `reliable=False`, because the
+  contract has no status for it. When versions overlap (bad data), `as_of` returns the latest
+  with `reliable=False`, while `versions_in_force` still contains each of them.
