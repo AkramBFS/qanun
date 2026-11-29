@@ -10,6 +10,7 @@ broken dismissable layer.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import socket
@@ -17,8 +18,10 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+EXPECTED_501_PATHS = {"/api/graph", "/api/review/items", "/api/collect/run"}
 RAW_KEY_REGEX = re.compile(r"^[A-Za-z]+(\.[A-Za-z0-9_]+)+$")
 ALLOWED_DOTTED_LITERALS = {
     "robots.txt",
@@ -38,6 +41,52 @@ def _is_port_open(host: str, port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.settimeout(0.5)
         return sock.connect_ex((host, port)) == 0
+
+
+def _start_backend_server(port: int = 8000) -> subprocess.Popen | None:
+    """Start FastAPI backend with LLM_MODE=fake if port is not already open."""
+    if _is_port_open("127.0.0.1", port):
+        return None
+
+    venv_py = (
+        REPO_ROOT / ".venv" / "Scripts" / "python.exe"
+        if sys.platform == "win32"
+        else REPO_ROOT / ".venv" / "bin" / "python"
+    )
+    py = str(venv_py) if venv_py.is_file() else sys.executable
+    env = os.environ.copy()
+    backend_dir = str(REPO_ROOT / "backend")
+    existing_pp = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = (
+        f"{backend_dir}{os.pathsep}{REPO_ROOT}{os.pathsep}{existing_pp}"
+        if existing_pp
+        else f"{backend_dir}{os.pathsep}{REPO_ROOT}"
+    )
+    env["LLM_MODE"] = "fake"
+
+    proc = subprocess.Popen(
+        [
+            py,
+            "-m",
+            "uvicorn",
+            "app.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+        ],
+        cwd=str(REPO_ROOT),
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    deadline = time.time() + 25.0
+    while time.time() < deadline:
+        if _is_port_open("127.0.0.1", port):
+            return proc
+        time.sleep(0.25)
+    proc.terminate()
+    raise RuntimeError(f"FastAPI backend did not start on 127.0.0.1:{port} within 25s")
 
 
 def _start_dev_server(port: int = 5173) -> subprocess.Popen | None:
@@ -523,10 +572,12 @@ def run_smoke(
     from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import sync_playwright
 
+    backend_proc = _start_backend_server(8000)
     server_proc = _start_dev_server(5173)
     errors: list[str] = []
     raw_key_hits: list[str] = []
     current_step = "init"
+    pending_expected_501 = 0
 
     try:
         with sync_playwright() as p:
@@ -539,13 +590,28 @@ def run_smoke(
                 print(msg, file=sys.stderr)
                 errors.append(msg)
 
+            def on_response(resp) -> None:
+                nonlocal pending_expected_501
+                path = urlparse(resp.url).path
+                if resp.status == 501 and path in EXPECTED_501_PATHS:
+                    pending_expected_501 += 1
+                elif resp.status >= 400 and path.startswith("/api/"):
+                    entry = f"[HTTP_{resp.status} @ {current_step}] {path}"
+                    print(entry, file=sys.stderr)
+                    errors.append(entry)
+
             def on_console(msg) -> None:
+                nonlocal pending_expected_501
                 if msg.type == "error":
+                    if pending_expected_501 > 0 and "status of 501" in msg.text:
+                        pending_expected_501 -= 1
+                        return
                     entry = f"[CONSOLE.ERROR @ {current_step}] {msg.text}"
                     print(entry, file=sys.stderr)
                     errors.append(entry)
 
             page.on("pageerror", on_page_error)
+            page.on("response", on_response)
             page.on("console", on_console)
 
             # 1. Visit every route via query params and sidebar in EN and FR
@@ -684,6 +750,8 @@ def run_smoke(
     finally:
         if server_proc is not None:
             server_proc.terminate()
+        if backend_proc is not None:
+            backend_proc.terminate()
 
     if errors or raw_key_hits:
         print(

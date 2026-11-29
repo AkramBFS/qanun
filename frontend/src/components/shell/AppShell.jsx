@@ -587,10 +587,11 @@ export function TopBar({
   onTitleChange,
   onDeleteActiveTurn,
   canExport = false,
+  onExportAction,
   paneOpen,
   onTogglePane,
-  onSimStateChange,
-  simState,
+  healthStatus = 'loading',
+  onRefreshHealth,
   routeKey,
 }) {
   const { t, pick, formatText } = useLocale()
@@ -613,8 +614,9 @@ export function TopBar({
   const resolvedTitle = formatText(pick(questionTitle)) || t('nav.newQuestion')
   const resolvedGroup = breadcrumbGroup ? formatText(pick(breadcrumbGroup)) : ''
 
-  const handleExport = (label) => {
+  const handleExport = (kind, label) => {
     setShowMoreMenu(false)
+    onExportAction?.(kind)
     setExportNotice(t('topbar.exportedToast', { format: label }))
     setTimeout(() => setExportNotice(''), 2000)
   }
@@ -741,18 +743,18 @@ export function TopBar({
                 <div className="pb-1 border-b border-[var(--hairline)] space-y-0.5">
                   <div className="px-2.5 py-1 small-caps-label">{t('topbar.export')}</div>
                   {[
-                    t('topbar.exportPdf'),
-                    t('topbar.exportMd'),
-                    t('topbar.exportCopy'),
+                    { kind: 'pdf', label: t('topbar.exportPdf') },
+                    { kind: 'md', label: t('topbar.exportMd') },
+                    { kind: 'copy', label: t('topbar.exportCopy') },
                   ].map((opt) => (
                     <button
-                      key={opt}
+                      key={opt.kind}
                       type="button"
-                      onClick={() => handleExport(opt)}
+                      onClick={() => handleExport(opt.kind, opt.label)}
                       className="w-full text-start px-2.5 py-1.5 rounded-[6px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] flex items-center gap-2 cursor-pointer"
                     >
                       <Icon name="export" size={13} className="text-[var(--text-2)]" />
-                      <span>{opt}</span>
+                      <span>{opt.label}</span>
                     </button>
                   ))}
 
@@ -785,27 +787,38 @@ export function TopBar({
                 </div>
               )}
 
-              {/* Honest system state simulators */}
-              <div className="pt-0.5 space-y-0.5">
-                <div className="px-2.5 py-1 small-caps-label">{t('topbar.simulatorTitle')}</div>
-                {[
-                  { key: 'retrievalOnly', label: t('topbar.simRetrievalOnly') },
-                  { key: 'networkLost', label: t('topbar.simNetworkLost') },
-                  { key: 'maintenance', label: t('topbar.simMaintenance') },
-                  { key: 'corpusEmpty', label: t('topbar.simCorpusEmpty') },
-                ].map((st) => (
+              {/* Live Service Health Status */}
+              <div className="pt-0.5 space-y-1">
+                <div className="px-2.5 py-1 small-caps-label">{t('topbar.serviceStatusTitle')}</div>
+                <div className="px-2.5 py-1 flex items-center justify-between text-[12px]">
+                  <span className="text-[var(--text-2)]">{t('topbar.apiHealthLabel')}</span>
+                  <span
+                    className={`font-mono-code text-[11px] font-medium ${
+                      healthStatus === 'ok'
+                        ? 'text-[var(--accent)]'
+                        : healthStatus === 'degraded'
+                          ? 'text-[var(--ambre)]'
+                          : healthStatus === 'loading'
+                            ? 'text-[var(--text-3)]'
+                            : 'text-[var(--rouille)]'
+                    }`}
+                  >
+                    {t(`topbar.health.${healthStatus}`)}
+                  </span>
+                </div>
+                {onRefreshHealth && (
                   <button
-                    key={st.key}
                     type="button"
-                    onClick={() => onSimStateChange(st.key, !simState?.[st.key])}
+                    onClick={() => {
+                      onRefreshHealth()
+                      setShowMoreMenu(false)
+                    }}
                     className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[6px] hover:bg-[var(--hover-wash)] text-[var(--text-1)] cursor-pointer"
                   >
-                    <span className="truncate me-2">{st.label}</span>
-                    <span className="font-mono-code text-[11px] text-[var(--accent)] shrink-0">
-                      {simState?.[st.key] ? t('topbar.simActive') : t('topbar.simOff')}
-                    </span>
+                    <span>{t('topbar.refreshHealth')}</span>
+                    <Icon name="under-hood" size={13} className="text-[var(--text-3)]" />
                   </button>
-                ))}
+                )}
               </div>
             </div>
           )}

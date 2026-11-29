@@ -160,21 +160,62 @@ function HomeWorkspace() {
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  /* Honest System State Simulators & Health Banner */
-  const [simState, setSimState] = useState({
-    retrievalOnly: false,
-    networkLost: false,
-    maintenance: false,
-    corpusEmpty: false,
-  })
+  /* Live Service Health & System States (E24) */
+  const [health, setHealth] = useState(null)
+  const [healthLoading, setHealthLoading] = useState(true)
+  const [healthError, setHealthError] = useState(null)
   const [healthBannerDismissed, setHealthBannerDismissed] = useState(false)
 
-  useEffect(() => {
-    if (import.meta.env.VITE_API_ONLINE !== '1') return
-    getHealth().catch(() => {
-      /* Offline fixture fallback stays quiet unless simulated or explicitly failing */
-    })
+  const refreshHealth = useCallback(async (signal) => {
+    setHealthLoading(true)
+    try {
+      const data = await getHealth({ signal })
+      setHealth(data)
+      setHealthError(null)
+    } catch (err) {
+      if (err?.name === 'AbortError') return
+      setHealthError(err)
+    } finally {
+      setHealthLoading(false)
+    }
   }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getHealth({ signal: controller.signal })
+      .then((data) => {
+        setHealth(data)
+        setHealthError(null)
+        setHealthLoading(false)
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return
+        setHealthError(err)
+        setHealthLoading(false)
+      })
+    return () => controller.abort()
+  }, [])
+
+  const healthStatus = healthLoading && !health && !healthError
+    ? 'loading'
+    : healthError
+      ? 'unreachable'
+      : health?.status || 'ok'
+
+  const maintenanceMode = Boolean(
+    health &&
+      (health.status === 'unavailable' ||
+        (health.db_exists && !health.keyword_index_ok))
+  )
+  const corpusEmptyMode = Boolean(
+    health &&
+      health.status !== 'unavailable' &&
+      (!health.db_exists ||
+        (health.legal_texts === 0 && health.article_versions === 0))
+  )
+  const hasHealthBanner = Boolean(
+    healthError || (health && health.status === 'degraded' && !corpusEmptyMode)
+  )
 
   /* Conversation & Composer state */
   const [recents, setRecents] = useState(fakeTurnsData.recents || [])
@@ -352,9 +393,6 @@ function HomeWorkspace() {
     return t('topbar.newQuestionTitle')
   }
 
-  const hasHealthIssue =
-    simState.networkLost || simState.maintenance || simState.retrievalOnly
-
   return (
     <div className="min-h-screen h-screen w-full overflow-hidden flex flex-col bg-[var(--canvas)] text-[var(--text-1)]">
       {/* Storage failure toast — shown ONLY if localStorage fails (Sec. 1.5) */}
@@ -455,33 +493,48 @@ function HomeWorkspace() {
             onToggleSoutenance={handleToggleSoutenance}
             paneOpen={paneOpen}
             onTogglePane={() => setPaneOpen((v) => !v)}
-            simState={simState}
-            onSimStateChange={(key, val) => {
+            healthStatus={healthStatus}
+            onRefreshHealth={() => {
               setHealthBannerDismissed(false)
-              setSimState((prev) => ({ ...prev, [key]: val }))
+              setHealthLoading(true)
+              refreshHealth()
             }}
-            onClearHistory={() => setActiveTurnIds([])}
             routeKey={routeKey}
           />
 
-          {/* Dismissible Health Banner at top of main area ONLY when unhealthy (Sec. 1.2) */}
-          {hasHealthIssue && !healthBannerDismissed && (
+          {/* Dismissible Health Banner at top of main area ONLY when degraded or unreachable (Sec. 1.2, E24) */}
+          {hasHealthBanner && !healthBannerDismissed && (
             <div className="bg-[var(--ambre-wash)] border-b border-[var(--ambre-border)] px-4 py-2 flex items-center justify-between gap-3 text-[12.5px] text-[var(--ambre)] font-medium shrink-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <Icon name="warning" size={15} />
-                <span>
-                  {simState.networkLost
-                    ? t('banners.networkLost')
-                    : t('banners.healthProblem')}
+                <span className="truncate">
+                  {healthError
+                    ? t('banners.apiUnreachable')
+                    : health?.warnings?.includes('missing_meaning_index')
+                      ? t('banners.degradedMeaningIndex')
+                      : t('banners.healthDegraded')}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setHealthBannerDismissed(true)}
-                className="text-[12px] underline cursor-pointer shrink-0"
-              >
-                {t('banners.dismiss')}
-              </button>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHealthBannerDismissed(false)
+                    setHealthLoading(true)
+                    refreshHealth()
+                  }}
+                  className="text-[12px] underline cursor-pointer"
+                >
+                  {t('state.retry')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHealthBannerDismissed(true)}
+                  className="text-[12px] underline cursor-pointer"
+                >
+                  {t('banners.dismiss')}
+                </button>
+              </div>
             </div>
           )}
 
@@ -522,9 +575,9 @@ function HomeWorkspace() {
                       onDateChange={setRetainedDate}
                       scopeText={scopeText}
                       onScopeChange={setScopeText}
-                      retrievalOnly={simState.retrievalOnly}
-                      maintenanceMode={simState.maintenance}
-                      corpusEmptyMode={simState.corpusEmpty}
+                      retrievalOnly={false}
+                      maintenanceMode={maintenanceMode}
+                      corpusEmptyMode={corpusEmptyMode}
                       corpusTexts={fakeCorpus.texts}
                       demoQuestions={fakeTurnsData.demo_questions}
                       onSelectDemoTurn={handleSelectTurn}
@@ -557,17 +610,11 @@ function HomeWorkspace() {
                             />
 
                             {/* Outcome 1: Retrieval-only mode */}
-                            {simState.retrievalOnly ? (
+                            {turn.outcome === 'retrieval_only' ? (
                               <RetrievalOnlyTurn
                                 articles={fakeCorpus.articles}
                                 onOpenCitation={(artId) =>
                                   handleOpenPaneTab('citation', { artId })
-                                }
-                                onRetry={() =>
-                                  setSimState((prev) => ({
-                                    ...prev,
-                                    retrievalOnly: false,
-                                  }))
                                 }
                               />
                             ) : turn.outcome === 'clarifying' ? (
