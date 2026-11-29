@@ -309,7 +309,7 @@ def _calc_accuracy(
 ) -> tuple[float | None, str]:
     """Compute calculation accuracy from Q5/derivation traces or return reason unavailable."""
     if not details:
-        return None, "F5.4 rules/calculator Q5 not wired yet"
+        return None, "F5.4 rules/calculator waiting on F5.4"
     q_by_id = {q.external_id: q for q in questions}
     checked, correct = 0, 0
     for o in outcomes:
@@ -329,7 +329,7 @@ def _calc_accuracy(
             checked += 1
             correct += int(any(res and res in expected for res in results))
     if checked == 0:
-        return None, "F5.4 rules/calculator Q5 not wired yet"
+        return None, "F5.4 rules/calculator waiting on F5.4"
     return correct / checked, ""
 
 
@@ -967,12 +967,16 @@ def build_runner(
     """
     cfg = settings if settings is not None else get_settings()
     resolved_db = Path(db_path)
-    bm25 = Bm25Retriever(resolved_db)
-    dense = DenseRetriever(resolved_db, make_embedder(cfg), DEFAULT_VECTORS_PATH)
+    vm = VersionManager(resolved_db)
+    bm25 = Bm25Retriever(resolved_db, version_manager=vm)
+    dense = DenseRetriever(
+        resolved_db, make_embedder(cfg), DEFAULT_VECTORS_PATH, version_manager=vm
+    )
+    hybrid = HybridRetriever([bm25, dense])
     retrievers: dict[str, Retriever] = {
         "bm25": bm25,
         "dense": dense,
-        "hybrid": HybridRetriever([bm25, dense]),
+        "hybrid": hybrid,
     }
     if offline:
         opts = {
@@ -990,8 +994,8 @@ def build_runner(
     deps = PipelineDeps(
         db_path=resolved_db,
         gateway=gateway,
-        retriever=bm25,
-        version_manager=VersionManager(resolved_db),
+        retriever=hybrid,
+        version_manager=vm,
         ontology=OntologyService(resolved_db),
         graph=GraphService(resolved_db),
         analyzer=QueryAnalyzer(gateway),

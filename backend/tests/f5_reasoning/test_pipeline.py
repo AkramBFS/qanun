@@ -22,16 +22,25 @@ from app.common.models import (
     ArticleVersionView,
     AskRequest,
     Claim,
+    Conclusion,
+    Condition,
+    ConflictNote,
+    DerivationStep,
     ExpandedTerm,
     ExpansionResult,
+    Fact,
+    FiredRule,
     GeneratedAnswer,
     Language,
     RetrievedArticle,
+    RuleCard,
     RuleTrace,
     VerificationReport,
 )
 from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval.bm25 import Bm25Retriever
+from app.f4_retrieval.dense import DenseRetriever, HashingEmbedder, embed_corpus
+from app.f4_retrieval.fusion import HybridRetriever
 from app.f4_retrieval.graph import GraphService
 from app.f4_retrieval.ontology import OntologyService
 from app.f5_reasoning.composer import AnswerComposer
@@ -547,3 +556,193 @@ def test_cli_ask_answered_prints_cited_refs(
         assert "- fake-law#1: Le zorbax du matin" in out
     finally:
         get_settings.cache_clear()
+
+
+def test_build_pipeline_hybrid_default_fallback_and_switcher(
+    fake_db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify build_pipeline defaults to hybrid+VM, falls back cleanly, and switches retriever."""
+    pipe_hyb = build_pipeline(Settings(db_path=str(fake_db)))
+    assert isinstance(pipe_hyb.deps.retriever, HybridRetriever)
+    assert isinstance(pipe_hyb.deps.version_manager, VersionManager)
+    ans = pipe_hyb.run(AskRequest(question="zorbax"))
+    tr3 = next(s for s in ans.stages if s.stage == "Q3")
+    assert tr3.status == "ok" and tr3.data["fallback"] is True
+    assert tr3.data["effective_method"] == "bm25"
+    assert "fallback from hybrid" in tr3.summary
+    assert all("not wired yet" not in (s.summary or "") for s in ans.stages)
+
+    pipe_bm25 = build_pipeline(Settings(db_path=str(fake_db), pipeline_retriever="bm25"))
+    assert isinstance(pipe_bm25.deps.retriever, Bm25Retriever)
+    assert isinstance(pipe_bm25.deps.retriever.version_manager, VersionManager)
+
+    pipe_dense = build_pipeline(Settings(db_path=str(fake_db), pipeline_retriever="dense"))
+    assert isinstance(pipe_dense.deps.retriever, DenseRetriever)
+    assert isinstance(pipe_dense.deps.retriever.version_manager, VersionManager)
+
+    embedder = HashingEmbedder(64)
+    embed_corpus(fake_db, embedder)
+    dense_real = DenseRetriever(
+        fake_db, embedder, tmp_path / "none.npz", version_manager=pipe_hyb.deps.version_manager
+    )
+    bm25_real = Bm25Retriever(fake_db, version_manager=pipe_hyb.deps.version_manager)
+    hyb_ok = _make_pipe(fake_db, retriever=HybridRetriever([bm25_real, dense_real]))
+    ans_ok = hyb_ok.run(AskRequest(question="zorbax"))
+    tr3_ok = next(s for s in ans_ok.stages if s.stage == "Q3")
+    assert tr3_ok.data["fallback"] is False and tr3_ok.data["effective_method"] == "hybrid"
+
+    monkeypatch.setenv("DB_PATH", str(fake_db))
+    get_settings.cache_clear()
+    try:
+        assert pipeline_main(["zorbax", "--retriever", "bm25", "--debug"]) == 0
+    finally:
+        get_settings.cache_clear()
+
+
+class _FakeNormGraph(GraphService):
+    """Fake Q4 graph returning additions and norm ranking with a ConflictNote."""
+
+    def __init__(self, db_path: Path, additions: list[RetrievedArticle]) -> None:
+        super().__init__(db_path)
+        self._additions = additions
+
+    def expand(
+        self, items: Sequence[RetrievedArticle], *, as_of: str | None = None
+    ) -> list[RetrievedArticle]:
+        del items, as_of
+        return list(self._additions)
+
+    def rank_by_norm(
+        self, items: Sequence[RetrievedArticle]
+    ) -> tuple[list[RetrievedArticle], list[ConflictNote]]:
+        ranked = sorted(items, key=lambda hit: (hit.norm_rank, hit.rank))
+        note = ConflictNote(
+            higher_ref="fake-law#1", lower_ref="fake-circ#1", reason="loi beats circulaire"
+        )
+        return ranked, [note]
+
+
+class _FakeRuleEngine(RuleEngine):
+    """Fake Q5 rule engine returning a deterministic RuleTrace."""
+
+    def __init__(self, rtrace: RuleTrace) -> None:
+        self._rtrace = rtrace
+        self.seen_facts: dict[str, object] = {}
+
+    def forward_chain(
+        self,
+        facts: dict[str, object],
+        rules: Sequence[RuleCard],  # type: ignore[override]
+    ) -> RuleTrace:
+        del rules
+        self.seen_facts = dict(facts)
+        return self._rtrace
+
+
+def test_pipeline_wires_q4_rank_by_norm_and_q5_rules_to_q6_q7_q8(
+    fake_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify Q4 rank_by_norm and Q5 load_rule_cards/RuleEngine wire into Q6, Q7, and Q8."""
+    gw = LLMGateway(FakeBackend(), db_path=fake_db)
+    rule = RuleCard(
+        id=1,
+        article_version_id=1,
+        name="r1",
+        conditions=[Condition(field="months", op=">=", value=12)],
+        conclusion=Conclusion(field="days", value=30),
+        validated=True,
+    )
+    step = DerivationStep(kind="result", label="days", output="30")
+    rtrace = RuleTrace(
+        facts_before={"months": 12},
+        facts_after={"months": 12, "days": 30},
+        fired=[FiredRule(rule=rule, matched_facts={"months": 12})],
+        steps=[step],
+    )
+    monkeypatch.setattr(
+        "app.f5_reasoning.pipeline.load_rule_cards", lambda _db, _ids, validated_only=True: [rule]
+    )
+    seen_calc: list[tuple[str, ...]] = []
+
+    class _CapturingVerifier(_FakeVerifier):
+        def verify(
+            self,
+            generated: GeneratedAnswer,
+            *,
+            context: Sequence[ArticleVersionView],
+            as_of: str,
+            calc_outputs: Sequence[str] = (),
+            attempt: int = 1,
+        ) -> VerificationReport:
+            seen_calc.append(tuple(calc_outputs))
+            return super().verify(
+                generated, context=context, as_of=as_of, calc_outputs=calc_outputs, attempt=attempt
+            )
+
+    seen_trace: list[RuleTrace | None] = []
+
+    class _CapturingGenerator(_FakeGenerator):
+        def generate(
+            self,
+            question: str,
+            analysis: Analysis,
+            articles: Sequence[ArticleVersionView],
+            *,
+            trace: RuleTrace | None = None,
+            failures: Sequence[str] = (),
+        ) -> GeneratedAnswer:
+            seen_trace.append(trace)
+            return super().generate(question, analysis, articles, trace=trace, failures=failures)
+
+    an = Analysis(
+        question_language="fr",
+        in_scope=True,
+        difficulty="practical",
+        facts=[Fact(name="months", value="12")],
+    )
+    gen_ans = GeneratedAnswer(
+        short_answer="30 jours.",
+        explanation="Selon fake-law#1, 30 jours.",
+        claims=[Claim(sentence="S1.", ref="fake-law#1", quote="zorbax")],
+    )
+    engine = _FakeRuleEngine(rtrace)
+    pipe = _make_pipe(
+        fake_db,
+        gateway=gw,
+        graph=_FakeNormGraph(fake_db, []),
+        analyzer=_FakeAnalyzer(gw, an),
+        generator=_CapturingGenerator(gw, [gen_ans]),
+        verifier=_CapturingVerifier(fake_db, [VerificationReport(passed=True)]),
+    )
+    pipe = AnswerPipeline(
+        PipelineDeps(
+            db_path=pipe.deps.db_path,
+            gateway=pipe.deps.gateway,
+            retriever=pipe.deps.retriever,
+            version_manager=pipe.deps.version_manager,
+            ontology=pipe.deps.ontology,
+            graph=pipe.deps.graph,
+            analyzer=pipe.deps.analyzer,
+            generator=pipe.deps.generator,
+            verifier=pipe.deps.verifier,
+            composer=pipe.deps.composer,
+            scorer=pipe.deps.scorer,
+            rule_engine=engine,
+        )
+    )
+    ans = pipe.run(AskRequest(question="zorbax"))
+    assert ans.status == "answered"
+    assert engine.seen_facts == {"months": 12}
+    assert seen_trace == [rtrace] and seen_calc == [("30",)]
+    assert ans.derivation == [step]
+    tr4 = next(s for s in ans.stages if s.stage == "Q4")
+    tr5 = next(s for s in ans.stages if s.stage == "Q5")
+    assert tr4.status == "ok" and tr4.data["rank_by_norm"] == "ok"
+    assert tr5.status == "ok" and tr5.data["fired"] == 1
+
+    # Missing facts from Q5 trigger clarification before Q6
+    missing_trace = RuleTrace(facts_before={}, facts_after={}, missing_facts=["seniority_months"])
+    monkeypatch.setattr(engine, "forward_chain", lambda _f, _r: missing_trace)
+    clar = pipe.run(AskRequest(question="zorbax"))
+    assert clar.status == "needs_clarification"
+    assert "seniority_months" in (clar.clarification_question or "")

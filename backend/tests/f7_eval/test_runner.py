@@ -299,7 +299,7 @@ def test_run_all_retrieval_only_metrics_and_not_computable(tmp_path: Path) -> No
     md = format_run_report(report, [q for q in questions if q.split == "dev"])
     assert "held-out NOT evaluated" in md
     assert "not computable (use_llm=False (retrieval-only))" in md
-    assert "not computable (F5.4 rules/calculator Q5 not wired yet)" in md
+    assert "not computable (F5.4 rules/calculator waiting on F5.4)" in md
     assert "Q005" not in md
 
 
