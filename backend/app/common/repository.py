@@ -5,12 +5,13 @@ import hashlib
 import json
 import re
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from app.common.models import ArticleVersionView, EvalQuestion, TextRelationView
 from app.common.refs import format_article_ref
+from app.common.textutil import detect_language
 
 REF_KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
@@ -1325,3 +1326,261 @@ def save_qa_tests(
     ]
     conn.executemany(sql, rows)
     return len(rows)
+
+
+def _validate_eval_split(split: str | None) -> None:
+    """Ensure split filter/column value is None, 'dev', or 'heldout'."""
+    if split is not None and split not in ("dev", "heldout"):
+        raise ValueError(f"Invalid split {split!r}; expected None, 'dev', or 'heldout'")
+
+
+# @feature X2  list_qa_tests - lists benchmark questions from qa_test by split
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def list_qa_tests(conn: sqlite3.Connection, *, split: str | None = None) -> list[EvalQuestion]:
+    """Return EvalQuestion rows from qa_test ordered by external_id.
+
+    Inputs: open SQLite connection and optional split filter ('dev' or 'heldout').
+    Outputs: list of EvalQuestion models with language inferred via detect_language.
+    Example: list_qa_tests(conn, split='dev')
+    """
+    _validate_eval_split(split)
+    where = " WHERE split = ?" if split is not None else ""
+    params: tuple[Any, ...] = (split,) if split is not None else ()
+    sql = (
+        "SELECT external_id, question, level, split, expected_answer, "
+        "expected_article_refs_json, as_of_date, should_refuse, annotated_by, notes "
+        f"FROM qa_test{where} ORDER BY external_id ASC;"
+    )
+    rows = conn.execute(sql, params).fetchall()
+    return [
+        EvalQuestion(
+            external_id=str(row["external_id"]),
+            question=str(row["question"]),
+            language=detect_language(str(row["question"])),
+            level=row["level"],
+            split=row["split"],
+            expected_answer=row["expected_answer"],
+            expected_article_refs=list(json.loads(str(row["expected_article_refs_json"]))),
+            as_of_date=row["as_of_date"],
+            should_refuse=bool(row["should_refuse"]),
+            annotated_by=row["annotated_by"],
+            notes=row["notes"],
+        )
+        for row in rows
+    ]
+
+
+# @feature X2  resolve_qa_test_ids - maps qa_test external_id values to primary key ids
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def resolve_qa_test_ids(conn: sqlite3.Connection, external_ids: Sequence[str]) -> dict[str, int]:
+    """Resolve qa_test external_id strings to their integer primary keys.
+
+    Inputs: open SQLite connection and sequence of external_id strings.
+    Outputs: dict mapping found external_id -> qa_test.id.
+    Example: resolve_qa_test_ids(conn, ['Q001', 'Q002'])
+    """
+    unique_ids = list(dict.fromkeys(str(eid) for eid in external_ids))
+    if not unique_ids:
+        return {}
+    mapping: dict[str, int] = {}
+    for start in range(0, len(unique_ids), _VIEW_BATCH_SIZE):
+        batch = unique_ids[start : start + _VIEW_BATCH_SIZE]
+        ph = ",".join("?" for _ in batch)
+        rows = conn.execute(
+            f"SELECT id, external_id FROM qa_test WHERE external_id IN ({ph});",
+            batch,
+        ).fetchall()
+        for row in rows:
+            mapping[str(row["external_id"])] = int(row["id"])
+    return mapping
+
+
+# @feature X2  insert_qa_run - inserts one evaluation run record into qa_run
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def insert_qa_run(
+    conn: sqlite3.Connection,
+    *,
+    config_json: str,
+    split: str | None,
+    llm_calls: int,
+    notes: str | None = None,
+) -> int:
+    """Insert a qa_run row and return its generated primary key. Caller commits.
+
+    Inputs: connection, serialized config_json, split ('dev'/'heldout'/None), llm_calls, notes.
+    Outputs: inserted integer qa_run.id.
+    Example: insert_qa_run(conn, config_json='{}', split='dev', llm_calls=0)
+    """
+    _validate_eval_split(split)
+    if isinstance(llm_calls, bool) or llm_calls < 0:
+        raise ValueError(f"llm_calls must be a non-negative integer, got {llm_calls!r}")
+    cur = conn.execute(
+        "INSERT INTO qa_run (config_json, split, llm_calls, notes) VALUES (?, ?, ?, ?);",
+        (config_json, split, llm_calls, notes),
+    )
+    return int(cur.lastrowid)
+
+
+# @feature X2  insert_qa_results - batch-inserts per-question evaluation outcomes into qa_result
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def insert_qa_results(
+    conn: sqlite3.Connection,
+    run_id: int,
+    rows: Sequence[Mapping[str, Any]],
+) -> int:
+    """Insert per-question qa_result rows for run_id. Caller commits.
+
+    Inputs: connection, run_id, sequence of result dicts (test_id, retrieved_refs,
+        rank_of_expected, answer_json, citation_valid, refused, status, score).
+    Outputs: number of rows inserted. Example: insert_qa_results(conn, 1, rows)
+    """
+    if not rows:
+        return 0
+    sql = (
+        "INSERT INTO qa_result (run_id, test_id, retrieved_refs_json, rank_of_expected, "
+        "answer_json, citation_valid, refused, status, score) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);"
+    )
+    params = [
+        (
+            run_id,
+            int(row["test_id"]),
+            json.dumps(list(row.get("retrieved_refs", [])), ensure_ascii=False),
+            row.get("rank_of_expected"),
+            row.get("answer_json"),
+            None if row.get("citation_valid") is None else int(bool(row["citation_valid"])),
+            None if row.get("refused") is None else int(bool(row["refused"])),
+            str(row.get("status", "ok")),
+            row.get("score"),
+        )
+        for row in rows
+    ]
+    conn.executemany(sql, params)
+    return len(params)
+
+
+# @feature X2  list_qa_runs - lists stored evaluation runs with per-status counts
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def list_qa_runs(
+    conn: sqlite3.Connection,
+    *,
+    split: str | None = None,
+    limit: int = 50,
+) -> list[dict[str, Any]]:
+    """List saved qa_run records newest-first with aggregated outcome counts.
+
+    Inputs: connection, optional split filter ('dev' or 'heldout'), positive integer limit.
+    Outputs: list of dicts with id, started_at, config, split, llm_calls, notes, counts.
+    Example: list_qa_runs(conn, split='dev', limit=20)
+    """
+    _validate_eval_split(split)
+    if isinstance(limit, bool) or limit < 1:
+        raise ValueError(f"limit must be a positive integer, got {limit!r}")
+    where = " WHERE r.split = ?" if split is not None else ""
+    params: list[Any] = [split, limit] if split is not None else [limit]
+    sql = (
+        "SELECT r.id, r.started_at, r.config_json, r.split, r.llm_calls, r.notes, "
+        "COUNT(res.id) AS total_questions, "
+        "COALESCE(SUM(CASE WHEN res.status = 'ok' THEN 1 ELSE 0 END), 0) AS ok_count, "
+        "COALESCE(SUM(CASE WHEN res.status = 'skipped' THEN 1 ELSE 0 END), 0) AS skipped_count, "
+        "COALESCE(SUM(CASE WHEN res.status = 'failed' THEN 1 ELSE 0 END), 0) AS failed_count "
+        "FROM qa_run r LEFT JOIN qa_result res ON res.run_id = r.id"
+        f"{where} GROUP BY r.id ORDER BY r.id DESC LIMIT ?;"
+    )
+    return [
+        {
+            "id": int(row["id"]),
+            "started_at": str(row["started_at"]),
+            "config": json.loads(str(row["config_json"])),
+            "split": row["split"],
+            "llm_calls": int(row["llm_calls"]),
+            "notes": row["notes"],
+            "total_questions": int(row["total_questions"]),
+            "ok_count": int(row["ok_count"]),
+            "skipped_count": int(row["skipped_count"]),
+            "failed_count": int(row["failed_count"]),
+        }
+        for row in conn.execute(sql, params).fetchall()
+    ]
+
+
+# @feature X2  fetch_qa_run - fetches a single evaluation run header by id
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def fetch_qa_run(conn: sqlite3.Connection, run_id: int) -> dict[str, Any] | None:
+    """Fetch one qa_run header dictionary by primary key id, or None if missing.
+
+    Inputs: open SQLite connection and integer run_id.
+    Outputs: run metadata dictionary or None.
+    Example: fetch_qa_run(conn, 1)
+    """
+    row = conn.execute(
+        "SELECT id, started_at, config_json, split, llm_calls, notes FROM qa_run WHERE id = ?;",
+        (run_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return {
+        "id": int(row["id"]),
+        "started_at": str(row["started_at"]),
+        "config": json.loads(str(row["config_json"])),
+        "split": row["split"],
+        "llm_calls": int(row["llm_calls"]),
+        "notes": row["notes"],
+    }
+
+
+# @feature X2  fetch_qa_results - fetches joined per-question outcomes for one run
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def fetch_qa_results(conn: sqlite3.Connection, run_id: int) -> list[dict[str, Any]]:
+    """Fetch qa_result rows joined with qa_test metadata for run_id ordered by external_id.
+
+    Inputs: open SQLite connection and integer run_id.
+    Outputs: list of combined question + outcome dictionaries.
+    Example: fetch_qa_results(conn, 1)
+    """
+    sql = (
+        "SELECT qr.id, qr.run_id, qr.test_id, qr.retrieved_refs_json, qr.rank_of_expected, "
+        "qr.answer_json, qr.citation_valid, qr.refused, qr.status, qr.score, "
+        "qt.external_id, qt.question, qt.level, qt.split, qt.expected_answer, "
+        "qt.expected_article_refs_json, qt.as_of_date, qt.should_refuse, "
+        "qt.annotated_by, qt.notes "
+        "FROM qa_result qr JOIN qa_test qt ON qt.id = qr.test_id "
+        "WHERE qr.run_id = ? ORDER BY qt.external_id ASC;"
+    )
+    rows = conn.execute(sql, (run_id,)).fetchall()
+    return [_qa_result_row_to_dict(row) for row in rows]
+
+
+def _qa_result_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+    """Convert one joined qa_result + qa_test row to a plain dictionary."""
+    raw_answer = row["answer_json"]
+    return {
+        "id": int(row["id"]),
+        "run_id": int(row["run_id"]),
+        "test_id": int(row["test_id"]),
+        "external_id": str(row["external_id"]),
+        "question": str(row["question"]),
+        "language": detect_language(str(row["question"])),
+        "level": str(row["level"]),
+        "split": str(row["split"]),
+        "expected_answer": row["expected_answer"],
+        "expected_article_refs": list(json.loads(str(row["expected_article_refs_json"]))),
+        "as_of_date": row["as_of_date"],
+        "should_refuse": bool(row["should_refuse"]),
+        "annotated_by": row["annotated_by"],
+        "notes": row["notes"],
+        "retrieved_refs": list(json.loads(str(row["retrieved_refs_json"]))),
+        "rank_of_expected": row["rank_of_expected"],
+        "answer_payload": json.loads(str(raw_answer)) if raw_answer is not None else None,
+        "citation_valid": None if row["citation_valid"] is None else bool(row["citation_valid"]),
+        "refused": None if row["refused"] is None else bool(row["refused"]),
+        "status": str(row["status"]),
+        "score": row["score"],
+    }
