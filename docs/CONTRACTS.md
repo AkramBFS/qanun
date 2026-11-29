@@ -620,12 +620,167 @@ extra='forbid'
 
 extra='forbid'
 
+### ArticleListItem
+
+| Field | Type | Default |
+| --- | --- | --- |
+| id | int | required |
+| ref | str | required |
+| number | str | required |
+| is_abrogated | bool | required |
+| abrogated_on | str \| None | None |
+| version_count | int | required |
+| latest_version_id | int \| None | None |
+| latest_language | str \| None | None |
+| latest_valid_from | str \| None | None |
+| latest_valid_to | str \| None | None |
+| heading_path | list[str] | [] |
+
+extra='forbid'
+
+### CollectRunRequest
+
+| Field | Type | Default |
+| --- | --- | --- |
+| source | str \| None | None |
+| dry_run | bool | False |
+
+extra='forbid'
+
+### CollectRunResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| status | str | required |
+| source | str \| None | None |
+| documents_processed | int | 0 |
+
+extra='forbid'
+
+### CorpusStatsResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| sources | int | required |
+| source_documents | int | required |
+| legal_texts | int | required |
+| structural_units | int | required |
+| articles | int | required |
+| article_versions | int | required |
+| versions_in_force | int | required |
+| abrogated_articles | int | required |
+| text_relations | int | required |
+| fts_rows | int | required |
+| embedding_models | dict[str, int] | {} |
+| kinds | dict[str, int] | {} |
+| languages | dict[str, int] | {} |
+| source_list | list[SourceSummary] | [] |
+
+extra='forbid'
+
+### CorpusTextsResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| items | list[LegalTextSummary] | required |
+| total | int | required |
+| limit | int | required |
+| offset | int | required |
+
+extra='forbid'
+
 ### EvalRunRequest
 
 | Field | Type | Default |
 | --- | --- | --- |
 | config | RunConfig | required |
 | store | bool | True |
+
+extra='forbid'
+
+### EvalRunSummary
+
+| Field | Type | Default |
+| --- | --- | --- |
+| id | int | required |
+| started_at | str | required |
+| split | str \| None | None |
+| config | dict[str, Any] | {} |
+| llm_calls | int | 0 |
+| notes | str \| None | None |
+| total_questions | int | 0 |
+| ok_count | int | 0 |
+| skipped_count | int | 0 |
+| failed_count | int | 0 |
+
+extra='forbid'
+
+### EvalRunsListResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| runs | list[EvalRunSummary] | required |
+
+extra='forbid'
+
+### HealthResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| status | Literal['ok', 'degraded', 'unavailable'] | required |
+| version | str | required |
+| db_exists | bool | required |
+| db_locked | bool | required |
+| db_error | str \| None | None |
+| keyword_index_ok | bool | required |
+| meaning_index_ok | bool | required |
+| legal_texts | int | 0 |
+| article_versions | int | 0 |
+| fts_rows | int | 0 |
+| llm_real_calls | int | 0 |
+| embedding_models | dict[str, int] | {} |
+| warnings | list[str] | [] |
+
+extra='forbid'
+
+### LegalTextDetailResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| text | LegalTextSummary | required |
+| source_url | str \| None | None |
+| sha256 | str \| None | None |
+| extraction_method | str \| None | None |
+| page_count | int \| None | None |
+| source_document_title | str \| None | None |
+| preamble | str \| None | None |
+| closing | str \| None | None |
+| notes | str \| None | None |
+| structural_units | list[StructuralUnitView] | [] |
+| articles | list[ArticleListItem] | [] |
+| relations | list[TextRelationView] | [] |
+
+extra='forbid'
+
+### LegalTextSummary
+
+| Field | Type | Default |
+| --- | --- | --- |
+| id | int | required |
+| ref_key | str | required |
+| kind | str | required |
+| number | str \| None | None |
+| date_signed | str \| None | None |
+| title | str | required |
+| norm_rank | int | required |
+| is_interpretation | bool | required |
+| is_consolidated | bool | required |
+| is_stub | bool | required |
+| source_document_id | int \| None | None |
+| language | str | required |
+| jo_year | int \| None | None |
+| jo_number | str \| None | None |
+| article_count | int | required |
 
 extra='forbid'
 
@@ -643,6 +798,32 @@ extra='forbid'
 | --- | --- | --- |
 | items | list[ReviewItem] | required |
 | progress | dict[str, dict[str, int]] | {} |
+
+extra='forbid'
+
+### SourceSummary
+
+| Field | Type | Default |
+| --- | --- | --- |
+| id | int | required |
+| name | str | required |
+| base_url | str \| None | None |
+| licence | str \| None | None |
+| robots_allowed | int \| None | None |
+| notes | str \| None | None |
+| document_count | int | 0 |
+
+extra='forbid'
+
+### StructuralUnitView
+
+| Field | Type | Default |
+| --- | --- | --- |
+| id | int | required |
+| parent_id | int \| None | None |
+| level | int | required |
+| label | str | required |
+| order_idx | int | required |
 
 extra='forbid'
 

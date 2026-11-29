@@ -18,6 +18,7 @@ from app.common.repository import (
     insert_text_relation,
     rebuild_fts,
     save_qa_tests,
+    upsert_article_embedding,
 )
 from app.f4_retrieval.bm25 import Bm25Retriever
 from app.f7_eval.runner import EvalRunner
@@ -74,13 +75,22 @@ def _build_article_db(tmp_path: Path) -> Path:
             order_idx=1,
         )
         insert_article_version(
-            conn, article_id=art, content="v1", paragraphs=["v1"], valid_from="2000-01-01"
+            conn,
+            article_id=art,
+            content="v1",
+            paragraphs=["v1"],
+            valid_from="2000-01-01",
+            valid_to="2009-12-31",
         )
-        insert_article_version(
+        v2 = insert_article_version(
             conn, article_id=art, content="v2", paragraphs=["v2"], valid_from="2010-01-01"
         )
         insert_text_relation(
             conn, from_text_id=t2, to_article_id=art, relation_type="modifies", status="validated"
+        )
+        rebuild_fts(conn)
+        upsert_article_embedding(
+            conn, version_id=v2, model="fake-embed", dim=1, vector=b"\x00\x00\x80\x3f"
         )
         conn.commit()
         return db_file
@@ -88,26 +98,50 @@ def _build_article_db(tmp_path: Path) -> Path:
         conn.close()
 
 
-def test_health_unchanged(client: TestClient) -> None:
-    """Verify existing /api/health endpoint continues returning ok payload."""
-    resp = client.get("/api/health")
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "ok"
+def test_health_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, client: TestClient
+) -> None:
+    """Verify /api/health returns ok payload when DB and indexes exist."""
+    db_file = _build_article_db(tmp_path)
+    monkeypatch.setenv("DB_PATH", str(db_file))
+    get_settings.cache_clear()
+    try:
+        resp = client.get("/api/health")
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "ok"
+    finally:
+        get_settings.cache_clear()
 
 
-def test_stub_routes_return_501_with_exact_detail(client: TestClient) -> None:
-    """Verify remaining three contract endpoints respond 501 with 'not implemented yet'."""
-    responses = [
-        client.get("/api/graph", params={"ref_key": "fake-law"}),
-        client.get("/api/review/items", params={"kind": "relation"}),
-        client.post(
-            "/api/review/relation/1",
-            json={"decision": {"decision": "accept", "reviewer": "tester"}},
+def test_stub_routes_return_structured_501_waiting_for_feature(client: TestClient) -> None:
+    """Verify unimplemented teammate endpoints return structured 501 with feature and owner."""
+    cases = [
+        (client.get("/api/graph", params={"ref_key": "fake-law"}), "F4.5", "Moundji"),
+        (client.get("/api/review/items", params={"kind": "relation"}), "F2.6", "Souki"),
+        (
+            client.post(
+                "/api/review/relation/1",
+                json={"decision": {"decision": "accept", "reviewer": "tester"}},
+            ),
+            "F2.6",
+            "Souki",
+        ),
+        (
+            client.post("/api/collect/run", json={"source": "joradp", "dry_run": True}),
+            "F1.5",
+            "Souki",
         ),
     ]
-    for resp in responses:
+    for resp, feature, owner in cases:
         assert resp.status_code == 501
-        assert resp.json() == {"detail": "not implemented yet"}
+        assert resp.json() == {
+            "detail": {
+                "status": "not_available",
+                "feature": feature,
+                "owner": owner,
+                "message": f"not available yet, waiting for {feature}",
+            }
+        }
 
 
 def test_eval_run_endpoint_200_store_and_errors(
@@ -300,7 +334,11 @@ def test_article_endpoint_200_404_and_422(
         payload = ok.json()
         assert payload["ref"] == "fake-law#33"
         assert [v["content"] for v in payload["versions"]] == ["v1", "v2"]
-        assert len(payload["relations"]) == 1 and payload["lookup"] is None
+        assert len(payload["relations"]) == 1
+        assert payload["lookup"] is not None
+        assert payload["lookup"]["status"] == "in_force"
+        assert payload["lookup"]["reliable"] is True
+        assert payload["lookup"]["version"]["content"] == "v2"
 
         missing = client.get("/api/article/fake-law/999")
         assert missing.status_code == 404 and missing.json() == {"detail": "unknown article"}
@@ -311,29 +349,44 @@ def test_article_endpoint_200_404_and_422(
         get_settings.cache_clear()
 
 
-def test_openapi_lists_all_7_paths_methods_and_schemas() -> None:
-    """Verify OpenAPI specification advertises all 7 routes and typed response schemas."""
+def test_openapi_lists_all_14_paths_methods_and_schemas() -> None:
+    """Verify OpenAPI specification advertises all 14 routes and typed response schemas."""
     openapi = create_app().openapi()
     expected_methods = {
         "/api/health": {"get"},
         "/api/ask": {"post"},
         "/api/article/{ref_key}/{number}": {"get"},
+        "/api/article/{ref_key}/{number}/diff": {"get"},
         "/api/graph": {"get"},
         "/api/eval/run": {"post"},
+        "/api/eval/runs": {"get"},
+        "/api/eval/runs/{run_id}": {"get"},
         "/api/review/items": {"get"},
         "/api/review/{kind}/{item_id}": {"post"},
+        "/api/collect/run": {"post"},
+        "/api/corpus/stats": {"get"},
+        "/api/texts": {"get"},
+        "/api/texts/{ref_key}": {"get"},
     }
     assert set(openapi["paths"].keys()) == set(expected_methods.keys())
     for path, methods in expected_methods.items():
         assert set(openapi["paths"][path].keys()) == methods
 
     expected_schemas = {
+        ("/api/health", "get"): "HealthResponse",
         ("/api/ask", "post"): "Answer",
         ("/api/article/{ref_key}/{number}", "get"): "ArticleDetailResponse",
+        ("/api/article/{ref_key}/{number}/diff", "get"): "VersionDiff",
         ("/api/graph", "get"): "GraphData",
         ("/api/eval/run", "post"): "RunReport",
+        ("/api/eval/runs", "get"): "EvalRunsListResponse",
+        ("/api/eval/runs/{run_id}", "get"): "RunReport",
         ("/api/review/items", "get"): "ReviewItemsResponse",
         ("/api/review/{kind}/{item_id}", "post"): "ReviewItem",
+        ("/api/collect/run", "post"): "CollectRunResponse",
+        ("/api/corpus/stats", "get"): "CorpusStatsResponse",
+        ("/api/texts", "get"): "CorpusTextsResponse",
+        ("/api/texts/{ref_key}", "get"): "LegalTextDetailResponse",
     }
     for (path, method), schema_name in expected_schemas.items():
         assert _expected_response_schema(openapi, path, method) == schema_name
