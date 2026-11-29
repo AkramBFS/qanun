@@ -15,7 +15,9 @@ import sqlite3
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -150,6 +152,11 @@ def compute_cache_key(
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+_TELEMETRY_SINK: ContextVar[list[dict[str, Any]] | None] = ContextVar(
+    "_llm_telemetry_sink", default=None
+)
+
+
 @dataclass
 class _Meter:
     """Counters of one gateway request (private)."""
@@ -157,6 +164,7 @@ class _Meter:
     calls: int = 0
     tokens_in: int | None = None
     tokens_out: int | None = None
+    repair_attempts: int = 0
 
     def add(self, raw: RawResponse) -> None:
         """Add the token counts of one successful backend call."""
@@ -307,6 +315,46 @@ class LLMGateway:
         with self._stats_lock:
             return dict(self._stats)
 
+    # @feature X1  LLMGateway.capture_telemetry - collects non-PII per-call telemetry in context
+    # @tests   backend/tests/common/test_llm_gateway.py
+    # @demo    make demo F=X1
+    @contextmanager
+    def capture_telemetry(self) -> Iterator[list[dict[str, Any]]]:
+        """Capture B-002 telemetry dicts emitted by gateway calls within the context block.
+
+        Inputs: none.
+        Outputs: context manager yielding a list populated with non-PII call telemetry dicts.
+        Example: with gw.capture_telemetry() as events: gw.generate_json(req, Schema)
+        """
+        events: list[dict[str, Any]] = []
+        token = _TELEMETRY_SINK.set(events)
+        try:
+            yield events
+        finally:
+            _TELEMETRY_SINK.reset(token)
+
+    def _record_telemetry(
+        self,
+        request: LLMRequest,
+        schema: type[BaseModel] | None,
+        meter: _Meter,
+    ) -> None:
+        """Append non-PII B-002 call telemetry to the active capture sink, if any."""
+        sink = _TELEMETRY_SINK.get()
+        if sink is None:
+            return
+        prompt_file = f"prompts/{request.prompt_version}.txt" if request.prompt_version else None
+        sink.append(
+            {
+                "task": request.task,
+                "model_name": self._backend.model,
+                "cache_hit": meter.calls == 0,
+                "prompt_file": prompt_file,
+                "schema_name": schema.__name__ if schema is not None else None,
+                "repair_attempts": meter.repair_attempts,
+            }
+        )
+
     # @feature X1  LLMGateway.generate_text - cached free-text completion
     # @tests   backend/tests/common/test_llm_gateway.py
     # @demo    make demo F=X1
@@ -338,11 +386,13 @@ class LLMGateway:
         try:
             result = self._execute(request, schema, meter, started)
         except Exception as exc:
+            self._record_telemetry(request, schema, meter)
             try:
                 self._finish(request, meter, started, error=exc)
             except LLMConfigError:
                 pass
             raise
+        self._record_telemetry(request, schema, meter)
         self._finish(request, meter, started, error=None)
         return result
 
@@ -459,6 +509,7 @@ class LLMGateway:
             temperature=0.0,
             refresh=request.refresh,
         )
+        meter.repair_attempts += 1
         fixed = self._fetch(repair, schema, "json_repair", meter).text
         parsed, reason2 = _try_parse(fixed, schema)
         if parsed is None:
