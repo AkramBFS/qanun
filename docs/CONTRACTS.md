@@ -864,6 +864,12 @@ extra='forbid'
 | AnswerGenerator | `(gateway: app.common.llm_gateway.LLMGateway) -> None` | F5.2 | Anas | implemented |
 | AnswerGenerator.generate | `(self, question: str, analysis: app.common.models.Analysis, articles: collections.abc.Sequence[app.common.models.ArticleVersionView], *, trace: app.common.models.RuleTrace \| None = None, failures: collections.abc.Sequence[str] = ()) -> app.common.models.GeneratedAnswer` | F5.2 | Anas | stub |
 
+### app.f5_reasoning.number_extraction
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| extract_numbers | `(text: str) -> list[str]` | F5.3 |  | implemented |
+
 ### app.f5_reasoning.pipeline
 
 | Class or function | Signature | Feature | Owner | Status |
@@ -893,9 +899,9 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| normalize_for_match | `(text: str) -> str` | F5.3 | Anas | stub |
+| normalize_for_match | `(text: str) -> str` | F5.3 | Anas | implemented |
 | CitationVerifier | `(db_path: pathlib.Path) -> None` | F5.3 | Anas | implemented |
-| CitationVerifier.verify | `(self, generated: app.common.models.GeneratedAnswer, *, context: collections.abc.Sequence[app.common.models.ArticleVersionView], as_of: str, calc_outputs: collections.abc.Sequence[str] = (), attempt: int = 1) -> app.common.models.VerificationReport` | F5.3 | Anas | stub |
+| CitationVerifier.verify | `(self, generated: app.common.models.GeneratedAnswer, *, context: collections.abc.Sequence[app.common.models.ArticleVersionView], as_of: str, calc_outputs: collections.abc.Sequence[str] = (), attempt: int = 1) -> app.common.models.VerificationReport` | F5.3 | Anas | implemented |
 
 ### app.f7_eval.f7_3_testset
 
