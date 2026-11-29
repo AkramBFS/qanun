@@ -7,6 +7,7 @@ import json
 import sys
 import time
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, TypeVar
@@ -129,14 +130,36 @@ def _parse_fact_scalar(raw: str) -> Scalar:
         return raw
 
 
+def _merge_stage_telemetry(data: dict[str, Any], events: list[dict[str, Any]]) -> dict[str, Any]:
+    """Attach captured B-002 gateway telemetry fields to a stage's trace data."""
+    if not events:
+        return data
+    merged = dict(data)
+    last = events[-1]
+    merged["model_name"] = last["model_name"]
+    merged["cache_hit"] = all(bool(e["cache_hit"]) for e in events)
+    merged["prompt_file"] = last["prompt_file"]
+    merged["schema_name"] = last["schema_name"]
+    merged["repair_attempts"] = sum(int(e["repair_attempts"]) for e in events)
+    return merged
+
+
 def _merge_traces(first: StageTrace, second: StageTrace, summary: str) -> StageTrace:
-    """Combine durations and gateway call counters across retry attempts of one stage."""
+    """Combine durations, gateway call counters, and B-002 telemetry across retries."""
+    merged_data = {**first.data, **second.data}
+    if "repair_attempts" in first.data or "repair_attempts" in second.data:
+        merged_data["repair_attempts"] = int(first.data.get("repair_attempts", 0)) + int(
+            second.data.get("repair_attempts", 0)
+        )
+    if "cache_hit" in first.data and "cache_hit" in second.data:
+        merged_data["cache_hit"] = bool(first.data["cache_hit"]) and bool(second.data["cache_hit"])
     return second.model_copy(
         update={
             "duration_ms": first.duration_ms + second.duration_ms,
             "llm_calls": first.llm_calls + second.llm_calls,
             "cached_calls": first.cached_calls + second.cached_calls,
             "summary": summary,
+            "data": merged_data,
         }
     )
 
@@ -267,15 +290,18 @@ class AnswerPipeline:
         value: _T | None = None
         err: Exception | None = None
         status, summary, data = "ok", "", {}
-        try:
-            value, summary, data = fn()
-        except NotImplementedError as exc:
-            err, status, summary = exc, "skipped", str(exc) or "not implemented yet"
-        except LLMError as exc:
-            err, status, summary = exc, "failed", str(exc) or type(exc).__name__
-            data = {"error_type": type(exc).__name__}
-        except Exception as exc:
-            err, status, summary = exc, "failed", type(exc).__name__
+        capture = getattr(self.deps.gateway, "capture_telemetry", None)
+        with capture() if callable(capture) else nullcontext([]) as events:
+            try:
+                value, summary, data = fn()
+            except NotImplementedError as exc:
+                err, status, summary = exc, "skipped", str(exc) or "not implemented yet"
+            except LLMError as exc:
+                err, status, summary = exc, "failed", str(exc) or type(exc).__name__
+                data = {"error_type": type(exc).__name__}
+            except Exception as exc:
+                err, status, summary = exc, "failed", type(exc).__name__
+        data = _merge_stage_telemetry(data, events)
         after = self.deps.gateway.stats()
         ms = max(0, int(round((self.clock() - t0) * 1000)))
         trace = StageTrace(

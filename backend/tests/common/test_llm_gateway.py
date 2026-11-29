@@ -1131,3 +1131,68 @@ def test_cache_import_skips_fake_lines(
         stored = llm_cache_all(conn)
         assert [row["cache_key"] for row in stored] == [real_key]
         assert llm_cache_get(conn, fake_key) is None
+
+
+def test_capture_telemetry_cache_miss_hit_and_json_repair(db_path: Path) -> None:
+    """capture_telemetry records model_name, cache_hit, prompt_file, schema_name and repairs."""
+
+    class _Simple(BaseModel):
+        answer: str
+
+    backend = FakeBackend(
+        scripted={
+            "demo_task": ["not-valid-json", json.dumps({"answer": "ok"})],
+            "demo_task_repair": [json.dumps({"answer": "repaired"})],
+        }
+    )
+    gw = LLMGateway(backend, db_path=db_path)
+
+    with gw.capture_telemetry() as first:
+        req = LLMRequest(task="demo_task", prompt="hello", prompt_version="query_analysis.v1")
+        res = gw.generate_json(req, _Simple)
+    assert res.parsed == _Simple(answer="repaired")
+    assert first == [
+        {
+            "task": "demo_task",
+            "model_name": FAKE_MODEL_NAME,
+            "cache_hit": False,
+            "prompt_file": "prompts/query_analysis.v1.txt",
+            "schema_name": "_Simple",
+            "repair_attempts": 1,
+        }
+    ]
+
+    with gw.capture_telemetry() as second:
+        gw.generate_json(req, _Simple)
+    assert second == [
+        {
+            "task": "demo_task",
+            "model_name": FAKE_MODEL_NAME,
+            "cache_hit": True,
+            "prompt_file": "prompts/query_analysis.v1.txt",
+            "schema_name": "_Simple",
+            "repair_attempts": 1,
+        }
+    ]
+
+    clean_req = LLMRequest(task="demo_task", prompt="clean", prompt_version="answer_generation.v1")
+    with gw.capture_telemetry() as clean_miss:
+        assert gw.generate_json(clean_req, _Simple).parsed == _Simple(answer="ok")
+    assert clean_miss[0]["cache_hit"] is False and clean_miss[0]["repair_attempts"] == 0
+    with gw.capture_telemetry() as clean_hit:
+        gw.generate_json(clean_req, _Simple)
+    assert clean_hit[0]["cache_hit"] is True and clean_hit[0]["repair_attempts"] == 0
+
+    fail_backend = FakeBackend(
+        scripted={
+            "broken_task": ["bad-json"],
+            "broken_task_repair": ["still-bad"],
+        }
+    )
+    fail_gw = LLMGateway(fail_backend, db_path=db_path)
+    with pytest.raises(InvalidModelOutput):
+        with fail_gw.capture_telemetry() as failed:
+            fail_gw.generate_json(LLMRequest(task="broken_task", prompt="boom"), _Simple)
+    assert len(failed) == 1
+    assert failed[0]["repair_attempts"] == 1
+    assert failed[0]["schema_name"] == "_Simple"

@@ -1,6 +1,11 @@
-"""Deterministic language detection utilities for French and Arabic text (Feature X2)."""
+"""Deterministic language and personal-data detection utilities (Feature X2)."""
 
+import re
 from typing import Literal
+
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_PHONE_RE = re.compile(r"(?<!\d)(?:\+213|00213|0[234567]\d)(?:[\s.-]?\d){6,9}(?!\d)")
+_LONG_ID_RE = re.compile(r"(?<!\d)\d{12,20}(?!\d)")
 
 
 # @feature X2  detect_language - detects French or Arabic from script letter ratio
@@ -36,3 +41,24 @@ def detect_language(text: str) -> Literal["fr", "ar"]:
     if total == 0:
         return "fr"
     return "ar" if arabic / total >= 0.4 else "fr"
+
+
+# @feature X2  detect_personal_data - detects PII category names without echoing values (E22)
+# @tests   backend/tests/common/test_textutil.py
+# @demo    make demo F=X2
+def detect_personal_data(text: str) -> list[str]:
+    """Detect personal-data categories (email, phone, national_id_or_account) in input text.
+
+    Never returns raw matched substrings so callers cannot leak PII into logs or traces.
+    Inputs: raw user question text.
+    Outputs: sorted/ordered list of detected category strings, or [] if none.
+    Example: detect_personal_data("Contact me at a@b.dz") -> ['email']
+    """
+    categories: list[str] = []
+    if _EMAIL_RE.search(text):
+        categories.append("email")
+    if _PHONE_RE.search(text):
+        categories.append("phone")
+    if _LONG_ID_RE.search(text):
+        categories.append("national_id_or_account")
+    return categories

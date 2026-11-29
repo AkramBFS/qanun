@@ -65,6 +65,9 @@ from app.f5_reasoning.rule_engine import RuleEngine
 from app.f5_reasoning.verifier import CitationVerifier
 from tests.f4_retrieval.test_bm25 import _build_fake_bm25_db
 
+_REAL_ANALYZE = QueryAnalyzer.analyze
+_REAL_GENERATE = AnswerGenerator.generate
+
 
 class _FakeClock:
     """Deterministic monotonic step clock for pipeline timing tests."""
@@ -991,3 +994,87 @@ def test_pipeline_oos_beats_clarification_and_e12_all_llm_errors(fake_db: Path) 
         assert degraded.status == "retrieval_only"
         assert str(exc) in degraded.explanation
         assert degraded.closest_articles
+
+
+def test_pipeline_emits_b002_telemetry_on_q1_and_q6_and_aggregates_retry(
+    fake_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify Q1/Q6 traces record B-002 telemetry on miss, cache hit, and Q6 retry."""
+    import json
+
+    from app.common.llm_backends import FAKE_MODEL_NAME
+    from app.f5_reasoning.pipeline import _merge_traces
+
+    monkeypatch.setattr(QueryAnalyzer, "analyze", _REAL_ANALYZE)
+    monkeypatch.setattr(AnswerGenerator, "generate", _REAL_GENERATE)
+
+    q1_payload = {
+        "question_language": "fr",
+        "in_scope": True,
+        "difficulty": "direct",
+        "as_of_date": None,
+        "date_explicit": False,
+        "facts": [],
+        "missing_facts": [],
+        "concepts": ["zorbax"],
+        "needs_clarification": False,
+        "clarification_question": None,
+    }
+    q6_valid = {
+        "short_answer": "Zorbax est défini.",
+        "explanation": "L'article 1 définit zorbax.",
+        "claims": [
+            {
+                "statement": "Zorbax est défini dans l'article 1.",
+                "citations": [
+                    {
+                        "ref": "fake-law#1",
+                        "version_id": 1,
+                        "quote": "zorbax",
+                    }
+                ],
+            }
+        ],
+        "cannot_answer": False,
+        "cannot_answer_reason": None,
+    }
+    backend = FakeBackend(
+        scripted={
+            "query_analysis": [json.dumps(q1_payload)],
+            "answer_generation": ["{not-json"],
+            "answer_generation_repair": [json.dumps(q6_valid)],
+        }
+    )
+    gw = LLMGateway(backend, db_path=fake_db)
+    pipe = _make_pipe(
+        fake_db,
+        gateway=gw,
+        analyzer=QueryAnalyzer(gw),
+        generator=AnswerGenerator(gw),
+        verifier=_FakeVerifier(fake_db, [VerificationReport(passed=True)]),
+    )
+
+    first = pipe.run(AskRequest(question="Quelle est la durée zorbax ?"))
+    q1 = next(t for t in first.stages if t.stage == "Q1")
+    q6 = next(t for t in first.stages if t.stage == "Q6")
+    assert q1.data["model_name"] == FAKE_MODEL_NAME
+    assert q1.data["cache_hit"] is False
+    assert q1.data["prompt_file"] == "prompts/query_analysis.v1.txt"
+    assert q1.data["schema_name"] == "Analysis"
+    assert q1.data["repair_attempts"] == 0
+    assert q6.data["model_name"] == FAKE_MODEL_NAME
+    assert q6.data["cache_hit"] is False
+    assert q6.data["prompt_file"] == "prompts/answer_generation.v1.txt"
+    assert q6.data["schema_name"] == "GeneratedAnswer"
+    assert q6.data["repair_attempts"] == 1
+
+    second = pipe.run(AskRequest(question="Quelle est la durée zorbax ?"))
+    q1_cached = next(t for t in second.stages if t.stage == "Q1")
+    q6_cached = next(t for t in second.stages if t.stage == "Q6")
+    assert q1_cached.data["cache_hit"] is True and q1_cached.data["repair_attempts"] == 0
+    assert q6_cached.data["cache_hit"] is True and q6_cached.data["repair_attempts"] == 1
+
+    merged = _merge_traces(q6, q6_cached, "2 attempts")
+    assert merged.data["repair_attempts"] == 2
+    assert merged.data["cache_hit"] is False
+    assert merged.data["schema_name"] == "GeneratedAnswer"

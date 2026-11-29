@@ -6,12 +6,12 @@ import json
 import re
 import sqlite3
 from collections.abc import Mapping, Sequence
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
 from app.common.models import ArticleVersionView, EvalQuestion, TextRelationView
 from app.common.refs import article_sort_key, format_article_ref
-from app.common.refs import format_article_ref
 from app.common.textutil import detect_language
 
 REF_KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -1241,19 +1241,8 @@ _RELATION_FOR_ARTICLE_SQL = (
 )
 
 
-# @feature X2  fetch_text_relations_for_article - fetches incoming relations for an article
-# @tests   backend/tests/common/test_repository.py
-# @demo    make demo F=X2
-def fetch_text_relations_for_article(
-    conn: sqlite3.Connection, article_id: int
-) -> list[TextRelationView]:
-    """Fetch text_relation rows targeting article_id or its legal text, ordered by id.
-
-    Inputs: open SQLite connection and target article primary key id.
-    Outputs: list of TextRelationView with resolved ref keys and to_article_ref.
-    Example: fetch_text_relations_for_article(conn, 1)
-    """
-    rows = conn.execute(_RELATION_FOR_ARTICLE_SQL, (article_id, article_id)).fetchall()
+def _relation_rows_to_views(rows: Sequence[sqlite3.Row]) -> list[TextRelationView]:
+    """Convert joined text_relation rows into TextRelationView models."""
     views: list[TextRelationView] = []
     for row in rows:
         art_ref = (
@@ -1274,6 +1263,22 @@ def fetch_text_relations_for_article(
             )
         )
     return views
+
+
+# @feature X2  fetch_text_relations_for_article - fetches incoming relations for an article
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def fetch_text_relations_for_article(
+    conn: sqlite3.Connection, article_id: int
+) -> list[TextRelationView]:
+    """Fetch text_relation rows targeting article_id or its legal text, ordered by id.
+
+    Inputs: open SQLite connection and target article primary key id.
+    Outputs: list of TextRelationView with resolved ref keys and to_article_ref.
+    Example: fetch_text_relations_for_article(conn, 1)
+    """
+    rows = conn.execute(_RELATION_FOR_ARTICLE_SQL, (article_id, article_id)).fetchall()
+    return _relation_rows_to_views(rows)
 
 
 # @feature X2  list_version_keys - lists article version ids with ref, language and hash
@@ -1714,3 +1719,404 @@ def _qa_result_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
         "status": str(row["status"]),
         "score": row["score"],
     }
+
+
+def _empty_db_health(
+    *, db_exists: bool, db_locked: bool = False, db_error: str | None = None
+) -> dict[str, Any]:
+    """Return a default database health snapshot for missing, locked, or errored DBs."""
+    return {
+        "db_exists": db_exists,
+        "db_locked": db_locked,
+        "db_error": db_error,
+        "legal_texts": 0,
+        "article_versions": 0,
+        "llm_real_calls": 0,
+        "embedding_models": {},
+        "fts_rows": 0,
+        "keyword_index_ok": False,
+        "meaning_index_ok": False,
+    }
+
+
+def _probe_open_db(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Read row counts and index readiness from an unlocked SQLite connection."""
+    tables = {
+        str(r[0])
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type IN ('table', 'view');"
+        ).fetchall()
+    }
+    legal_texts = count_rows(conn, "legal_text") if "legal_text" in tables else 0
+    article_versions = count_rows(conn, "article_version") if "article_version" in tables else 0
+    llm_calls = llm_real_call_total(conn) if "llm_call_log" in tables else 0
+    fts_rows = (
+        int(conn.execute("SELECT COUNT(*) FROM fts_article;").fetchone()[0])
+        if "fts_article" in tables
+        else 0
+    )
+    emb_counts = count_embeddings_by_model(conn) if "article_embedding" in tables else []
+    emb_models = {model: total for model, total, _ in emb_counts}
+    return {
+        "db_exists": True,
+        "db_locked": False,
+        "db_error": None,
+        "legal_texts": legal_texts,
+        "article_versions": article_versions,
+        "llm_real_calls": llm_calls,
+        "embedding_models": emb_models,
+        "fts_rows": fts_rows,
+        "keyword_index_ok": ("fts_article" in tables) and (fts_rows > 0 or article_versions == 0),
+        "meaning_index_ok": ("article_embedding" in tables) and (sum(emb_models.values()) > 0),
+    }
+
+
+# @feature X2  inspect_db_health - probes DB availability, lock state and index readiness (E24)
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def inspect_db_health(db_path: Path) -> dict[str, Any]:
+    """Inspect SQLite health, write-lock state, FTS5 keyword index and embedding index.
+
+    Inputs: pathlib.Path pointing to the SQLite database file.
+    Outputs: dict with db_exists, db_locked, db_error, counts and index readiness booleans.
+    Example: inspect_db_health(Path("data/db/jurideazor.sqlite"))
+    """
+    if not db_path.exists():
+        return _empty_db_health(db_exists=False)
+    try:
+        with closing(sqlite3.connect(str(db_path), timeout=0.05)) as conn:
+            conn.row_factory = sqlite3.Row
+            try:
+                conn.execute("BEGIN IMMEDIATE;")
+                conn.rollback()
+            except sqlite3.OperationalError as exc:
+                if "readonly" not in str(exc).lower():
+                    raise
+            return _probe_open_db(conn)
+    except sqlite3.DatabaseError as exc:
+        msg = str(exc).lower()
+        locked = "locked" in msg or "busy" in msg
+        return _empty_db_health(
+            db_exists=True,
+            db_locked=locked,
+            db_error=None if locked else type(exc).__name__,
+        )
+
+
+def _group_counts(conn: sqlite3.Connection, sql: str) -> dict[str, int]:
+    """Run a two-column GROUP BY query into a str-to-int mapping."""
+    return {str(r[0]): int(r[1]) for r in conn.execute(sql).fetchall()}
+
+
+# @feature X2  fetch_corpus_stats - computes corpus counts and distributions for the dashboard
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def fetch_corpus_stats(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Compute corpus-wide counts, index sizes and kind/language breakdowns.
+
+    Inputs: open SQLite connection.
+    Outputs: dict with table totals, versions_in_force, abrogated_articles, kinds, languages.
+    Example: fetch_corpus_stats(conn)["legal_texts"]
+    """
+    in_force = int(
+        conn.execute("SELECT COUNT(*) FROM article_version WHERE valid_to IS NULL;").fetchone()[0]
+    )
+    abrogated = int(
+        conn.execute(
+            "SELECT COUNT(*) FROM article "
+            "WHERE abrogated_on IS NOT NULL OR abrogated_by_text_id IS NOT NULL;"
+        ).fetchone()[0]
+    )
+    try:
+        fts_rows = int(conn.execute("SELECT COUNT(*) FROM fts_article;").fetchone()[0])
+    except sqlite3.OperationalError:
+        fts_rows = 0
+    emb_models = {m: t for m, t, _ in count_embeddings_by_model(conn)}
+    lang_sql = (
+        "SELECT COALESCE(sd.language, 'fr'), COUNT(*) FROM article_version av "
+        "JOIN article a ON a.id = av.article_id "
+        "JOIN legal_text lt ON lt.id = a.legal_text_id "
+        "LEFT JOIN source_document sd ON sd.id = lt.source_document_id "
+        "GROUP BY COALESCE(sd.language, 'fr');"
+    )
+    return {
+        "sources": count_rows(conn, "source"),
+        "source_documents": count_rows(conn, "source_document"),
+        "legal_texts": count_rows(conn, "legal_text"),
+        "structural_units": count_rows(conn, "structural_unit"),
+        "articles": count_rows(conn, "article"),
+        "article_versions": count_rows(conn, "article_version"),
+        "versions_in_force": in_force,
+        "abrogated_articles": abrogated,
+        "text_relations": count_rows(conn, "text_relation"),
+        "fts_rows": fts_rows,
+        "embedding_models": emb_models,
+        "kinds": _group_counts(conn, "SELECT kind, COUNT(*) FROM legal_text GROUP BY kind;"),
+        "languages": _group_counts(conn, lang_sql),
+    }
+
+
+# @feature X2  list_sources - lists configured collection sources with document counts
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def list_sources(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """List registered sources ordered by name with source_document counts.
+
+    Inputs: open SQLite connection.
+    Outputs: list of source dicts (id, name, base_url, licence, robots_allowed, document_count).
+    Example: list_sources(conn)
+    """
+    rows = conn.execute(
+        "SELECT s.id, s.name, s.base_url, s.licence, s.robots_allowed, s.notes, "
+        "COUNT(sd.id) AS document_count "
+        "FROM source s LEFT JOIN source_document sd ON sd.source_id = s.id "
+        "GROUP BY s.id ORDER BY s.name ASC, s.id ASC;"
+    ).fetchall()
+    return [
+        {
+            "id": int(r["id"]),
+            "name": str(r["name"]),
+            "base_url": r["base_url"],
+            "licence": r["licence"],
+            "robots_allowed": r["robots_allowed"],
+            "notes": r["notes"],
+            "document_count": int(r["document_count"]),
+        }
+        for r in rows
+    ]
+
+
+# @feature X2  fetch_source_document - fetches metadata for one source document by id
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def fetch_source_document(
+    conn: sqlite3.Connection, source_document_id: int
+) -> dict[str, Any] | None:
+    """Fetch a single source_document joined with its source metadata.
+
+    Inputs: open SQLite connection and source_document primary key id.
+    Outputs: source_document dict or None when not found.
+    Example: fetch_source_document(conn, 1)
+    """
+    row = conn.execute(
+        "SELECT sd.*, s.name AS source_name "
+        "FROM source_document sd LEFT JOIN source s ON s.id = sd.source_id "
+        "WHERE sd.id = ?;",
+        (source_document_id,),
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
+# @feature X2  list_legal_texts - lists legal texts with kind/language filter and pagination
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def list_legal_texts(
+    conn: sqlite3.Connection,
+    *,
+    kind: str | None = None,
+    language: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[dict[str, Any]], int]:
+    """List legal_text summaries with optional kind/language filters and pagination.
+
+    Inputs: connection, optional kind and language ('fr'/'ar'), positive limit, non-negative offset.
+    Outputs: tuple (items, total_matching_rows) ordered by norm_rank ASC, date_signed DESC.
+    Example: list_legal_texts(conn, kind="loi", limit=20)
+    """
+    if limit < 1 or offset < 0:
+        raise ValueError("limit must be positive and offset non-negative")
+    if language is not None and language not in ("fr", "ar"):
+        raise ValueError(f"Unsupported language filter: {language}")
+    clauses, params = _legal_text_filters(kind=kind, language=language)
+    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    total = int(
+        conn.execute(
+            "SELECT COUNT(*) FROM legal_text lt "
+            f"LEFT JOIN source_document sd ON sd.id = lt.source_document_id{where};",
+            params,
+        ).fetchone()[0]
+    )
+    sql = (
+        "SELECT lt.id, lt.ref_key, lt.kind, lt.number, lt.date_signed, lt.title, "
+        "lt.norm_rank, lt.is_interpretation, lt.is_consolidated, lt.is_stub, "
+        "lt.source_document_id, COALESCE(sd.language, 'fr') AS language, sd.jo_year, sd.jo_number, "
+        "(SELECT COUNT(*) FROM article a WHERE a.legal_text_id = lt.id) AS article_count "
+        "FROM legal_text lt LEFT JOIN source_document sd ON sd.id = lt.source_document_id"
+        f"{where} ORDER BY lt.norm_rank ASC, lt.date_signed DESC, lt.id ASC LIMIT ? OFFSET ?;"
+    )
+    rows = conn.execute(sql, [*params, limit, offset]).fetchall()
+    return ([_legal_text_summary_row(r) for r in rows], total)
+
+
+def _legal_text_filters(*, kind: str | None, language: str | None) -> tuple[list[str], list[Any]]:
+    """Build SQL WHERE clauses and bind parameters for list_legal_texts."""
+    clauses: list[str] = []
+    params: list[Any] = []
+    if kind is not None:
+        clauses.append("lt.kind = ?")
+        params.append(kind)
+    if language is not None:
+        clauses.append("COALESCE(sd.language, 'fr') = ?")
+        params.append(language)
+    return clauses, params
+
+
+def _legal_text_summary_row(row: sqlite3.Row) -> dict[str, Any]:
+    """Convert one joined legal_text row to a typed summary dict."""
+    return {
+        "id": int(row["id"]),
+        "ref_key": str(row["ref_key"]),
+        "kind": str(row["kind"]),
+        "number": row["number"],
+        "date_signed": row["date_signed"],
+        "title": str(row["title"] or ""),
+        "norm_rank": int(row["norm_rank"]),
+        "is_interpretation": bool(row["is_interpretation"]),
+        "is_consolidated": bool(row["is_consolidated"]),
+        "is_stub": bool(row["is_stub"]),
+        "source_document_id": int(row["source_document_id"])
+        if row["source_document_id"] is not None
+        else None,
+        "language": str(row["language"]),
+        "jo_year": row["jo_year"],
+        "jo_number": row["jo_number"],
+        "article_count": int(row["article_count"]),
+    }
+
+
+# @feature X2  fetch_legal_text_by_ref - fetches one legal text and source details by ref_key
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def fetch_legal_text_by_ref(conn: sqlite3.Connection, ref_key: str) -> dict[str, Any] | None:
+    """Fetch a legal_text record by ref_key along with source_document metadata.
+
+    Inputs: open SQLite connection and valid legal text ref_key.
+    Outputs: legal text dict or None if no row matches ref_key.
+    Example: fetch_legal_text_by_ref(conn, "loi-90-11")
+    """
+    _validate_ref_key(ref_key)
+    row = conn.execute(
+        "SELECT lt.*, COALESCE(sd.language, 'fr') AS language, sd.jo_year, sd.jo_number, "
+        "sd.url AS source_url, sd.sha256, sd.extraction_method, sd.page_count, "
+        "sd.title AS source_document_title "
+        "FROM legal_text lt LEFT JOIN source_document sd ON sd.id = lt.source_document_id "
+        "WHERE lt.ref_key = ?;",
+        (ref_key,),
+    ).fetchone()
+    if row is None:
+        return None
+    data = dict(row)
+    for flag in ("is_interpretation", "is_consolidated", "is_stub"):
+        data[flag] = bool(data[flag])
+    return data
+
+
+# @feature X2  list_structural_units - lists ordered structural headings for a legal text
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def list_structural_units(conn: sqlite3.Connection, legal_text_id: int) -> list[dict[str, Any]]:
+    """List structural_unit rows for a legal text ordered by order_idx and id.
+
+    Inputs: open SQLite connection and legal_text primary key id.
+    Outputs: list of dicts with id, parent_id, level, label, order_idx.
+    Example: list_structural_units(conn, 1)
+    """
+    rows = conn.execute(
+        "SELECT id, parent_id, level, label, order_idx "
+        "FROM structural_unit WHERE legal_text_id = ? ORDER BY order_idx ASC, id ASC;",
+        (legal_text_id,),
+    ).fetchall()
+    return [
+        {
+            "id": int(r["id"]),
+            "parent_id": int(r["parent_id"]) if r["parent_id"] is not None else None,
+            "level": int(r["level"]),
+            "label": str(r["label"]),
+            "order_idx": int(r["order_idx"]),
+        }
+        for r in rows
+    ]
+
+
+# @feature X2  list_articles_for_text - lists articles in legal order with version summary
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def list_articles_for_text(conn: sqlite3.Connection, legal_text_id: int) -> list[dict[str, Any]]:
+    """List articles of a legal text ordered legally, with latest version summary and headings.
+
+    Inputs: open SQLite connection and legal_text primary key id.
+    Outputs: list of dicts with id, ref, number, is_abrogated, version_count, latest fields.
+    Example: list_articles_for_text(conn, 1)
+    """
+    rows = conn.execute(
+        "SELECT a.id, lt.ref_key, a.number, a.unit_id, a.abrogated_on, a.abrogated_by_text_id, "
+        "COALESCE(sd.language, 'fr') AS language, "
+        "(SELECT COUNT(*) FROM article_version avc WHERE avc.article_id = a.id) AS version_count "
+        "FROM article a JOIN legal_text lt ON lt.id = a.legal_text_id "
+        "LEFT JOIN source_document sd ON sd.id = lt.source_document_id "
+        "WHERE a.legal_text_id = ?;",
+        (legal_text_id,),
+    ).fetchall()
+    items = [_build_article_list_item(conn, r) for r in rows]
+    items.sort(key=lambda item: article_sort_key(item["number"]))
+    return items
+
+
+def _build_article_list_item(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
+    """Assemble one article summary item with its latest version metadata and heading path."""
+    art_id = int(row["id"])
+    latest = conn.execute(
+        "SELECT id, valid_from, valid_to "
+        "FROM article_version WHERE article_id = ? "
+        "ORDER BY valid_from DESC, id DESC LIMIT 1;",
+        (art_id,),
+    ).fetchone()
+    return {
+        "id": art_id,
+        "ref": format_article_ref(str(row["ref_key"]), str(row["number"])),
+        "number": str(row["number"]),
+        "is_abrogated": bool(
+            row["abrogated_on"] is not None or row["abrogated_by_text_id"] is not None
+        ),
+        "abrogated_on": row["abrogated_on"],
+        "version_count": int(row["version_count"]),
+        "latest_version_id": int(latest["id"]) if latest is not None else None,
+        "latest_language": str(row["language"]),
+        "latest_valid_from": latest["valid_from"] if latest is not None else None,
+        "latest_valid_to": latest["valid_to"] if latest is not None else None,
+        "heading_path": _fetch_heading_path(conn, row["unit_id"]),
+    }
+
+
+_RELATION_FOR_TEXT_SQL = (
+    "SELECT tr.id, lt_from.ref_key AS from_ref_key, "
+    "COALESCE(lt_to.ref_key, lt_art.ref_key) AS to_ref_key, "
+    "lt_art.ref_key AS to_art_ref_key, a_to.number AS to_art_number, "
+    "tr.relation_type, tr.effective_date, tr.status, tr.evidence_snippet "
+    "FROM text_relation tr "
+    "JOIN legal_text lt_from ON lt_from.id = tr.from_text_id "
+    "LEFT JOIN legal_text lt_to ON lt_to.id = tr.to_text_id "
+    "LEFT JOIN article a_to ON a_to.id = tr.to_article_id "
+    "LEFT JOIN legal_text lt_art ON lt_art.id = a_to.legal_text_id "
+    "WHERE tr.from_text_id = ? OR tr.to_text_id = ? OR a_to.legal_text_id = ? "
+    "ORDER BY tr.id ASC;"
+)
+
+
+# @feature X2  fetch_text_relations_for_text - fetches incoming and outgoing relations for a text
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def fetch_text_relations_for_text(
+    conn: sqlite3.Connection, legal_text_id: int
+) -> list[TextRelationView]:
+    """Fetch all text_relation rows originating from or targeting legal_text_id.
+
+    Inputs: open SQLite connection and legal_text primary key id.
+    Outputs: list of TextRelationView ordered by relation id.
+    Example: fetch_text_relations_for_text(conn, 1)
+    """
+    rows = conn.execute(
+        _RELATION_FOR_TEXT_SQL, (legal_text_id, legal_text_id, legal_text_id)
+    ).fetchall()
+    return _relation_rows_to_views(rows)
