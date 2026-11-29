@@ -182,6 +182,25 @@ class _FakeVerifier(CitationVerifier):
         return self._reports.pop(0) if len(self._reports) > 1 else self._reports[0]
 
 
+class _UnimplementedVerifier(CitationVerifier):
+    """Fake Q7 verifier that behaves like a stub, whatever the real one implements."""
+
+    def verify(self, *args: object, **kwargs: object) -> VerificationReport:
+        raise NotImplementedError("fake unimplemented verifier")
+
+
+def _not_implemented(*args: object, **kwargs: object) -> None:
+    """Behave like a stub stage."""
+    raise NotImplementedError("fake unimplemented stage")
+
+
+@pytest.fixture(autouse=True)
+def _stub_model_stages(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep Q1 and Q6 as stubs unless a test injects its own fake: these tests are about F5.5."""
+    monkeypatch.setattr(QueryAnalyzer, "analyze", _not_implemented)
+    monkeypatch.setattr(AnswerGenerator, "generate", _not_implemented)
+
+
 class _FailingRetriever:
     """Fake retriever that records calls or raises RuntimeError."""
 
@@ -413,9 +432,12 @@ def test_pipeline_unimplemented_verifier_never_shows_generated_text(fake_db: Pat
         explanation="DO_NOT_LEAK_EXPL",
         claims=[Claim(sentence="S", ref="fake-law#1", quote="zorbax")],
     )
-    ans = _make_pipe(fake_db, gateway=gw, generator=_FakeGenerator(gw, [gen_ans])).run(
-        AskRequest(question="zorbax")
-    )
+    ans = _make_pipe(
+        fake_db,
+        gateway=gw,
+        generator=_FakeGenerator(gw, [gen_ans]),
+        verifier=_UnimplementedVerifier(fake_db),
+    ).run(AskRequest(question="zorbax"))
     assert ans.status == "retrieval_only"
     assert ans.refusal_reason == "unverified"
     assert "DO_NOT_LEAK" not in ans.model_dump_json()
