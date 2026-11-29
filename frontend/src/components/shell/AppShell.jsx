@@ -36,7 +36,7 @@ export function Sidebar({
   onSelectTurn,
   onRenameTurn,
   onDeleteTurn,
-  reviewPendingCount = 5,
+  reviewPendingCount = 0,
   palette = 'neutral',
   onSetPalette,
   themeMode = 'system',
@@ -908,6 +908,7 @@ export function CommandPalette({
   articles = [],
   texts = [],
   onSelectTurn,
+  onSelectQuestion,
   onOpenCitation,
   onSelectPage,
   onToggleTheme,
@@ -948,8 +949,8 @@ export function CommandPalette({
   })
 
   const matchedTexts = texts.filter((txt) => {
-    const titleStr = pick(txt.title).toLowerCase()
-    const shortStr = pick(txt.short_title).toLowerCase()
+    const titleStr = pick(txt.title || txt.ref_key).toLowerCase()
+    const shortStr = pick(txt.short_title || txt.ref_key).toLowerCase()
     return !q || titleStr.includes(q) || shortStr.includes(q)
   })
 
@@ -1052,7 +1053,7 @@ export function CommandPalette({
                 <div className="px-2.5 py-1 small-caps-label">{t('palette.texts')}</div>
                 {matchedTexts.slice(0, 4).map((txt) => (
                   <button
-                    key={txt.id}
+                    key={txt.ref_key || txt.id}
                     type="button"
                     onClick={() => {
                       onSelectPage('bibliotheque')
@@ -1061,19 +1062,19 @@ export function CommandPalette({
                     className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[7px] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
                   >
                     <span className="flex items-center gap-2 truncate min-w-0">
-                      <RankDot rank={txt.rank} />
+                      <RankDot rank={txt.norm_rank ?? txt.rank ?? 2} />
                       <span className="text-[var(--text-1)] truncate">
-                        {formatText(pick(txt.title))}
+                        {formatText(pick(txt.title || txt.ref_key))}
                       </span>
                     </span>
                     <span className="text-[11px] text-[var(--text-3)] shrink-0 ms-2">
-                      {formatText(pick(txt.rank_label))}
+                      {formatText(pick(txt.kind || txt.rank_label || ''))}
                     </span>
                   </button>
                 ))}
               </div>
 
-              {/* Demo Questions */}
+              {/* Starter Questions */}
               <div>
                 <div className="px-2.5 py-1 small-caps-label">{t('palette.demoQuestions')}</div>
                 {questions.map((dq) => (
@@ -1081,7 +1082,11 @@ export function CommandPalette({
                     key={dq.id}
                     type="button"
                     onClick={() => {
-                      onSelectTurn(dq.turn_id)
+                      if (onSelectQuestion) {
+                        onSelectQuestion(dq)
+                      } else {
+                        onSelectTurn(dq.turn_id)
+                      }
                       onClose()
                     }}
                     className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[7px] hover:bg-[var(--hover-wash)] text-start cursor-pointer"

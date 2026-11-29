@@ -451,15 +451,8 @@ def check_dismissable_layers(page, base_url: str, errors: list[str]) -> None:
         step = "layer:sidebar-recent-menu"
         page.goto(f"{base_url}/?lang=en", wait_until="networkidle", timeout=10000)
         page.wait_for_timeout(200)
-        recent_item = (
-            page.locator("aside button")
-            .filter(
-                has_text=re.compile(
-                    r"core rights|Article 15|termination", re.IGNORECASE
-                )
-            )
-            .first.locator("..")
-        )
+        recent_btn = page.locator("aside div.group > button").first
+        recent_item = recent_btn.locator("..") if recent_btn.count() else recent_btn
         if recent_item.count():
             recent_item.hover()
             page.wait_for_timeout(100)
@@ -471,7 +464,7 @@ def check_dismissable_layers(page, base_url: str, errors: list[str]) -> None:
                 page.wait_for_timeout(100)
                 rec_menu = recent_item.locator("div[role='menu']").first
                 if expect_visible(rec_menu, "Sidebar recent item menu"):
-                    rec_menu.click(position={"x": 5, "y": 5})
+                    rec_menu.click(position={"x": 2, "y": 2})
                     page.wait_for_timeout(100)
                     expect_visible(
                         rec_menu, "Sidebar recent item menu after click inside"
@@ -523,7 +516,7 @@ def check_dismissable_layers(page, base_url: str, errors: list[str]) -> None:
         step = "layer:workbench-overlay"
         page.set_viewport_size({"width": 1024, "height": 768})
         page.goto(
-            f"{base_url}/?lang=en&turn=turn-direct&pane=citation",
+            f"{base_url}/?lang=en&pane=citation",
             wait_until="networkidle",
             timeout=10000,
         )
@@ -623,10 +616,6 @@ def run_smoke(
                 ("collect", "&page=collecte"),
                 ("review", "&page=revue"),
                 ("evaluation", "&page=evaluation"),
-                ("thread-direct", "&turn=turn-direct"),
-                ("thread-practical", "&turn=turn-practical"),
-                ("thread-refusal", "&turn=turn-refusal"),
-                ("thread-clarify", "&turn=turn-clarify"),
             ]
 
             for lang in locales:
@@ -690,29 +679,10 @@ def run_smoke(
                         btn.click()
                         page.wait_for_timeout(200)
 
-            # 2b. Open the right WorkbenchPane and click through all 5 tabs
-            current_step = "interactive:workbench-tabs"
-            page.goto(
-                f"{base_url}/?lang=en&turn=turn-direct&pane=citation",
-                wait_until="networkidle",
-                timeout=10000,
-            )
-            page.wait_for_timeout(200)
-            for tab_id in ("citation", "timemachine", "comparatif", "preuve", "source"):
-                current_step = f"interactive:workbench-tab-{tab_id}"
-                page.goto(
-                    f"{base_url}/?lang=en&turn=turn-direct&pane={tab_id}",
-                    wait_until="networkidle",
-                    timeout=10000,
-                )
-                page.wait_for_timeout(150)
-
-            # 3. Submit each of the 4 example questions with Enter in the composer
+            # 2b. Submit live questions with Enter in the composer (creates real session turn)
             example_prompts = [
-                "What are the employee's core rights under Law 90-11?",
-                "How did Article 15 read on 12 March 1993?",
-                "Calculate termination notice for 7 years of seniority",
-                "Does Circular 004 override Article 15 of Law 90-11?",
+                "What are the fundamental rights of workers under Law 90-11?",
+                "What does French labour law provide regarding termination?",
             ]
             for idx, prompt in enumerate(example_prompts, start=1):
                 current_step = f"interactive:submit-example-{idx}"
@@ -724,18 +694,43 @@ def run_smoke(
                 if textarea.count() > 0:
                     textarea.fill(prompt)
                     textarea.press("Enter")
-                    page.wait_for_timeout(700)
+                    try:
+                        page.wait_for_selector(
+                            "article[id^='prompt-turn-']", timeout=90000
+                        )
+                    except PlaywrightError as exc:
+                        err = f"[SUBMIT_TIMEOUT @ {current_step}] {exc}"
+                        print(err, file=sys.stderr)
+                        errors.append(err)
+                        continue
+                    page.wait_for_timeout(300)
+                    if check_keys:
+                        for k in find_raw_keys_on_page(page):
+                            hit = f"[RAW_KEY @ {current_step}] {k}"
+                            print(hit, file=sys.stderr)
+                            raw_key_hits.append(hit)
                 else:
                     errors.append(
                         f"[MISSING_TEXTAREA @ {current_step}] No textarea found"
                     )
 
-            # 4. Also test all 4 palette/theme combinations on Home and Thread
+            # 3. Open the right WorkbenchPane and click through all 5 tabs
+            current_step = "interactive:workbench-tabs"
+            for tab_id in ("citation", "timemachine", "comparatif", "preuve", "source"):
+                current_step = f"interactive:workbench-tab-{tab_id}"
+                page.goto(
+                    f"{base_url}/?lang=en&pane={tab_id}",
+                    wait_until="networkidle",
+                    timeout=10000,
+                )
+                page.wait_for_timeout(150)
+
+            # 4. Also test all 4 palette/theme combinations on Home
             for pal in ("neutral", "caramel"):
                 for thm in ("light", "dark"):
                     current_step = f"theme:{pal}-{thm}"
                     page.goto(
-                        f"{base_url}/?lang=en&palette={pal}&theme={thm}&turn=turn-direct",
+                        f"{base_url}/?lang=en&palette={pal}&theme={thm}",
                         wait_until="networkidle",
                         timeout=10000,
                     )
