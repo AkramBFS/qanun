@@ -184,6 +184,7 @@ class AnswerPipeline:
             err, status, summary = exc, "skipped", "not implemented yet"
         except LLMError as exc:
             err, status, summary = exc, "failed", str(exc) or type(exc).__name__
+            data = {"error_type": type(exc).__name__}
         except Exception as exc:
             err, status, summary = exc, "failed", type(exc).__name__
         after = self.deps.gateway.stats()

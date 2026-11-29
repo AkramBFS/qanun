@@ -5,17 +5,22 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_pipeline
+from app.api.deps import get_eval_runner, get_pipeline
 from app.common.config import get_settings
 from app.common.db import connect
 from app.common.migrate import db_init
-from app.common.models import Answer, AskRequest, StageTrace
+from app.common.models import Answer, AskRequest, EvalQuestion, StageTrace
 from app.common.repository import (
+    count_rows,
     insert_article,
     insert_article_version,
     insert_legal_text,
     insert_text_relation,
+    rebuild_fts,
+    save_qa_tests,
 )
+from app.f4_retrieval.bm25 import Bm25Retriever
+from app.f7_eval.runner import EvalRunner
 from app.main import create_app
 
 
@@ -91,13 +96,9 @@ def test_health_unchanged(client: TestClient) -> None:
 
 
 def test_stub_routes_return_501_with_exact_detail(client: TestClient) -> None:
-    """Verify remaining four contract endpoints respond 501 with 'not implemented yet'."""
+    """Verify remaining three contract endpoints respond 501 with 'not implemented yet'."""
     responses = [
         client.get("/api/graph", params={"ref_key": "fake-law"}),
-        client.post(
-            "/api/eval/run",
-            json={"config": {"name": "fake-run", "retriever": "bm25"}, "store": True},
-        ),
         client.get("/api/review/items", params={"kind": "relation"}),
         client.post(
             "/api/review/relation/1",
@@ -107,6 +108,85 @@ def test_stub_routes_return_501_with_exact_detail(client: TestClient) -> None:
     for resp in responses:
         assert resp.status_code == 501
         assert resp.json() == {"detail": "not implemented yet"}
+
+
+def test_eval_run_endpoint_200_store_and_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify POST /api/eval/run runs dev evaluation, stores optionally, and validates errors."""
+    missing_db = tmp_path / "missing.sqlite"
+    monkeypatch.setenv("DB_PATH", str(missing_db))
+    get_settings.cache_clear()
+    try:
+        app = create_app()
+        tc = TestClient(app)
+        resp_503 = tc.post(
+            "/api/eval/run",
+            json={"config": {"name": "r", "retriever": "bm25"}, "store": True},
+        )
+        assert resp_503.status_code == 503
+
+        empty_db = tmp_path / "empty.sqlite"
+        db_init(empty_db)
+        monkeypatch.setenv("DB_PATH", str(empty_db))
+        get_settings.cache_clear()
+        resp_400 = tc.post(
+            "/api/eval/run",
+            json={"config": {"name": "r", "retriever": "bm25"}, "store": True},
+        )
+        assert resp_400.status_code == 400
+        assert "no evaluation questions" in resp_400.json()["detail"]
+
+        db_file = _build_article_db(tmp_path)
+        conn = connect(db_file)
+        try:
+            with conn:
+                rebuild_fts(conn)
+                q = EvalQuestion(
+                    external_id="Q-API-1",
+                    question="v2",
+                    language="fr",
+                    level="direct",
+                    split="dev",
+                    expected_article_refs=["fake-law#33"],
+                )
+                save_qa_tests(conn, [(q, q.expected_article_refs)])
+        finally:
+            conn.close()
+
+        app.dependency_overrides[get_eval_runner] = lambda: EvalRunner(
+            db_file, {"bm25": Bm25Retriever(db_file)}
+        )
+        no_store = tc.post(
+            "/api/eval/run",
+            json={"config": {"name": "api-no-store", "retriever": "bm25"}, "store": False},
+        )
+        assert no_store.status_code == 200
+        assert no_store.json()["run_id"] is None
+        assert no_store.json()["summary"]["hit_at_1"] == 1.0
+
+        stored = tc.post(
+            "/api/eval/run",
+            json={"config": {"name": "api-stored", "retriever": "bm25"}, "store": True},
+        )
+        assert stored.status_code == 200
+        assert stored.json()["run_id"] == 1
+
+        bad_ret = tc.post(
+            "/api/eval/run",
+            json={"config": {"name": "bad", "retriever": "dense"}, "store": False},
+        )
+        assert bad_ret.status_code == 400
+
+        conn = connect(db_file)
+        try:
+            assert count_rows(conn, "qa_run") == 1
+            assert count_rows(conn, "qa_result") == 1
+        finally:
+            conn.close()
+    finally:
+        app.dependency_overrides.clear()
+        get_settings.cache_clear()
 
 
 def test_ask_endpoint_200_debug_and_422() -> None:
