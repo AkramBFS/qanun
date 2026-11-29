@@ -6,38 +6,118 @@ import {
   StatusPill,
   Callout,
   EmptyState,
+  LoadingState,
+  ErrorState,
 } from '../primitives/Primitives'
 import { useLocale } from '../../i18n'
 import { formatRefKeyLabel, parseArticleRef } from '../../api/client'
 
-// @feature F6.2  CitationTab - official article citation reader with version selector, OCR notice, and exact paragraph highlight
+function HighlightedParagraph({ text, quote }) {
+  if (!quote || !text) return text
+  const q = quote.trim()
+  if (!q) return text
+  const idx = text.indexOf(q)
+  if (idx === -1) return text
+  return (
+    <>
+      {text.slice(0, idx)}
+      <mark className="bg-[var(--accent-wash)] text-[var(--text-1)] px-1 py-0.5 rounded-[4px]">
+        {text.slice(idx, idx + q.length)}
+      </mark>
+      {text.slice(idx + q.length)}
+    </>
+  )
+}
+
+// @feature F6.2  CitationTab - official article citation reader with real versions, relations, and verbatim quote highlight
 // @tests   frontend/tests/WorkbenchTabs.test.jsx
 // @demo    npm run dev
 export function CitationTab({
   article,
+  loading = false,
+  error = null,
+  onRetry,
   selectedVersionId,
   onSelectVersion,
   onSwitchTab,
+  onOpenArticleRef,
 }) {
-  const { t, localize } = useLocale()
+  /**
+   * Display full text, versions, introducing source, and normative relations for the selected article.
+   *
+   * Example:
+   *   <CitationTab article={citationView} onSelectVersion={setVersionId} />
+   */
+  const { t } = useLocale()
   const [copiedId, setCopiedId] = useState(null)
 
-  if (!article) {
+  if (loading) {
     return (
-      <div className="p-6 text-center text-[13.5px] text-[var(--text-3)]">
-        {t('workbench.citation.selectHint')}
+      <div className="p-5">
+        <LoadingState />
       </div>
     )
   }
 
-  const versions = article.versions || []
+  if (error) {
+    return (
+      <div className="p-5">
+        <ErrorState body={error.message || String(error)} onRetry={onRetry} />
+      </div>
+    )
+  }
+
+  const versions = article?.versions || []
   const currentVersion =
-    versions.find((v) => (v.version_id || v.id) === selectedVersionId) ||
-    versions[versions.length - 1] ||
-    versions[0]
+    (selectedVersionId
+      ? versions.find((v) => v.version_id === selectedVersionId)
+      : null) ||
+    article?.currentVersion ||
+    null
+  if (!article || !currentVersion) {
+    return (
+      <div className="p-5">
+        <EmptyState
+          icon="citation"
+          title={t('workbench.citation.emptyTitle')}
+          body={t('workbench.citation.emptyBody')}
+        />
+      </div>
+    )
+  }
+
+  const paragraphs = article.paragraphs || []
+  const introducing = article.getIntroducingInfo
+    ? article.getIntroducingInfo(currentVersion)
+    : null
+  const isSuperseded = Boolean(
+    currentVersion.is_abrogated_marker ||
+      currentVersion.valid_to ||
+      (article.latestVersion &&
+        article.latestVersion.version_id !== currentVersion.version_id)
+  )
+  const isAbrogated = Boolean(currentVersion.is_abrogated_marker || currentVersion.abrogated_on)
+  const pillStatus = isAbrogated
+    ? 'abroge'
+    : currentVersion.valid_to
+      ? 'remplace'
+      : 'en_vigueur'
+  const pillLabel = isAbrogated
+    ? `${t('status.abroge')}${currentVersion.abrogated_on ? ` (${currentVersion.abrogated_on})` : ''}`
+    : currentVersion.valid_to
+      ? `${t('status.remplace')} (${currentVersion.valid_from || '—'} → ${currentVersion.valid_to})`
+      : `${t('status.en_vigueur')} (${currentVersion.valid_from || '—'} → ${t('common.today').toLowerCase()})`
+
+  const joMeta = [
+    article.joYear ? `JO ${article.joYear}` : null,
+    article.joNumber ? `n° ${article.joNumber}` : null,
+    currentVersion.page_start ? `p. ${currentVersion.page_start}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   const copyRef = () => {
-    const refText = `${localize(article.text_short)}, Art. ${article.number} (${currentVersion?.version_label})`
+    const refText = `${article.textTitle}, art. ${article.number} (${currentVersion.valid_from || '—'} → ${currentVersion.valid_to || t('answer.inForce')})`
     if (navigator?.clipboard?.writeText) {
       navigator.clipboard.writeText(refText)
     }
@@ -46,7 +126,7 @@ export function CitationTab({
   }
 
   const copyQuote = () => {
-    const qText = (currentVersion?.paragraphs || []).join('\n\n')
+    const qText = article.highlightQuote || paragraphs.join('\n\n')
     if (navigator?.clipboard?.writeText) {
       navigator.clipboard.writeText(qText)
     }
@@ -54,77 +134,90 @@ export function CitationTab({
     setTimeout(() => setCopiedId(null), 1400)
   }
 
-  const statusLabel =
-    currentVersion?.status === 'en_vigueur'
-      ? `${t('status.en_vigueur')} (${currentVersion.valid_from} → ${t('common.today').toLowerCase()})`
-      : currentVersion?.status === 'remplace'
-        ? `${t('status.remplace')} (${currentVersion.valid_from} → ${currentVersion.valid_to})`
-        : `${t('status.abroge')} (${currentVersion?.valid_to})`
+  const langBadge =
+    currentVersion.language === 'ar' ? 'AR' : t('common.sourceTextFr')
 
   return (
     <div className="p-5 space-y-5">
-      {/* Header: rank dot, full official title, breadcrumb */}
+      {/* Header: rank dot, text title, JO ref, heading breadcrumb */}
       <div className="space-y-2 border-b border-[var(--hairline)] pb-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="inline-flex items-center gap-2">
+          <div className="inline-flex items-center gap-2 min-w-0">
             <RankDot rank={article.rank || 2} />
-            <span className="text-[12.5px] font-medium text-[var(--text-2)]">
-              {localize(article.text_short)} · JO n° {currentVersion?.jo_number}, p.{' '}
-              {currentVersion?.jo_page}
+            <span className="text-[12.5px] font-medium text-[var(--text-2)] truncate">
+              {article.textTitle}
+              {joMeta ? ` · ${joMeta}` : ''}
             </span>
           </div>
           <span className="px-2 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-medium text-[var(--text-3)]">
-            {t('common.sourceTextFr')}
+            {langBadge}
           </span>
         </div>
 
         <h3 className="font-serif-law text-[22px] leading-[28px] text-[var(--text-1)]">
-          Article {article.number} — {localize(article.title)}
+          Article {article.number}
         </h3>
 
-        <div className="text-[12px] text-[var(--text-3)]">
-          {localize(article.hierarchy_breadcrumb || article.breadcrumb)}
-        </div>
+        {currentVersion.heading_path && (
+          <div className="text-[12px] text-[var(--text-3)]">
+            {currentVersion.heading_path}
+          </div>
+        )}
 
         {/* Version Selector Pill + Validity Ribbon */}
         <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
-          <div className="inline-flex items-center gap-1 rounded-[8px] p-0.5 bg-[var(--sunken)] border border-[var(--hairline)]">
-            {versions.map((v) => {
-              const vId = v.version_id || v.id
-              const curId = currentVersion?.version_id || currentVersion?.id
-              const active = vId === curId
+          <div className="inline-flex items-center gap-1 rounded-[8px] p-0.5 bg-[var(--sunken)] border border-[var(--hairline)] flex-wrap">
+            {versions.map((v, idx) => {
+              const active = v.version_id === currentVersion.version_id
               return (
                 <button
-                  key={vId}
+                  key={v.version_id}
                   type="button"
-                  onClick={() => onSelectVersion && onSelectVersion(vId)}
+                  onClick={() => onSelectVersion && onSelectVersion(v.version_id)}
                   className={`px-2.5 py-1 rounded-[6px] text-[12px] font-mono-code transition-colors cursor-pointer ${
                     active
                       ? 'bg-[var(--raised)] text-[var(--text-1)] font-semibold border border-[var(--hairline)]'
                       : 'text-[var(--text-2)] hover:text-[var(--text-1)]'
                   }`}
                 >
-                  {v.version_label}
+                  v{idx + 1} · {v.valid_from || '—'}
                 </button>
               )
             })}
           </div>
 
-          <StatusPill
-            status={currentVersion?.status || 'en_vigueur'}
-            label={statusLabel}
-          />
+          <StatusPill status={pillStatus} label={pillLabel} />
         </div>
       </div>
 
-      {/* Conditional OCR Notice Banner (E01) */}
-      {currentVersion?.ocr_notice && (
+      {/* Superseded / Abrogated Warning Banner */}
+      {isSuperseded && (
+        <Callout
+          type="warning"
+          label={t('workbench.citation.supersededTitle')}
+          body={t('workbench.citation.supersededBody')}
+          actionLabel={t('answer.viewInTimeMachine')}
+          onAction={() => onSwitchTab && onSwitchTab('timemachine')}
+        />
+      )}
+
+      {/* Consolidated Snapshot Note */}
+      {currentVersion.snapshot_not_before && (
+        <Callout
+          type="info"
+          label={t('callout.note')}
+          body={t('workbench.citation.snapshotNote', {
+            date: currentVersion.snapshot_not_before,
+          })}
+        />
+      )}
+
+      {/* Conditional OCR Notice Banner */}
+      {(article.extractionMethod || '').toLowerCase().includes('ocr') && (
         <div className="rounded-[10px] bg-[var(--ambre-wash)] border border-[var(--ambre-border)] px-3.5 py-2.5 flex items-center justify-between gap-3 text-[12.5px] text-[var(--ambre)]">
           <div className="flex items-center gap-2">
             <Icon name="ocr-scan" size={16} />
-            <span>
-              {t('workbench.citation.ocrNotice')} ({currentVersion.ocr_confidence} %).
-            </span>
+            <span>{t('workbench.citation.ocrNotice')}</span>
           </div>
           <button
             type="button"
@@ -136,58 +229,104 @@ export function CitationTab({
         </div>
       )}
 
-      {/* Body: Newsreader 17px/28px with paragraph numbers (1., 2., ...) and cited highlight */}
-      <div className="space-y-3 py-1" lang="fr">
-        {(currentVersion?.paragraphs || []).map((para, idx) => {
-          const isCited = idx === 0
+      {/* Article Body */}
+      <div className="space-y-3 py-1">
+        {paragraphs.map((para, idx) => {
+          const hasHighlight =
+            article.highlightQuote && para.includes(article.highlightQuote.trim())
           return (
             <div
               key={idx}
-              className={`relative ps-8 pe-3 py-2.5 rounded-[6px] transition-colors ${
-                isCited
+              className={`relative ps-8 pe-3 py-2 rounded-[6px] transition-colors ${
+                hasHighlight
                   ? 'bg-[var(--accent-wash-subtle)] border-s-2 border-[var(--accent)]'
                   : ''
               }`}
             >
-              <span className="absolute start-2 top-3 font-mono-code text-[11px] text-[var(--text-3)] select-none">
+              <span className="absolute start-2 top-2.5 font-mono-code text-[11px] text-[var(--text-3)] select-none">
                 {idx + 1}.
               </span>
               <p className="font-serif-law text-[17px] leading-[28px] text-[var(--text-1)]">
-                {para}
+                <HighlightedParagraph text={para} quote={article.highlightQuote} />
               </p>
             </div>
           )
         })}
       </div>
 
-      {/* Relations Strip */}
-      <div className="rounded-[10px] bg-[var(--sunken)] border border-[var(--hairline)] p-3.5 space-y-2">
+      {/* Introducing Text & Relations Strip */}
+      <div className="rounded-[10px] bg-[var(--sunken)] border border-[var(--hairline)] p-3.5 space-y-2.5">
         <div className="small-caps-label">{t('workbench.citation.textRelations')}</div>
-        <div className="text-[12.5px] text-[var(--text-2)]">
-          {t('workbench.citation.introducedBy')} : <strong>{localize(currentVersion?.introduced_by)}</strong>
+        {introducing && (
+          <div className="text-[12.5px] text-[var(--text-2)]">
+            {t('workbench.citation.introducedBy')}{' '}
+            <strong>{introducing.label}</strong>
+            {introducing.effectiveDate ? ` (${introducing.effectiveDate})` : ''}
+          </div>
+        )}
+        <div className="text-[12px] text-[var(--text-3)] flex flex-wrap gap-3">
+          <span>
+            {t('workbench.citation.versionKind')}: <strong>{currentVersion.version_kind}</strong>
+          </span>
+          <span>
+            {t('panel.validityPeriod')}:{' '}
+            <strong>
+              {currentVersion.valid_from || '—'} → {currentVersion.valid_to || t('answer.inForce')}
+            </strong>
+          </span>
         </div>
-        <div className="flex flex-wrap gap-2 pt-1">
-          {(article.relations || []).map((rel) => (
-            <div
-              key={rel.id}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[var(--raised)] border border-[var(--hairline)] text-[12px]"
-            >
-              <span className="font-mono-code font-medium text-[var(--ardoise)]">
-                {rel.type}
-              </span>
-              <span className="text-[var(--text-1)]">{localize(rel.source_text)}</span>
-              <span className="text-[var(--text-3)]">({rel.effective_date})</span>
-              <Icon
-                name="seal-verified"
-                size={12}
-                filled={rel.validated}
-                className={
-                  rel.validated ? 'text-[var(--accent)]' : 'text-[var(--ambre)]'
-                }
-              />
-            </div>
-          ))}
-        </div>
+
+        {(article.relations || []).length === 0 ? (
+          <p className="text-[12px] text-[var(--text-3)] italic">
+            {t('workbench.citation.noRelations')}
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {article.relations.map((rel) => {
+              const targetRef =
+                rel.to_article_ref ||
+                (rel.from_ref_key && rel.from_ref_key !== article.refKey
+                  ? null
+                  : null)
+              const labelText =
+                rel.from_ref_key === article.refKey
+                  ? rel.to_article_ref || formatRefKeyLabel(rel.to_ref_key)
+                  : formatRefKeyLabel(rel.from_ref_key)
+              return (
+                <div
+                  key={rel.id}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[var(--raised)] border border-[var(--hairline)] text-[12px]"
+                >
+                  <span className="font-mono-code font-medium text-[var(--ardoise)]">
+                    {rel.relation_type}
+                  </span>
+                  {targetRef && onOpenArticleRef ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenArticleRef(targetRef)}
+                      className="text-[var(--accent)] hover:underline cursor-pointer"
+                    >
+                      {labelText}
+                    </button>
+                  ) : (
+                    <span className="text-[var(--text-1)]">{labelText}</span>
+                  )}
+                  {rel.effective_date && (
+                    <span className="text-[var(--text-3)]">({rel.effective_date})</span>
+                  )}
+                  <Icon
+                    name="seal-verified"
+                    size={12}
+                    filled={rel.status === 'verified'}
+                    className={
+                      rel.status === 'verified' ? 'text-[var(--accent)]' : 'text-[var(--ambre)]'
+                    }
+                  />
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       {/* Footer Actions */}
@@ -217,6 +356,17 @@ export function CitationTab({
                 : t('workbench.citation.copyQuote')}
             </span>
           </button>
+          {article.sourceUrl && (
+            <a
+              href={article.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-secondary h-8 px-2.5 text-[12px] inline-flex items-center gap-1.5"
+            >
+              <Icon name="source-page" size={13} />
+              <span>{t('workbench.citation.openSourceUrl')}</span>
+            </a>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -253,7 +403,17 @@ export function TimeMachineTab({ article, onSwitchTab }) {
   const [customDate, setCustomDate] = useState('1993-03-12')
   const [specialState, setSpecialState] = useState('normal') // 'normal' | 'before_pub' (E06) | 'after_abrog' (E16)
 
-  if (!article) return null
+  if (!article || versions.length === 0) {
+    return (
+      <div className="p-5">
+        <EmptyState
+          icon="clock-history"
+          title={t('workbench.citation.emptyTitle')}
+          body={t('workbench.timeMachine.emptyBody')}
+        />
+      </div>
+    )
+  }
 
   const activeVer = versions[selectedIdx] || versions[0]
   const prevVer = selectedIdx > 0 ? versions[selectedIdx - 1] : null
@@ -488,7 +648,17 @@ export function ComparatifTab({ article }) {
   const [viewMode, setViewMode] = useState('inline') // 'inline' | 'side-by-side'
   const [expandedUnchanged, setExpandedUnchanged] = useState(false)
 
-  if (!article) return null
+  if (!article || versions.length === 0) {
+    return (
+      <div className="p-5">
+        <EmptyState
+          icon="clock-history"
+          title={t('workbench.citation.emptyTitle')}
+          body={t('workbench.timeMachine.emptyBody')}
+        />
+      </div>
+    )
+  }
 
   const leftVer = versions[leftIdx] || versions[0]
   const rightVer = versions[rightIdx] || versions[versions.length - 1]
@@ -890,89 +1060,121 @@ export function PreuveTab({
   )
 }
 
-// @feature F1.3  PageSourceTab - JORADP facsimile viewer with highlighted article bounding box and zoom controls
+// @feature F1.3  PageSourceTab - real JORADP document provenance, extraction metadata, SHA-256 and source URL
 // @tests   frontend/tests/WorkbenchTabs.test.jsx
 // @demo    npm run dev
-export function PageSourceTab({ article }) {
-  const { t, localize } = useLocale()
-  const [zoom, setZoom] = useState(100)
-  const ver = article?.versions?.[article.versions.length - 1]
+export function PageSourceTab({ article, loading = false, error = null, onRetry }) {
+  /**
+   * Display real Official Gazette source metadata, SHA-256 checksum, and external JORADP PDF link.
+   *
+   * Example:
+   *   <PageSourceTab article={citationView} />
+   */
+  const { t } = useLocale()
+
+  if (loading) {
+    return (
+      <div className="p-5">
+        <LoadingState />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="p-5">
+        <ErrorState body={error.message || String(error)} onRetry={onRetry} />
+      </div>
+    )
+  }
+
+  const ver = article?.currentVersion || article?.versions?.[article.versions.length - 1]
+  if (!article || !ver) {
+    return (
+      <div className="p-5">
+        <EmptyState
+          icon="source-page"
+          title={t('workbench.source.emptyTitle')}
+          body={t('workbench.source.emptyBody')}
+        />
+      </div>
+    )
+  }
+
+  const pagesLabel =
+    ver.page_start && ver.page_end && ver.page_end !== ver.page_start
+      ? `${ver.page_start}–${ver.page_end}`
+      : ver.page_start
+        ? `${ver.page_start}`
+        : article.pageCount
+          ? `${article.pageCount} p.`
+          : '—'
 
   return (
-    <div className="p-5 space-y-4">
-      <div className="flex items-center justify-between border-b border-[var(--hairline)] pb-3">
-        <div>
-          <div className="small-caps-label">{t('workbench.source.header')}</div>
-          <div className="text-[13.5px] font-medium text-[var(--text-1)]">
-            Journal officiel n° {ver?.jo_number || '‹17›'} — Page {ver?.jo_page || '‹488›'}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.max(75, z - 25))}
-            className="btn-secondary w-7 h-7 p-0 text-[13px]"
-          >
-            −
-          </button>
-          <span className="px-2 font-mono-code text-[12px] tabular-nums">{zoom}%</span>
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.min(150, z + 25))}
-            className="btn-secondary w-7 h-7 p-0 text-[13px]"
-          >
-            +
-          </button>
+    <div className="p-5 space-y-5">
+      <div className="border-b border-[var(--hairline)] pb-3 space-y-1">
+        <div className="small-caps-label">{t('workbench.source.header')}</div>
+        <h3 className="font-serif-law text-[20px] leading-[26px] text-[var(--text-1)]">
+          {article.textTitle} — Article {article.number}
+        </h3>
+        <div className="text-[12.5px] text-[var(--text-2)]">
+          {t('workbench.source.gazetteSubtitle')}
         </div>
       </div>
 
-      {/* Stylized Official Gazette Page Facsimile */}
-      <div
-        style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}
-        className="rounded-[8px] bg-[var(--raised)] border border-[var(--hairline)] p-6 space-y-4 shadow-sm transition-transform"
-        lang="fr"
-      >
-        <div className="text-center border-b-2 border-[var(--text-1)] pb-3 space-y-0.5">
-          <div className="font-serif-law text-[11px] tracking-widest uppercase text-[var(--text-3)]">
-            {t('workbench.source.gazetteTitle')}
-          </div>
-          <div className="font-serif-law text-[16px] font-bold text-[var(--text-1)]">
-            {t('workbench.source.gazetteSubtitle')}
-          </div>
-          <div className="text-[11px] text-[var(--text-3)]">
-            Spécimen synthétique FAUX · N° {ver?.jo_number || '‹17›'} · Page{' '}
-            {ver?.jo_page || '‹488›'}
-          </div>
+      {/* Provenance metadata grid */}
+      <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-4 space-y-3 text-[13px]">
+        <div className="flex items-start justify-between gap-3">
+          <span className="text-[var(--text-3)]">{t('workbench.source.documentTitle')}</span>
+          <span className="font-medium text-[var(--text-1)] text-end">
+            {article.sourceDocumentTitle || article.textTitle}
+          </span>
         </div>
-
-        <div className="grid grid-cols-2 gap-4 font-serif-law text-[12.5px] leading-[19px] text-[var(--text-2)]">
-          <div className="space-y-2 border-e border-[var(--hairline)] pe-3">
-            <div className="font-bold text-[var(--text-1)]">
-              {localize(article?.text_title || article?.text_short) || 'Loi n° ‹90-11›'}
-            </div>
-            <p>
-              Article ‹précédent›. — Dispositions générales relatives au cadre
-              réglementaire ‹texte synthétique de démonstration›.
-            </p>
-            {/* Highlighted Bounding Box for the cited article */}
-            <div className="p-2.5 rounded-[4px] bg-[var(--accent-wash-subtle)] border-2 border-[var(--accent)] text-[var(--text-1)] space-y-1">
-              <div className="font-bold text-[var(--accent)]">
-                Art. {article?.number || '‹N›'}. — ({ver?.version_label})
-              </div>
-              <p>{(ver?.paragraphs || [])[0]}</p>
-            </div>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[var(--text-3)]">{t('workbench.source.pagesRange')}</span>
+          <span className="font-mono-code text-[var(--text-1)] tabular-nums">
+            {article.joYear ? `JO ${article.joYear}` : ''}
+            {article.joNumber ? ` n° ${article.joNumber}` : ''} · p. {pagesLabel}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[var(--text-3)]">{t('workbench.source.extractionLabel')}</span>
+          <span className="font-mono-code text-[var(--text-1)]">
+            {article.extractionMethod || '—'}
+          </span>
+        </div>
+        <div className="flex items-start justify-between gap-3">
+          <span className="text-[var(--text-3)]">{t('workbench.source.shaLabel')}</span>
+          <code className="font-mono-code text-[11.5px] text-[var(--text-2)] break-all text-end">
+            {article.sha256 || '—'}
+          </code>
+        </div>
+        {article.sourceUrl && (
+          <div className="pt-2 border-t border-[var(--hairline)] flex items-center justify-between gap-3">
+            <span className="text-[var(--text-3)]">{t('workbench.source.urlLabel')}</span>
+            <a
+              href={article.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[var(--accent)] hover:underline font-medium truncate max-w-[320px]"
+            >
+              {article.sourceUrl}
+            </a>
           </div>
+        )}
+      </div>
 
-          <div className="space-y-2 ps-1">
-            <p>{(ver?.paragraphs || [])[1] || 'Suite des alinéas officiels…'}</p>
-            <p className="text-[var(--text-3)]">
-              Art. ‹suivant›. — Modalités d&apos;application fixées par voie
-              réglementaire conformément aux textes en vigueur.
-            </p>
-          </div>
+      {/* Extracted article excerpt as recorded from the JORADP source */}
+      <div className="rounded-[10px] bg-[var(--sunken)] border border-[var(--hairline)] p-4 space-y-2">
+        <div className="small-caps-label">{t('panel.fullText')}</div>
+        <div className="space-y-2 font-serif-law text-[15px] leading-[24px] text-[var(--text-1)]">
+          {(article.paragraphs || []).map((para, idx) => (
+            <p key={idx}>{para}</p>
+          ))}
         </div>
       </div>
+
+      <Callout type="info" label={t('callout.note')} body={t('workbench.source.facsimileNotice')} />
     </div>
   )
 }

@@ -1,6 +1,14 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { ApiError, askQuestion, getHealth, listTexts } from '../api/client'
-import { answerToTurn } from '../api/adapters'
+import {
+  ApiError,
+  askQuestion,
+  getArticleDetail,
+  getHealth,
+  getTextDetail,
+  listTexts,
+  parseArticleRef,
+} from '../api/client'
+import { answerToTurn, buildCitationView } from '../api/adapters'
 import fakeCorpus from '../../../data/fixtures/fake_ui_corpus.json'
 import fakeAtelierData from '../../../data/fixtures/fake_ui_atelier.json'
 
@@ -292,8 +300,47 @@ function HomeWorkspace() {
     'preuve',
   ])
   const [activeTabId, setActiveTabId] = useState(initialPane || 'citation')
-  const [selectedArtId, setSelectedArtId] = useState('fake-art-1')
-  const [selectedVersionId, setSelectedVersionId] = useState('fake-ver-1-v3')
+  const [selectedArticleRef, setSelectedArticleRef] = useState(null)
+  const [selectedVersionId, setSelectedVersionId] = useState(null)
+  const [highlightQuote, setHighlightQuote] = useState('')
+  const [comparePreset, setComparePreset] = useState(null)
+  const [articleDetail, setArticleDetail] = useState(null)
+  const [articleTextDetail, setArticleTextDetail] = useState(null)
+  const [articleLoading, setArticleLoading] = useState(false)
+  const [articleError, setArticleError] = useState(null)
+  const [articleFetchNonce, setArticleFetchNonce] = useState(0)
+  const textDetailCacheRef = useRef({})
+
+  useEffect(() => {
+    const parsed = parseArticleRef(selectedArticleRef)
+    if (!parsed) return
+    const controller = new AbortController()
+    const { refKey, number } = parsed
+    const cachedText = textDetailCacheRef.current[refKey]
+
+    Promise.all([
+      getArticleDetail(refKey, number, { signal: controller.signal }),
+      cachedText
+        ? Promise.resolve(cachedText)
+        : getTextDetail(refKey, { signal: controller.signal }).catch(() => null),
+    ])
+      .then(([detail, txtDetail]) => {
+        if (txtDetail) {
+          textDetailCacheRef.current[refKey] = txtDetail
+        }
+        setArticleDetail(detail)
+        setArticleTextDetail(txtDetail)
+        setArticleError(null)
+        setArticleLoading(false)
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return
+        setArticleError(err)
+        setArticleLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [selectedArticleRef, articleFetchNonce])
 
   const handleNewQuestion = useCallback(() => {
     if (askAbortRef.current) {
@@ -546,9 +593,18 @@ function HomeWorkspace() {
   }
 
   const handleOpenPaneTab = (tabId, opts = {}) => {
-    if (opts.artId) setSelectedArtId(opts.artId)
-    if (opts.ref) setSelectedArtId(opts.ref)
-    if (opts.versionId !== undefined) setSelectedVersionId(opts.versionId)
+    const nextRef = opts.ref || opts.artId || null
+    if (nextRef && parseArticleRef(nextRef)) {
+      if (nextRef !== selectedArticleRef) {
+        setSelectedArticleRef(nextRef)
+        setArticleLoading(true)
+        setArticleError(null)
+      }
+      setSelectedVersionId(opts.versionId ?? null)
+      setHighlightQuote(opts.highlightQuote || '')
+    } else if (opts.versionId !== undefined) {
+      setSelectedVersionId(opts.versionId)
+    }
     if (opts.claimMarker !== undefined) setActiveClaimMarker(opts.claimMarker)
     if (!openTabs.includes(tabId)) {
       setOpenTabs((prev) => [...prev, tabId])
@@ -572,9 +628,12 @@ function HomeWorkspace() {
     .map((id) => turnsMap[id])
     .filter(Boolean)
   const currentPrimaryTurn = activeTurns[activeTurns.length - 1] || null
-  const currentArticle =
-    (fakeCorpus.articles || []).find((a) => a.id === selectedArtId) ||
-    fakeCorpus.articles[0]
+  const currentArticle = buildCitationView(
+    articleDetail,
+    articleTextDetail,
+    selectedVersionId,
+    highlightQuote
+  )
 
   const handleExportAction = (kind) => {
     if (kind === 'pdf') {
@@ -1037,8 +1096,25 @@ function HomeWorkspace() {
           onSelectTab={setActiveTabId}
           onCloseTab={handleCloseTab}
           article={currentArticle}
+          articleLoading={articleLoading}
+          articleError={articleError}
+          onRetryArticle={() => {
+            if (selectedArticleRef) {
+              setArticleLoading(true)
+              setArticleError(null)
+              setArticleFetchNonce((n) => n + 1)
+            }
+          }}
           selectedVersionId={selectedVersionId}
           onSelectVersion={setSelectedVersionId}
+          onOpenArticleRef={(ref, opts = {}) =>
+            handleOpenPaneTab('citation', { ref, ...opts })
+          }
+          onCompareVersions={({ fromVersionId, toVersionId }) => {
+            setComparePreset({ fromVersionId, toVersionId })
+            handleOpenPaneTab('comparatif')
+          }}
+          comparePreset={comparePreset}
           turn={currentPrimaryTurn}
           activeClaimMarker={activeClaimMarker}
           onSelectClaimMarker={setActiveClaimMarker}
