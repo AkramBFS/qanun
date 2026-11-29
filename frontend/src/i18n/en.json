@@ -744,5 +744,19 @@
   "workbench.compare.singleVersionTitle": "Single version in corpus",
   "workbench.compare.singleVersionBody": "Only one version exists for this article in the local database (effective since {date}).",
   "workbench.compare.statsSummary": "+{inserted} word(s) added · -{deleted} word(s) removed",
-  "workbench.compare.sameVersionHint": "Choose two different versions above to display textual changes."
+  "workbench.compare.sameVersionHint": "Choose two different versions above to display textual changes.",
+  "library.allLanguages": "All languages",
+  "library.langFr": "French",
+  "library.langAr": "Arabic",
+  "library.inForceCount": "{count} in force",
+  "library.consolidatedBadge": "Consolidated",
+  "library.emptyCorpusTitle": "No texts in corpus",
+  "library.emptyCorpusBody": "No official legal texts have been indexed in the database yet.",
+  "library.noArticlesInText": "No segmented articles stored for this text yet.",
+  "library.selectArticleHint": "Select an article from the table of contents to read its text and timeline.",
+  "library.filterArticlesPlaceholder": "Filter articles…",
+  "library.structuralOutline": "Structure",
+  "library.sourceDocLabel": "Source document",
+  "library.openPdfLink": "Open source PDF",
+  "library.snapshotFrom": "Snapshot from {date}"
 }

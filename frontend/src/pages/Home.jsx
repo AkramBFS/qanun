@@ -9,7 +9,6 @@ import {
   parseArticleRef,
 } from '../api/client'
 import { answerToTurn, buildCitationView } from '../api/adapters'
-import fakeCorpus from '../../../data/fixtures/fake_ui_corpus.json'
 import fakeAtelierData from '../../../data/fixtures/fake_ui_atelier.json'
 
 import { LocaleProvider } from '../i18n/LocaleProvider'
@@ -157,6 +156,7 @@ function HomeWorkspace() {
   const [activePage, setActivePage] = useState(
     validPages.includes(initialPage) ? initialPage : 'ask'
   )
+  const [libraryInitialTextRefKey, setLibraryInitialTextRefKey] = useState(null)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
 
   useEffect(() => {
@@ -1046,16 +1046,22 @@ function HomeWorkspace() {
 
               {activePage === 'bibliotheque' && (
                 <BibliothequePage
-                  corpusTexts={fakeCorpus.texts}
-                  articles={fakeCorpus.articles}
+                  key={libraryInitialTextRefKey || 'index'}
+                  initialTextRefKey={libraryInitialTextRefKey}
                   onOpenPaneTab={handleOpenPaneTab}
+                  onCompareVersions={({ fromVersionId, toVersionId }, ref) => {
+                    setComparePreset({ fromVersionId, toVersionId })
+                    handleOpenPaneTab('comparatif', ref ? { ref } : {})
+                  }}
                 />
               )}
 
               {activePage === 'graphe' && (
                 <GraphePage
-                  graphData={fakeCorpus.graph}
-                  onOpenBibliotheque={() => setActivePage('bibliotheque')}
+                  onOpenBibliotheque={(refKey) => {
+                    setLibraryInitialTextRefKey(refKey || null)
+                    setActivePage('bibliotheque')
+                  }}
                   routeKey={routeKey}
                 />
               )}
@@ -1128,12 +1134,17 @@ function HomeWorkspace() {
         onClose={() => setCommandPaletteOpen(false)}
         questions={starterQuestions}
         recents={recents}
-        articles={fakeCorpus.articles}
         texts={liveTexts}
         onSelectTurn={handleSelectTurn}
         onSelectQuestion={(dq) => submitPrompt(dq.prompt, dq.asOf || null)}
-        onOpenCitation={(artId) => handleOpenPaneTab('citation', { artId })}
-        onSelectPage={(p) => setActivePage(p)}
+        onOpenText={(refKey) => {
+          setLibraryInitialTextRefKey(refKey)
+          setActivePage('bibliotheque')
+        }}
+        onSelectPage={(p) => {
+          if (p === 'bibliotheque') setLibraryInitialTextRefKey(null)
+          setActivePage(p)
+        }}
         onToggleTheme={() =>
           handleSetThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark')
         }

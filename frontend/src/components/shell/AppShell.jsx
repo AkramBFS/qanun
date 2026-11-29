@@ -909,6 +909,7 @@ export function CommandPalette({
   texts = [],
   onSelectTurn,
   onSelectQuestion,
+  onOpenText,
   onOpenCitation,
   onSelectPage,
   onToggleTheme,
@@ -1019,44 +1020,50 @@ export function CommandPalette({
 
           {!historyOnly && (
             <>
-              {/* Articles */}
-              <div>
-                <div className="px-2.5 py-1 small-caps-label">{t('palette.articles')}</div>
-                {matchedArticles.map((art) => (
-                  <button
-                    key={art.id}
-                    type="button"
-                    onClick={() => {
-                      onOpenCitation(art.id)
-                      onClose()
-                    }}
-                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[7px] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <RankDot rank={art.rank} />
-                      <span className="font-medium text-[var(--text-1)] shrink-0">
-                        {formatText(pick(art.text_short))} · art. {art.number}
+              {/* Articles (shown only when article list provided) */}
+              {matchedArticles.length > 0 && (
+                <div>
+                  <div className="px-2.5 py-1 small-caps-label">{t('palette.articles')}</div>
+                  {matchedArticles.map((art) => (
+                    <button
+                      key={art.id}
+                      type="button"
+                      onClick={() => {
+                        onOpenCitation && onOpenCitation(art.id)
+                        onClose()
+                      }}
+                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[7px] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <RankDot rank={art.rank} />
+                        <span className="font-medium text-[var(--text-1)] shrink-0">
+                          {formatText(pick(art.text_short))} · art. {art.number}
+                        </span>
+                        <span className="text-[var(--text-2)] truncate max-w-[240px]">
+                          — {formatText(pick(art.title))}
+                        </span>
                       </span>
-                      <span className="text-[var(--text-2)] truncate max-w-[240px]">
-                        — {formatText(pick(art.title))}
+                      <span className="text-[11px] text-[var(--text-3)] shrink-0 ms-2">
+                        {t('palette.versionsCount', { count: (art.versions || []).length })}
                       </span>
-                    </span>
-                    <span className="text-[11px] text-[var(--text-3)] shrink-0 ms-2">
-                      {t('palette.versionsCount', { count: (art.versions || []).length })}
-                    </span>
-                  </button>
-                ))}
-              </div>
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Texts */}
               <div>
                 <div className="px-2.5 py-1 small-caps-label">{t('palette.texts')}</div>
-                {matchedTexts.slice(0, 4).map((txt) => (
+                {matchedTexts.slice(0, 6).map((txt) => (
                   <button
                     key={txt.ref_key || txt.id}
                     type="button"
                     onClick={() => {
-                      onSelectPage('bibliotheque')
+                      if (onOpenText && txt.ref_key) {
+                        onOpenText(txt.ref_key)
+                      } else {
+                        onSelectPage('bibliotheque')
+                      }
                       onClose()
                     }}
                     className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[7px] hover:bg-[var(--hover-wash)] text-start cursor-pointer"

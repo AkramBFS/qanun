@@ -744,5 +744,19 @@
   "workbench.compare.singleVersionTitle": "Version unique dans le corpus",
   "workbench.compare.singleVersionBody": "Une seule version existe pour cet article dans la base locale (en vigueur depuis le {date}).",
   "workbench.compare.statsSummary": "+{inserted} mot(s) ajouté(s) · -{deleted} mot(s) supprimé(s)",
-  "workbench.compare.sameVersionHint": "Sélectionnez deux versions distinctes ci-dessus pour afficher les différences."
+  "workbench.compare.sameVersionHint": "Sélectionnez deux versions distinctes ci-dessus pour afficher les différences.",
+  "library.allLanguages": "Toutes langues",
+  "library.langFr": "Français",
+  "library.langAr": "Arabe",
+  "library.inForceCount": "{count} en vigueur",
+  "library.consolidatedBadge": "Consolidé",
+  "library.emptyCorpusTitle": "Aucun texte dans le corpus",
+  "library.emptyCorpusBody": "Aucun texte officiel n'est encore indexé dans la base locale.",
+  "library.noArticlesInText": "Aucun article découpé enregistré pour ce texte.",
+  "library.selectArticleHint": "Sélectionnez un article dans la table des matières pour lire son texte et sa chronologie.",
+  "library.filterArticlesPlaceholder": "Filtrer les articles…",
+  "library.structuralOutline": "Structure",
+  "library.sourceDocLabel": "Document source",
+  "library.openPdfLink": "Ouvrir le PDF source",
+  "library.snapshotFrom": "État au {date}"
 }
