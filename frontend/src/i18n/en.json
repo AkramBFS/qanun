@@ -758,5 +758,12 @@
   "library.structuralOutline": "Structure",
   "library.sourceDocLabel": "Source document",
   "library.openPdfLink": "Open source PDF",
-  "library.snapshotFrom": "Snapshot from {date}"
+  "library.snapshotFrom": "Snapshot from {date}",
+  "graph.asOfFilter": "As of:",
+  "graph.clearDate": "Clear",
+  "graph.searchNodePlaceholder": "Filter texts in graph…",
+  "graph.emptyTitle": "No graph nodes match filters",
+  "graph.emptyBody": "No text nodes or relations match the selected filters or date.",
+  "graph.stubBadge": "External stub",
+  "graph.noConnectedEdges": "No connected relations match active filters."
 }

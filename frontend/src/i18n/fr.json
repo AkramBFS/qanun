@@ -758,5 +758,12 @@
   "library.structuralOutline": "Structure",
   "library.sourceDocLabel": "Document source",
   "library.openPdfLink": "Ouvrir le PDF source",
-  "library.snapshotFrom": "État au {date}"
+  "library.snapshotFrom": "État au {date}",
+  "graph.asOfFilter": "À la date :",
+  "graph.clearDate": "Effacer",
+  "graph.searchNodePlaceholder": "Filtrer les textes du graphe…",
+  "graph.emptyTitle": "Aucun nœud à afficher",
+  "graph.emptyBody": "Aucun texte ou relation ne correspond aux filtres ou à la date sélectionnés.",
+  "graph.stubBadge": "Référence externe",
+  "graph.noConnectedEdges": "Aucune relation connectée avec les filtres actifs."
 }
