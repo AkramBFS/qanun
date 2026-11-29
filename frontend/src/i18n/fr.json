@@ -733,5 +733,16 @@
   "workbench.source.urlLabel": "URL source",
   "workbench.source.facsimileNotice": "L'affichage image page par page du PDF scanné n'est pas encore servi par l'API (utilisez le lien JORADP ci-dessus pour consulter le PDF d'origine).",
   "workbench.timeMachine.emptyBody": "Sélectionnez un article depuis une réponse ou la Bibliothèque pour explorer sa chronologie.",
-  "workbench.compare.emptyBody": "Sélectionnez un article pour comparer ses versions."
+  "workbench.timeMachine.replacedOn": "Remplacée le {date}",
+  "workbench.timeMachine.compareWithToday": "Comparer avec la version actuelle →",
+  "workbench.timeMachine.beforeSnapshotTitle": "ANTÉRIEUR À L'ÉTAT CONSOLIDÉ",
+  "workbench.timeMachine.abrogatedBy": "Abrogé par :",
+  "workbench.timeMachine.notFoundTitle": "Aucune version enregistrée à cette date",
+  "workbench.timeMachine.pickDatePrompt": "Choisissez une date d'observation pour interroger la version en vigueur.",
+  "workbench.timeMachine.boundaryDates": "Dates clés :",
+  "workbench.compare.emptyBody": "Sélectionnez un article pour comparer ses versions.",
+  "workbench.compare.singleVersionTitle": "Version unique dans le corpus",
+  "workbench.compare.singleVersionBody": "Une seule version existe pour cet article dans la base locale (en vigueur depuis le {date}).",
+  "workbench.compare.statsSummary": "+{inserted} mot(s) ajouté(s) · -{deleted} mot(s) supprimé(s)",
+  "workbench.compare.sameVersionHint": "Sélectionnez deux versions distinctes ci-dessus pour afficher les différences."
 }

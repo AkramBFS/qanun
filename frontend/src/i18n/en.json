@@ -733,5 +733,16 @@
   "workbench.source.urlLabel": "Source URL",
   "workbench.source.facsimileNotice": "Inline scanned PDF page rendering is not served by the API yet (use the JORADP link above to inspect the source PDF).",
   "workbench.timeMachine.emptyBody": "Select an article from an answer or Library to inspect its version timeline.",
-  "workbench.compare.emptyBody": "Select an article to compare historical amendments."
+  "workbench.timeMachine.replacedOn": "Replaced on {date}",
+  "workbench.timeMachine.compareWithToday": "Compare with today's version →",
+  "workbench.timeMachine.beforeSnapshotTitle": "BEFORE CONSOLIDATED SNAPSHOT",
+  "workbench.timeMachine.abrogatedBy": "Abrogated by:",
+  "workbench.timeMachine.notFoundTitle": "No version recorded for this date",
+  "workbench.timeMachine.pickDatePrompt": "Choose an observation date to query the version in force.",
+  "workbench.timeMachine.boundaryDates": "Key dates:",
+  "workbench.compare.emptyBody": "Select an article to compare historical amendments.",
+  "workbench.compare.singleVersionTitle": "Single version in corpus",
+  "workbench.compare.singleVersionBody": "Only one version exists for this article in the local database (effective since {date}).",
+  "workbench.compare.statsSummary": "+{inserted} word(s) added · -{deleted} word(s) removed",
+  "workbench.compare.sameVersionHint": "Choose two different versions above to display textual changes."
 }

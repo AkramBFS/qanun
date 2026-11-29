@@ -155,6 +155,7 @@ export function WorkbenchPane({
 
         {activeTabId === 'comparatif' && (
           <ComparatifTab
+            key={`${article?.ref || 'none'}-${comparePreset?.fromVersionId || ''}-${comparePreset?.toVersionId || ''}`}
             article={article}
             comparePreset={comparePreset}
           />

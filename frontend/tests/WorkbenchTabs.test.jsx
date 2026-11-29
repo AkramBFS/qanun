@@ -1,9 +1,11 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { LocaleProvider } from '../src/i18n/LocaleProvider'
 import { buildCitationView } from '../src/api/adapters'
 import {
   CitationTab,
+  TimeMachineTab,
+  ComparatifTab,
   PageSourceTab,
   PreuveTab,
 } from '../src/components/pane/WorkbenchTabs'
@@ -172,5 +174,179 @@ describe('WorkbenchTabs (Card 4: Citation, Source, Proof)', () => {
     expect(screen.getByText('quote_in_source')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Loi 90-11 · art. 39'))
     expect(onOpenCitation).toHaveBeenCalledWith('loi-90-11#39', 2, 'congé annuel rémunéré')
+  })
+})
+
+describe('TimeMachineTab & ComparatifTab (F6.3, F3.4)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('handles in_force with replaced-on banner, E10 not_yet_existing, E11 abrogated, and before_snapshot', async () => {
+    const view = buildCitationView(sampleArticleDetail, sampleTextDetail, 2, '')
+    const onCompareVersions = vi.fn()
+
+    globalThis.fetch = vi.fn(async (url) => {
+      const urlStr = String(url)
+      if (urlStr.includes('as_of=1985-01-01')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({
+            ref: 'loi-90-11#39',
+            versions: sampleArticleDetail.versions,
+            relations: [],
+            lookup: {
+              status: 'not_yet_existing',
+              article_ref: 'loi-90-11#39',
+              as_of_date: '1985-01-01',
+              reliable: true,
+              reason: 'Text was first enacted on 1990-04-25.',
+              version: null,
+            },
+          }),
+        }
+      }
+      if (urlStr.includes('as_of=2020-01-01')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({
+            ref: 'loi-90-11#39',
+            versions: sampleArticleDetail.versions,
+            relations: [],
+            lookup: {
+              status: 'abrogated',
+              article_ref: 'loi-90-11#39',
+              as_of_date: '2020-01-01',
+              reliable: true,
+              abrogated_on: '2018-06-01',
+              abrogated_by: 'Loi 18-01',
+              reason: 'Abrogated by Loi 18-01.',
+              version: null,
+            },
+          }),
+        }
+      }
+      if (urlStr.includes('as_of=1993-03-12')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({
+            ref: 'loi-90-11#39',
+            versions: sampleArticleDetail.versions,
+            relations: [],
+            lookup: {
+              status: 'before_snapshot',
+              article_ref: 'loi-90-11#39',
+              as_of_date: '1993-03-12',
+              reliable: false,
+              reason: 'Consolidated snapshot starts on 1997-01-11.',
+              version: null,
+            },
+          }),
+        }
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => ({
+          ref: 'loi-90-11#39',
+          versions: sampleArticleDetail.versions,
+          relations: [],
+          lookup: {
+            status: 'in_force',
+            article_ref: 'loi-90-11#39',
+            as_of_date: '1991-01-01',
+            reliable: true,
+            superseded_by_version_id: 2,
+            version: sampleArticleDetail.versions[0],
+          },
+        }),
+      }
+    })
+
+    render(
+      <LocaleProvider defaultLocale="en">
+        <TimeMachineTab article={view} onCompareVersions={onCompareVersions} />
+      </LocaleProvider>
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Version initiale de 1990.')).toBeInTheDocument()
+    })
+    expect(screen.getByText(/Replaced on 1997-01-11/)).toBeInTheDocument()
+    fireEvent.click(screen.getByText("Compare with today's version →"))
+    expect(onCompareVersions).toHaveBeenCalledWith({
+      fromVersionId: 1,
+      toVersionId: 2,
+    })
+
+    const dateInput = screen.getByLabelText('OBSERVATION DATE (AS_OF)')
+    fireEvent.change(dateInput, { target: { value: '1985-01-01' } })
+    await waitFor(() => {
+      expect(screen.getByText('NOT YET IN FORCE (E10)')).toBeInTheDocument()
+    })
+
+    fireEvent.change(dateInput, { target: { value: '2020-01-01' } })
+    await waitFor(() => {
+      expect(screen.getByText('ABROGATED ON THIS DATE (E11)')).toBeInTheDocument()
+    })
+    expect(screen.getByText('Loi 18-01')).toBeInTheDocument()
+
+    fireEvent.change(dateInput, { target: { value: '1993-03-12' } })
+    await waitFor(() => {
+      expect(screen.getByText('BEFORE CONSOLIDATED SNAPSHOT')).toBeInTheDocument()
+    })
+  })
+
+  it('renders ComparatifTab real diff segments and single-version EmptyState', async () => {
+    const viewTwo = buildCitationView(sampleArticleDetail, sampleTextDetail, 2, '')
+
+    globalThis.fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      json: async () => ({
+        from_version_id: 1,
+        to_version_id: 2,
+        inserted_words: 3,
+        deleted_words: 2,
+        segments: [
+          { op: 'delete', text: 'Version initiale' },
+          { op: 'insert', text: 'Congé annuel rémunéré' },
+          { op: 'equal', text: 'par employeur.' },
+        ],
+      }),
+    }))
+
+    const { rerender } = render(
+      <LocaleProvider defaultLocale="en">
+        <ComparatifTab article={viewTwo} />
+      </LocaleProvider>
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText(/\+3 word\(s\) added · -2 word\(s\) removed/)).toBeInTheDocument()
+    })
+    expect(screen.getByText('Version initiale')).toBeInTheDocument()
+    expect(screen.getByText('Congé annuel rémunéré')).toBeInTheDocument()
+
+    const viewOne = buildCitationView(
+      { ...sampleArticleDetail, versions: [sampleArticleDetail.versions[0]] },
+      sampleTextDetail,
+      1,
+      ''
+    )
+    rerender(
+      <LocaleProvider defaultLocale="en">
+        <ComparatifTab article={viewOne} />
+      </LocaleProvider>
+    )
+    expect(screen.getByText('Single version in corpus')).toBeInTheDocument()
   })
 })

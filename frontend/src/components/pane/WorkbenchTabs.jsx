@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Icon } from '../primitives/Icons'
 import {
   RankDot,
@@ -10,7 +10,12 @@ import {
   ErrorState,
 } from '../primitives/Primitives'
 import { useLocale } from '../../i18n'
-import { formatRefKeyLabel, parseArticleRef } from '../../api/client'
+import {
+  formatRefKeyLabel,
+  getArticleDetail,
+  getArticleDiff,
+  parseArticleRef,
+} from '../../api/client'
 
 function HighlightedParagraph({ text, quote }) {
   if (!quote || !text) return text
@@ -391,17 +396,48 @@ export function CitationTab({
   )
 }
 
-// @feature F6.3  TimeMachineTab - horizontal legal chronograph with discrete version segments, custom date input, and E06/E16 states
+// @feature F6.3  TimeMachineTab - queries GET /api/article/{ref_key}/{number}?as_of= with E10, E11, before_snapshot and replaced states
 // @tests   frontend/tests/WorkbenchTabs.test.jsx
 // @demo    npm run dev
-export function TimeMachineTab({ article, onSwitchTab }) {
-  const { t, localize } = useLocale()
+export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
+  /**
+   * Query the backend version lookup for a chosen observation date and show introducing text, replacement, E10, and E11 states.
+   *
+   * Example:
+   *   <TimeMachineTab article={citationView} onCompareVersions={openCompare} />
+   */
+  const { t } = useLocale()
   const versions = article?.versions || []
-  const [selectedIdx, setSelectedIdx] = useState(
-    versions.length > 0 ? versions.length - 1 : 0
-  )
-  const [customDate, setCustomDate] = useState('1993-03-12')
-  const [specialState, setSpecialState] = useState('normal') // 'normal' | 'before_pub' (E06) | 'after_abrog' (E16)
+  const todayIso = new Date().toISOString().slice(0, 10)
+  const [selectedDate, setSelectedDate] = useState(todayIso)
+  const [lookupState, setLookupState] = useState({
+    queryKey: null,
+    response: null,
+    error: null,
+  })
+  const [retryTick, setRetryTick] = useState(0)
+
+  const currentKey =
+    article?.refKey && article?.number && selectedDate
+      ? `${article.refKey}#${article.number}@${selectedDate}#${retryTick}`
+      : null
+
+  useEffect(() => {
+    if (!currentKey || !article?.refKey || !article?.number || !selectedDate) return
+    const controller = new AbortController()
+    getArticleDetail(article.refKey, article.number, {
+      asOf: selectedDate,
+      signal: controller.signal,
+    })
+      .then((res) => {
+        setLookupState({ queryKey: currentKey, response: res, error: null })
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return
+        setLookupState({ queryKey: currentKey, response: null, error: err })
+      })
+    return () => controller.abort()
+  }, [currentKey, article?.refKey, article?.number, selectedDate])
 
   if (!article || versions.length === 0) {
     return (
@@ -415,24 +451,35 @@ export function TimeMachineTab({ article, onSwitchTab }) {
     )
   }
 
-  const activeVer = versions[selectedIdx] || versions[0]
-  const prevVer = selectedIdx > 0 ? versions[selectedIdx - 1] : null
+  const isLoading = Boolean(currentKey && lookupState.queryKey !== currentKey)
+  const lookupError = lookupState.queryKey === currentKey ? lookupState.error : null
+  const lookup =
+    lookupState.queryKey === currentKey ? lookupState.response?.lookup || null : null
+  const matchedVer = lookup?.version || null
+  const introducing =
+    matchedVer && article.getIntroducingInfo
+      ? article.getIntroducingInfo(matchedVer)
+      : null
+  const matchedParagraphs =
+    matchedVer?.paragraphs?.length > 0
+      ? matchedVer.paragraphs
+      : (matchedVer?.content || '')
+          .split(/\n+/)
+          .map((p) => p.trim())
+          .filter(Boolean)
 
-  const handleDateLookup = (val) => {
-    setCustomDate(val)
-    const year = parseInt(val.slice(0, 4), 10)
-    if (isNaN(year)) return
-    if (year < 1990) {
-      setSpecialState('before_pub')
-    } else if (year >= 2025 && article.id === 'fake-art-3') {
-      setSpecialState('after_abrog')
-    } else {
-      setSpecialState('normal')
-      if (year < 1994 && versions.length >= 1) setSelectedIdx(0)
-      else if (year < 1997 && versions.length >= 2) setSelectedIdx(1)
-      else setSelectedIdx(versions.length - 1)
-    }
-  }
+  const boundaryDates = versions
+    .map((v) => v.valid_from)
+    .filter(Boolean)
+    .filter((d, i, arr) => arr.indexOf(d) === i)
+
+  const latestVersion = article.latestVersion || versions[versions.length - 1]
+  const canCompareWithToday = Boolean(
+    matchedVer &&
+      latestVersion &&
+      matchedVer.version_id !== latestVersion.version_id &&
+      (onCompareVersions || onSwitchTab)
+  )
 
   return (
     <div className="p-5 space-y-5">
@@ -441,49 +488,55 @@ export function TimeMachineTab({ article, onSwitchTab }) {
         <div>
           <div className="small-caps-label mb-1">{t('workbench.timeMachine.header')}</div>
           <h3 className="font-serif-law text-[20px] leading-[26px] text-[var(--text-1)]">
-            {localize(article.text_short)} · Article {article.number} — {localize(article.title)}
+            {article.textTitle} · Article {article.number}
           </h3>
         </div>
         <span className="px-2 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-medium text-[var(--text-3)] shrink-0">
-          {t('common.sourceTextFr')}
+          {matchedVer?.language === 'ar' ? 'AR' : t('common.sourceTextFr')}
         </span>
       </div>
 
-      {/* Horizontal Chronograph Bar */}
+      {/* Chronograph Controls + Version Ribbon */}
       <div className="space-y-3 rounded-[12px] bg-[var(--sunken)] border border-[var(--hairline)] p-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="small-caps-label">{t('workbench.timeMachine.ribbonLabel')}</span>
           <div className="flex items-center gap-2 text-[12px]">
             <label htmlFor="tm-date-input" className="text-[var(--text-2)]">
-              {t('workbench.timeMachine.retainDate')} :
+              {t('timemachine.asOfLabel')}
             </label>
             <div className="input-shell h-7 px-2 rounded-[6px] inline-flex items-center">
               <input
                 id="tm-date-input"
                 type="date"
-                value={customDate}
-                onChange={(e) => handleDateLookup(e.target.value)}
+                value={selectedDate}
+                onChange={(e) => {
+                  if (e.target.value) setSelectedDate(e.target.value)
+                }}
                 className="bg-transparent font-mono-code text-[12px] text-[var(--text-1)]"
               />
             </div>
+            <button
+              type="button"
+              onClick={() => setSelectedDate(todayIso)}
+              className="btn-secondary h-7 px-2 text-[11.5px]"
+            >
+              {t('timemachine.today')}
+            </button>
           </div>
         </div>
 
         {/* Version Segments Track */}
-        <div className="grid grid-cols-3 gap-1.5 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 pt-1">
           {versions.map((ver, idx) => {
-            const isSelected = idx === selectedIdx && specialState === 'normal'
-            const isCurrent = ver.status === 'en_vigueur'
+            const isMatched = matchedVer?.version_id === ver.version_id
+            const isCurrent = !ver.valid_to && !ver.is_abrogated_marker
             return (
               <button
-                key={ver.version_id || ver.id || idx}
+                key={ver.version_id}
                 type="button"
-                onClick={() => {
-                  setSpecialState('normal')
-                  setSelectedIdx(idx)
-                }}
+                onClick={() => ver.valid_from && setSelectedDate(ver.valid_from)}
                 className={`p-2.5 rounded-[8px] border text-start transition-all cursor-pointer ${
-                  isSelected
+                  isMatched
                     ? 'bg-[var(--raised)] border-[var(--accent)] ring-2 ring-[var(--accent-wash)]'
                     : isCurrent
                       ? 'bg-[var(--accent-wash-subtle)] border-[var(--accent-border)]'
@@ -492,7 +545,7 @@ export function TimeMachineTab({ article, onSwitchTab }) {
               >
                 <div className="flex items-center justify-between gap-1">
                   <span className="font-mono-code text-[12px] font-semibold text-[var(--text-1)]">
-                    {ver.version_label}
+                    v{idx + 1} · {ver.version_kind}
                   </span>
                   <span
                     className={`w-2 h-2 rounded-full ${
@@ -501,130 +554,156 @@ export function TimeMachineTab({ article, onSwitchTab }) {
                   />
                 </div>
                 <div className="font-serif-law text-[12px] text-[var(--text-2)] mt-1 tabular-nums">
-                  {ver.valid_from.slice(0, 4)} →{' '}
-                  {ver.valid_to ? ver.valid_to.slice(0, 4) : t('common.today')}
-                </div>
-                <div className="text-[11px] text-[var(--text-3)] truncate mt-0.5">
-                  {localize(ver.introduced_by)}
+                  {ver.valid_from || '—'} → {ver.valid_to || t('common.today')}
                 </div>
               </button>
             )
           })}
         </div>
 
-        {/* Quick State Simulators for E06 (before publication) & E16 (after abrogation) */}
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--hairline)] text-[11.5px] text-[var(--text-3)] flex-wrap">
-          <span>{t('workbench.timeMachine.timelineStates')} :</span>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setSpecialState('before_pub')}
-              className={`px-2 py-0.5 rounded border cursor-pointer ${
-                specialState === 'before_pub'
-                  ? 'bg-[var(--raised)] text-[var(--text-1)] border-[var(--text-2)] font-medium'
-                  : 'border-[var(--hairline)] hover:text-[var(--text-1)]'
-              }`}
-            >
-              {t('workbench.timeMachine.beforePub')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSpecialState('normal')}
-              className={`px-2 py-0.5 rounded border cursor-pointer ${
-                specialState === 'normal'
-                  ? 'bg-[var(--raised)] text-[var(--text-1)] border-[var(--text-2)] font-medium'
-                  : 'border-[var(--hairline)] hover:text-[var(--text-1)]'
-              }`}
-            >
-              {t('workbench.timeMachine.activeVersion')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSpecialState('after_abrog')}
-              className={`px-2 py-0.5 rounded border cursor-pointer ${
-                specialState === 'after_abrog'
-                  ? 'bg-[var(--rouille-wash)] text-[var(--rouille)] border-[var(--rouille-border)] font-medium'
-                  : 'border-[var(--hairline)] hover:text-[var(--text-1)]'
-              }`}
-            >
-              {t('workbench.timeMachine.afterAbrog')}
-            </button>
+        {boundaryDates.length > 0 && (
+          <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-[var(--hairline)] text-[11.5px] text-[var(--text-3)]">
+            <span>{t('workbench.timeMachine.boundaryDates')}</span>
+            {boundaryDates.map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => setSelectedDate(d)}
+                className={`px-2 py-0.5 rounded border font-mono-code cursor-pointer ${
+                  selectedDate === d
+                    ? 'bg-[var(--raised)] text-[var(--text-1)] border-[var(--text-2)] font-medium'
+                    : 'border-[var(--hairline)] hover:text-[var(--text-1)]'
+                }`}
+              >
+                {d}
+              </button>
+            ))}
           </div>
-        </div>
+        )}
       </div>
 
-      {/* State 1: Date before first publication (E06) */}
-      {specialState === 'before_pub' && (
+      {isLoading ? (
+        <LoadingState />
+      ) : lookupError ? (
+        <ErrorState
+          body={lookupError.message || String(lookupError)}
+          onRetry={() => {
+            setLookupState({ queryKey: null, response: null, error: null })
+            setRetryTick((n) => n + 1)
+          }}
+        />
+      ) : !lookup ? (
+        <EmptyState
+          icon="clock-history"
+          title={t('workbench.timeMachine.header')}
+          body={t('workbench.timeMachine.pickDatePrompt')}
+        />
+      ) : lookup.status === 'not_yet_existing' ? (
         <div className="rounded-[12px] bg-[var(--sunken)] border border-[var(--hairline)] p-5 space-y-2 text-center">
           <div className="text-[14px] font-semibold text-[var(--text-1)]">
             {t('workbench.timeMachine.notYetInForceTitle')}
           </div>
           <p className="text-[13px] text-[var(--text-2)]">
-            {t('workbench.timeMachine.notYetInForceDesc')}{' '}
-            <strong>{versions[0]?.valid_from}</strong> ({localize(versions[0]?.introduced_by)}).
+            {lookup.reason || t('workbench.timeMachine.notYetInForceDesc')}
           </p>
+          {versions[0]?.valid_from && (
+            <p className="text-[12px] text-[var(--text-3)] font-mono-code">
+              {versions[0].valid_from}
+            </p>
+          )}
         </div>
-      )}
-
-      {/* State 2: Date after abrogation (E16) */}
-      {specialState === 'after_abrog' && (
+      ) : lookup.status === 'abrogated' ? (
         <div className="rounded-[12px] bg-[var(--rouille-wash)] border border-[var(--rouille-border)] p-5 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[14px] font-semibold text-[var(--rouille)]">
               {t('workbench.timeMachine.abrogatedTitle')}
             </span>
             <StatusPill status="abroge" label={t('status.abroge')} />
           </div>
           <p className="text-[13px] text-[var(--text-1)]">
-            {t('workbench.timeMachine.abrogatedDesc')}
+            {lookup.reason || t('workbench.timeMachine.abrogatedDesc')}
           </p>
-          <div className="font-serif-law text-[15.5px] leading-[25px] text-[var(--text-3)] line-through decoration-[var(--rouille)]/60 pt-2 border-t border-[var(--rouille-border)]" lang="fr">
-            {(activeVer?.paragraphs || [])[0]}
-          </div>
+          {(lookup.abrogated_on || lookup.abrogated_by) && (
+            <div className="text-[12.5px] text-[var(--text-2)] space-y-1">
+              {lookup.abrogated_on && (
+                <div>
+                  <strong>{lookup.abrogated_on}</strong>
+                </div>
+              )}
+              {lookup.abrogated_by && (
+                <div>
+                  {t('workbench.timeMachine.abrogatedBy')} <strong>{lookup.abrogated_by}</strong>
+                </div>
+              )}
+            </div>
+          )}
         </div>
-      )}
-
-      {/* State 3: Normal Version Card */}
-      {specialState === 'normal' && activeVer && (
+      ) : lookup.status === 'before_snapshot' ? (
+        <Callout
+          type="warning"
+          label={t('workbench.timeMachine.beforeSnapshotTitle')}
+          body={lookup.reason}
+        />
+      ) : lookup.status === 'not_found' || !matchedVer ? (
+        <EmptyState
+          icon="clock-history"
+          title={t('workbench.timeMachine.notFoundTitle')}
+          body={lookup.reason}
+        />
+      ) : (
         <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-4 space-y-4">
           <div className="flex items-center justify-between gap-2 flex-wrap border-b border-[var(--hairline)] pb-3">
             <div>
               <span className="font-mono-code text-[13px] font-semibold text-[var(--text-1)]">
-                Version {activeVer.version_label}
+                v#{matchedVer.version_id} · {matchedVer.version_kind}
               </span>
               <span className="text-[12.5px] text-[var(--text-2)] ms-2">
-                · {t('workbench.timeMachine.inForceFrom')} {activeVer.valid_from} {t('workbench.timeMachine.to')}{' '}
-                {activeVer.valid_to || t('common.today').toLowerCase()}
+                · {t('workbench.timeMachine.inForceFrom')} {matchedVer.valid_from || '—'}{' '}
+                {t('workbench.timeMachine.to')}{' '}
+                {matchedVer.valid_to || t('common.today').toLowerCase()}
               </span>
             </div>
-            <StatusPill status={activeVer.status} />
+            <StatusPill
+              status={matchedVer.valid_to ? 'remplace' : 'en_vigueur'}
+              label={matchedVer.valid_to ? t('status.remplace') : t('status.en_vigueur')}
+            />
           </div>
 
           <div className="text-[12.5px] text-[var(--text-2)] flex items-center justify-between flex-wrap gap-2">
             <span>
-              {t('workbench.citation.introducedBy')} : <strong>{localize(activeVer.introduced_by)}</strong> (JO n°{' '}
-              {activeVer.jo_number}, p. {activeVer.jo_page})
+              {t('workbench.citation.introducedBy')}{' '}
+              <strong>{introducing?.label || article.textTitle}</strong>
+              {matchedVer.valid_to && (
+                <span className="ms-2 text-[var(--ambre)]">
+                  · {t('workbench.timeMachine.replacedOn', { date: matchedVer.valid_to })}
+                </span>
+              )}
             </span>
-            {prevVer && (
+
+            {canCompareWithToday && (
               <button
                 type="button"
-                onClick={() => onSwitchTab && onSwitchTab('comparatif')}
+                onClick={() => {
+                  if (onCompareVersions) {
+                    onCompareVersions({
+                      fromVersionId: matchedVer.version_id,
+                      toVersionId: latestVersion.version_id,
+                    })
+                  } else if (onSwitchTab) {
+                    onSwitchTab('comparatif')
+                  }
+                }}
                 className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
               >
                 <Icon name="diff" size={13} />
-                <span>
-                  {t('workbench.timeMachine.compareWith')} {prevVer.version_label}
-                </span>
+                <span>{t('workbench.timeMachine.compareWithToday')}</span>
               </button>
             )}
           </div>
 
-          <div className="space-y-2.5 pt-1" lang="fr">
-            {(activeVer.paragraphs || []).map((p, i) => (
-              <p
-                key={i}
-                className="font-serif-law text-[16.5px] leading-[27px] text-[var(--text-1)]"
-              >
+          <div className="space-y-2.5 pt-1">
+            {matchedParagraphs.map((p, i) => (
+              <p key={i} className="font-serif-law text-[16px] leading-[26px] text-[var(--text-1)]">
                 {p}
               </p>
             ))}
@@ -635,43 +714,97 @@ export function TimeMachineTab({ article, onSwitchTab }) {
   )
 }
 
-// @feature F3.4  ComparatifTab - legal redline diff (editorial inline strikethrough + underline or side-by-side, never code diff)
+// @feature F3.4  ComparatifTab - queries GET /api/article/{ref_key}/{number}/diff for real VersionDiff segments
 // @tests   frontend/tests/WorkbenchTabs.test.jsx
 // @demo    npm run dev
-export function ComparatifTab({ article }) {
-  const { t, localize } = useLocale()
+export function ComparatifTab({ article, comparePreset = null }) {
+  /**
+   * Fetch and display word-level differences between two historical versions of an article.
+   *
+   * Example:
+   *   <ComparatifTab article={citationView} comparePreset={{ fromVersionId: 1, toVersionId: 2 }} />
+   */
+  const { t } = useLocale()
   const versions = article?.versions || []
-  const [leftIdx, setLeftIdx] = useState(0)
-  const [rightIdx, setRightIdx] = useState(
-    versions.length > 1 ? versions.length - 1 : 0
-  )
-  const [viewMode, setViewMode] = useState('inline') // 'inline' | 'side-by-side'
-  const [expandedUnchanged, setExpandedUnchanged] = useState(false)
+  const defaultFrom =
+    comparePreset?.fromVersionId ??
+    (versions.length >= 2 ? versions[versions.length - 2].version_id : versions[0]?.version_id ?? null)
+  const defaultTo =
+    comparePreset?.toVersionId ??
+    (versions.length >= 1 ? versions[versions.length - 1].version_id : null)
+
+  const [fromId, setFromId] = useState(defaultFrom)
+  const [toId, setToId] = useState(defaultTo)
+  const [viewMode, setViewMode] = useState('inline')
+  const [diffState, setDiffState] = useState({ pairKey: null, diff: null, error: null })
+  const [retryTick, setRetryTick] = useState(0)
+
+  const pairKey =
+    article?.refKey &&
+    article?.number &&
+    versions.length >= 2 &&
+    fromId !== null &&
+    toId !== null &&
+    fromId !== toId
+      ? `${article.refKey}#${article.number}:${fromId}->${toId}#${retryTick}`
+      : null
+
+  useEffect(() => {
+    if (!pairKey) return
+    const controller = new AbortController()
+    getArticleDiff(article.refKey, article.number, fromId, toId, {
+      signal: controller.signal,
+    })
+      .then((res) => {
+        setDiffState({ pairKey, diff: res, error: null })
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return
+        setDiffState({ pairKey, diff: null, error: err })
+      })
+    return () => controller.abort()
+  }, [pairKey, article?.refKey, article?.number, fromId, toId])
 
   if (!article || versions.length === 0) {
     return (
       <div className="p-5">
         <EmptyState
-          icon="clock-history"
+          icon="diff"
           title={t('workbench.citation.emptyTitle')}
-          body={t('workbench.timeMachine.emptyBody')}
+          body={t('workbench.compare.emptyBody')}
         />
       </div>
     )
   }
 
-  const leftVer = versions[leftIdx] || versions[0]
-  const rightVer = versions[rightIdx] || versions[versions.length - 1]
-  const diff = article.redline_v1_v3
+  if (versions.length < 2) {
+    return (
+      <div className="p-5 space-y-4">
+        <EmptyState
+          icon="diff"
+          title={t('workbench.compare.singleVersionTitle')}
+          body={t('workbench.compare.singleVersionBody', {
+            date: versions[0]?.valid_from || '—',
+          })}
+        />
+      </div>
+    )
+  }
+
+  const leftVer = versions.find((v) => v.version_id === fromId) || versions[0]
+  const rightVer =
+    versions.find((v) => v.version_id === toId) || versions[versions.length - 1]
+  const isLoading = Boolean(pairKey && diffState.pairKey !== pairKey)
+  const diffError = diffState.pairKey === pairKey ? diffState.error : null
+  const diff = diffState.pairKey === pairKey ? diffState.diff : null
 
   return (
     <div className="p-5 space-y-5">
-      {/* Header + Version selectors */}
+      {/* Header + Mode Toggle */}
       <div className="space-y-3 border-b border-[var(--hairline)] pb-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="small-caps-label">{t('workbench.compare.header')}</span>
 
-          {/* Mode Toggle: Inline Redline vs Side-by-Side */}
           <div className="inline-flex rounded-[8px] p-0.5 bg-[var(--sunken)] border border-[var(--hairline)] text-[12px]">
             <button
               type="button"
@@ -698,127 +831,110 @@ export function ComparatifTab({ article }) {
           </div>
         </div>
 
-        {/* Version selector row */}
+        {/* Version selectors */}
         <div className="flex items-center justify-between gap-2 flex-wrap text-[12.5px]">
           <div className="flex items-center gap-2">
             <select
               aria-label={t('workbench.compare.initialVersionAria')}
-              value={leftIdx}
-              onChange={(e) => setLeftIdx(Number(e.target.value))}
+              value={fromId ?? ''}
+              onChange={(e) => setFromId(Number(e.target.value))}
               className="h-8 px-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] font-mono-code text-[12px] text-[var(--text-1)]"
             >
               {versions.map((v, i) => (
-                <option key={v.version_id || v.id || i} value={i}>
-                  {v.version_label} ({v.valid_from.slice(0, 4)})
+                <option key={v.version_id} value={v.version_id}>
+                  v{i + 1} · {v.valid_from || '—'}
                 </option>
               ))}
             </select>
             <span className="text-[var(--text-3)]">→</span>
             <select
               aria-label={t('workbench.compare.comparedVersionAria')}
-              value={rightIdx}
-              onChange={(e) => setRightIdx(Number(e.target.value))}
+              value={toId ?? ''}
+              onChange={(e) => setToId(Number(e.target.value))}
               className="h-8 px-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] font-mono-code text-[12px] text-[var(--text-1)]"
             >
               {versions.map((v, i) => (
-                <option key={v.version_id || v.id || i} value={i}>
-                  {v.version_label} ({v.valid_from.slice(0, 4)})
+                <option key={v.version_id} value={v.version_id}>
+                  v{i + 1} · {v.valid_from || '—'}
                 </option>
               ))}
             </select>
           </div>
 
           {diff && (
-            <span className="text-[12px] font-medium text-[var(--text-2)]">
-              {localize(diff.summary)}
+            <span className="text-[12px] font-medium text-[var(--text-2)] tabular-nums">
+              {t('workbench.compare.statsSummary', {
+                inserted: diff.inserted_words ?? 0,
+                deleted: diff.deleted_words ?? 0,
+              })}
             </span>
           )}
         </div>
       </div>
 
-      {/* Editorial Redline Document */}
-      {viewMode === 'inline' ? (
-        <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="small-caps-label">{t('workbench.compare.analyzedParagraph')}</div>
-            <span className="px-2 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-medium text-[var(--text-3)]">
-              {t('common.sourceTextFr')}
-            </span>
+      {fromId === toId ? (
+        <EmptyState
+          icon="diff"
+          title={t('workbench.compare.header')}
+          body={t('workbench.compare.sameVersionHint')}
+        />
+      ) : viewMode === 'inline' ? (
+        isLoading ? (
+          <LoadingState />
+        ) : diffError ? (
+          <ErrorState
+            body={diffError.message || String(diffError)}
+            onRetry={() => {
+              setDiffState({ pairKey: null, diff: null, error: null })
+              setRetryTick((n) => n + 1)
+            }}
+          />
+        ) : (
+          <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="small-caps-label">{t('workbench.compare.analyzedParagraph')}</div>
+              <span className="px-2 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-medium text-[var(--text-3)]">
+                {rightVer?.language === 'ar' ? 'AR' : t('common.sourceTextFr')}
+              </span>
+            </div>
+            <p className="font-serif-law text-[17px] leading-[29px] text-[var(--text-1)]">
+              {(diff?.segments || []).map((seg, i) => {
+                if (seg.op === 'delete') {
+                  return (
+                    <del
+                      key={i}
+                      className="bg-[var(--rouille-wash)] text-[var(--rouille)] line-through decoration-[var(--rouille)] px-1 rounded-[3px] mx-0.5"
+                    >
+                      {seg.text}
+                    </del>
+                  )
+                }
+                if (seg.op === 'insert') {
+                  return (
+                    <ins
+                      key={i}
+                      className="bg-[var(--accent-wash-subtle)] text-[var(--text-1)] underline decoration-[var(--accent)] decoration-1 underline-offset-4 px-1 rounded-[3px] mx-0.5"
+                    >
+                      {seg.text}
+                    </ins>
+                  )
+                }
+                return <span key={i}>{seg.text} </span>
+              })}
+            </p>
           </div>
-          <p className="font-serif-law text-[17px] leading-[29px] text-[var(--text-1)]" lang="fr">
-            {(diff?.inline_tokens || []).map((tok, i) => {
-              if (tok.type === 'del') {
-                return (
-                  <del
-                    key={i}
-                    className="bg-[var(--rouille-wash)] text-[var(--rouille)] line-through decoration-[var(--rouille)] px-1 rounded-[3px] mx-0.5"
-                  >
-                    {tok.text}
-                  </del>
-                )
-              }
-              if (tok.type === 'ins') {
-                return (
-                  <ins
-                    key={i}
-                    className="bg-[var(--accent-wash-subtle)] text-[var(--text-1)] underline decoration-[var(--accent)] decoration-1 underline-offset-4 px-1 rounded-[3px] mx-0.5"
-                  >
-                    {tok.text}
-                  </ins>
-                )
-              }
-              return <span key={i}>{tok.text}</span>
-            })}
-          </p>
-
-          {/* Unchanged Paragraphs Collapsible Pill */}
-          <div className="pt-2 border-t border-[var(--hairline)]">
-            {!expandedUnchanged ? (
-              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-[8px] bg-[var(--sunken)] text-[12px] text-[var(--text-2)]">
-                <span>
-                  {diff?.unchanged_paragraphs_count || 2} {t('workbench.compare.unchangedHidden')}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setExpandedUnchanged(true)}
-                    className="px-2 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)] text-[var(--text-1)] hover:border-[var(--text-3)] cursor-pointer"
-                  >
-                    {t('workbench.compare.showBefore')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setExpandedUnchanged(true)}
-                    className="px-2 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)] text-[var(--text-1)] hover:border-[var(--text-3)] cursor-pointer"
-                  >
-                    {t('workbench.compare.showAfter')}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2 pt-2 text-[var(--text-2)] font-serif-law text-[16px] leading-[26px]" lang="fr">
-                {(rightVer?.paragraphs || []).slice(1).map((p, idx) => (
-                  <p key={idx}>{p}</p>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setExpandedUnchanged(false)}
-                  className="text-[12px] font-sans text-[var(--accent)] underline cursor-pointer"
-                >
-                  {t('workbench.compare.collapseUnchanged')}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+        )
       ) : (
         /* Side-by-Side Comparison View */
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3" lang="fr">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-4 space-y-2">
             <div className="font-mono-code text-[12px] font-semibold text-[var(--rouille)]">
-              {leftVer?.version_label} ({leftVer?.valid_from})
+              v#{leftVer?.version_id} ({leftVer?.valid_from || '—'})
             </div>
-            {(leftVer?.paragraphs || []).map((p, idx) => (
+            {(leftVer?.paragraphs?.length > 0
+              ? leftVer.paragraphs
+              : (leftVer?.content || '').split(/\n+/).filter(Boolean)
+            ).map((p, idx) => (
               <p
                 key={idx}
                 className="font-serif-law text-[15.5px] leading-[25px] text-[var(--text-1)]"
@@ -830,9 +946,12 @@ export function ComparatifTab({ article }) {
 
           <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-4 space-y-2">
             <div className="font-mono-code text-[12px] font-semibold text-[var(--accent)]">
-              {rightVer?.version_label} ({rightVer?.valid_from})
+              v#{rightVer?.version_id} ({rightVer?.valid_from || '—'})
             </div>
-            {(rightVer?.paragraphs || []).map((p, idx) => (
+            {(rightVer?.paragraphs?.length > 0
+              ? rightVer.paragraphs
+              : (rightVer?.content || '').split(/\n+/).filter(Boolean)
+            ).map((p, idx) => (
               <p
                 key={idx}
                 className="font-serif-law text-[15.5px] leading-[25px] text-[var(--text-1)]"
