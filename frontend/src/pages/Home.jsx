@@ -1080,15 +1080,7 @@ function HomeWorkspace() {
                 />
               )}
 
-              {activePage === 'evaluation' && (
-                <EvaluationPage
-                  evalData={fakeAtelierData.evaluation}
-                  onInspectTurn={(tid) => {
-                    handleSelectTurn(tid)
-                    handleOpenPaneTab('preuve', { turnId: tid })
-                  }}
-                />
-              )}
+              {activePage === 'evaluation' && <EvaluationPage />}
             </main>
           </ErrorBoundary>
         </div>
