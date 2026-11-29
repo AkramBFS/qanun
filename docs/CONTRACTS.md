@@ -857,6 +857,14 @@ extra='forbid'
 | ConfidenceScorer | `()` | F5.5 | Lead | implemented |
 | ConfidenceScorer.score | `(self, signals: app.common.models.ConfidenceSignals) -> app.common.models.ConfidenceDecision` | F5.5 | Lead | implemented |
 
+### app.f5_reasoning.date_mentions
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| DateMention | `(first: str, last: str) -> None` | F5.1 |  | implemented |
+| InvalidDateMention | `(message: str) -> None` | F5.1 |  | implemented |
+| find_date_mentions | `(question: str, *, today: str) -> list[app.f5_reasoning.date_mentions.DateMention]` | F5.1 |  | implemented |
+
 ### app.f5_reasoning.generator
 
 | Class or function | Signature | Feature | Owner | Status |
@@ -885,7 +893,7 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | QueryAnalyzer | `(gateway: app.common.llm_gateway.LLMGateway) -> None` | F5.1 | Anas | implemented |
-| QueryAnalyzer.analyze | `(self, question: str, *, today: str) -> app.common.models.Analysis` | F5.1 | Anas | stub |
+| QueryAnalyzer.analyze | `(self, question: str, *, today: str) -> app.common.models.Analysis` | F5.1 | Anas | implemented |
 
 ### app.f5_reasoning.rule_engine
 

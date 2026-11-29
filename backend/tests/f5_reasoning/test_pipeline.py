@@ -168,6 +168,18 @@ class _UnimplementedVerifier(CitationVerifier):
         raise NotImplementedError("fake unimplemented verifier")
 
 
+def _not_implemented(*args: object, **kwargs: object) -> None:
+    """Behave like a stub stage."""
+    raise NotImplementedError("fake unimplemented stage")
+
+
+@pytest.fixture(autouse=True)
+def _stub_model_stages(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep Q1 and Q6 as stubs unless a test injects its own fake: these tests are about F5.5."""
+    monkeypatch.setattr(QueryAnalyzer, "analyze", _not_implemented)
+    monkeypatch.setattr(AnswerGenerator, "generate", _not_implemented)
+
+
 class _FailingRetriever:
     """Fake retriever that records calls or raises RuntimeError."""
 
