@@ -5,7 +5,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.api.deps import get_pipeline
+from app.api.deps import get_eval_runner, get_pipeline
 from app.api.schemas import (
     ArticleDetailResponse,
     EvalRunRequest,
@@ -19,10 +19,12 @@ from app.common.repository import (
     fetch_article_versions,
     fetch_text_relations_for_article,
     fetch_version_views,
+    list_qa_tests,
     resolve_article_ref,
 )
 from app.common.temporal import parse_iso_date
 from app.f5_reasoning.pipeline import AnswerPipeline
+from app.f7_eval.runner import EvalRunner
 
 router = APIRouter()
 
@@ -138,14 +140,34 @@ def get_graph(ref_key: str | None = None, as_of: str | None = None) -> GraphData
 # @tests   backend/tests/test_api_contract.py
 # @demo    make demo F=F7.2
 @router.post("/eval/run", response_model=RunReport)
-def run_evaluation(body: EvalRunRequest) -> RunReport:
+def run_evaluation(
+    body: EvalRunRequest,
+    runner: Annotated[EvalRunner, Depends(get_eval_runner)],
+) -> RunReport:
     """Run an offline evaluation benchmark and optionally store results in SQLite.
 
-    Inputs: EvalRunRequest with RunConfig and persistence flag.
-    Outputs: RunReport summary and outcomes (currently 501 stub).
-    Example: POST /api/eval/run -> 501 not implemented yet
+    Inputs: EvalRunRequest with RunConfig and store toggle plus injected EvalRunner.
+    Outputs: RunReport summary and per-question outcomes (with run_id when stored).
+    Example: POST /api/eval/run -> 200 RunReport
     """
-    raise HTTPException(status_code=501, detail="not implemented yet")
+    if not runner.db_path.is_file():
+        raise HTTPException(status_code=503, detail="database not initialized")
+    conn = connect(runner.db_path)
+    try:
+        db_split = None if body.config.split == "all" else body.config.split
+        questions = list_qa_tests(conn, split=db_split)
+    finally:
+        conn.close()
+    if not questions:
+        raise HTTPException(status_code=400, detail="no evaluation questions loaded in qa_test")
+    try:
+        report = runner.run_all(body.config, questions)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if body.store:
+        run_id = runner.store(report)
+        report = report.model_copy(update={"run_id": run_id})
+    return report
 
 
 # @feature F2.6  list_review_items - lists human review queue items and progress counts

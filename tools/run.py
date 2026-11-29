@@ -240,9 +240,9 @@ def cmd_drill(args: list[str]) -> int:
 
 
 def cmd_eval(args: list[str]) -> int:
-    """Evaluation runner placeholder (F7.2)."""
-    print("Feature F7.2 (Evaluation runner) is not implemented yet.")
-    return 0
+    """Run evaluation benchmark, list saved runs, or compare runs (F7.2)."""
+    py = str(get_venv_python())
+    return run_command([py, "-m", "app.f7_eval.runner", *args])
 
 
 def cmd_db_init(args: list[str]) -> int:
