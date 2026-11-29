@@ -35,3 +35,9 @@ TODO
 - **Known limits**: a gap between versions gives `not_found` with `reliable=False`, because the
   contract has no status for it. When versions overlap (bad data), `as_of` returns the latest
   with `reliable=False`, while `versions_in_force` still contains each of them.
+
+## F3.4 Word diff (owner: Anas)
+- **Key functions**: `VersionManager.diff` loads both versions, `compute_word_diff` compares.
+- **Tests**: `backend/tests/f3_versions/test_diff.py`. **Demo**: `python tools/run.py demo F=F3.4`
+- **Known limits**: spacing, line breaks and apostrophe style are not changes. Punctuation
+  changes are shown but count no word. `difflib` gives a readable diff, not always the shortest.

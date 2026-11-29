@@ -20,6 +20,7 @@ from app.common.repository import (
     resolve_article_ref,
 )
 from app.common.temporal import parse_iso_date, today_iso, version_reliably_in_force
+from app.f3_versions.word_diff import compute_word_diff
 
 
 def _in_force_result(view: ArticleVersionView, on: str) -> tuple[bool, str]:
@@ -210,16 +211,33 @@ class VersionManager:
         return {view.version_id for view in views if _in_force_result(view, on)[0]}
 
     # @feature F3.4  VersionManager.diff - computes word-level diff between two versions
-    # @tests   backend/tests/f3_versions/test_contracts.py
+    # @tests   backend/tests/f3_versions/test_diff.py
     # @demo    make demo F=F3.4
     def diff(self, from_version_id: int, to_version_id: int) -> VersionDiff:
         """Compute word-level diff segments between two article version ids.
 
         Owner: Anas. Feature F3.4. Guarantees exact inserted/deleted word counts.
-        Inputs: from_version_id and to_version_id. Outputs: VersionDiff.
+        Inputs: from_version_id and to_version_id. Outputs: VersionDiff. Raises ValueError
+        for an unknown id or for versions of two different articles.
         Example: vm.diff(1, 2)
         """
-        raise NotImplementedError("VersionManager.diff: not implemented yet (Anas, F3.4)")
+        with closing(self._connect()) as conn:
+            views = fetch_version_views(conn, [from_version_id, to_version_id])
+        found = {view.version_id: view for view in views}
+        for version_id in (from_version_id, to_version_id):
+            if version_id not in found:
+                raise ValueError(f"unknown version id: {version_id}")
+        old, new = found[from_version_id], found[to_version_id]
+        if old.article_id != new.article_id:
+            raise ValueError("diff needs two versions of the same article")
+        segments, inserted, deleted = compute_word_diff(old.content, new.content)
+        return VersionDiff(
+            from_version_id=from_version_id,
+            to_version_id=to_version_id,
+            segments=segments,
+            inserted_words=inserted,
+            deleted_words=deleted,
+        )
 
     # @feature F3.2  VersionManager.apply_relation - updates timeline from a relation record
     # @tests   backend/tests/f3_versions/test_contracts.py
