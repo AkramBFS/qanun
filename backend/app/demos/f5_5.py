@@ -1,4 +1,6 @@
-"""Interactive demo for F5.5 AnswerPipeline walking skeleton using FAKE data."""
+"""Interactive demo for F5.5 AnswerPipeline with hybrid retrieval and confidence."""
+
+from __future__ import annotations
 
 import sqlite3
 import sys
@@ -32,8 +34,11 @@ from app.common.repository import (
 )
 from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval.bm25 import Bm25Retriever
+from app.f4_retrieval.dense import DenseRetriever, HashingEmbedder, embed_corpus
+from app.f4_retrieval.fusion import HybridRetriever
 from app.f4_retrieval.graph import GraphService
 from app.f4_retrieval.ontology import OntologyService
+from app.f4_retrieval.retriever import Retriever
 from app.f5_reasoning.composer import AnswerComposer
 from app.f5_reasoning.confidence import ConfidenceScorer
 from app.f5_reasoning.generator import AnswerGenerator
@@ -47,11 +52,17 @@ class _DemoAnalyzer(QueryAnalyzer):
     """Fake analyzer marking the demo question in-scope."""
 
     def analyze(self, question: str, *, today: str) -> Analysis:
+        _ = question, today
         return Analysis(question_language="fr", in_scope=True, difficulty="direct")
 
 
 class _DemoGenerator(AnswerGenerator):
-    """Fake generator returning a synthetic claim citing fake-demo#1."""
+    """Fake generator returning scripted claims across attempts."""
+
+    def __init__(self, gateway: LLMGateway, ref: str, quote: str) -> None:
+        super().__init__(gateway)
+        self._ref = ref
+        self._quote = quote
 
     def generate(
         self,
@@ -62,15 +73,20 @@ class _DemoGenerator(AnswerGenerator):
         trace: RuleTrace | None = None,
         failures: Sequence[str] = (),
     ) -> GeneratedAnswer:
+        _ = question, analysis, articles, trace, failures
         return GeneratedAnswer(
-            short_answer="Le zorbax du matin suit la règle fictive alpha.",
-            explanation="Selon fake-demo#1, le zorbax du matin observe le bassin.",
-            claims=[Claim(sentence="S1.", ref="fake-demo#1", quote="zorbax")],
+            short_answer=f"Réponse factice selon {self._ref}.",
+            explanation=f"Explication factice fondée sur {self._ref}.",
+            claims=[Claim(sentence="S1.", ref=self._ref, quote=self._quote)],
         )
 
 
 class _DemoVerifier(CitationVerifier):
-    """Fake verifier accepting the demo claim."""
+    """Fake verifier accepting or failing-once-then-passing."""
+
+    def __init__(self, db_path: Path, outcomes: Sequence[bool]) -> None:
+        super().__init__(db_path)
+        self._outcomes = list(outcomes)
 
     def verify(
         self,
@@ -81,28 +97,52 @@ class _DemoVerifier(CitationVerifier):
         calc_outputs: Sequence[str] = (),
         attempt: int = 1,
     ) -> VerificationReport:
-        return VerificationReport(passed=True)
+        _ = generated, context, as_of, calc_outputs
+        ok = self._outcomes.pop(0) if len(self._outcomes) > 1 else self._outcomes[0]
+        return VerificationReport(
+            passed=ok, failures=[] if ok else ["quote retry check"], attempt=attempt
+        )
 
 
-def _seed_articles(conn: sqlite3.Connection, law_id: int, unit_id: int) -> None:
-    """Insert 3 synthetic FAKE articles for the demo."""
-    bodies = [
-        ("1", "Le zorbax du matin observe le bassin tranquille."),
-        ("2", "La quelmite bleue reste posée sur la table ronde."),
-        ("3", "Le beryl ancien brille au bord du verger."),
-    ]
-    for idx, (num, body) in enumerate(bodies, start=1):
-        art_id = insert_article(
+def _seed_articles(conn: sqlite3.Connection, law_id: int, circ_id: int) -> None:
+    """Insert synthetic FAKE law and circulaire articles for the demo."""
+    u_law = insert_structural_unit(
+        conn, legal_text_id=law_id, parent_id=None, level=1, label="Titre Demo", order_idx=1
+    )
+    u_circ = insert_structural_unit(
+        conn, legal_text_id=circ_id, parent_id=None, level=1, label="Circulaire Demo", order_idx=1
+    )
+    for idx, (num, body) in enumerate(
+        [
+            ("1", "Le zorbax du matin observe le bassin tranquille."),
+            ("2", "La quelmite bleue reste posée sur la table ronde."),
+            ("3", "Le beryl ancien brille au bord du verger."),
+        ],
+        start=1,
+    ):
+        aid = insert_article(
             conn,
             legal_text_id=law_id,
-            unit_id=unit_id,
+            unit_id=u_law,
             number=num,
             base_number=idx,
             sub_number=None,
             suffix=None,
             order_idx=idx,
         )
-        insert_article_version(conn, article_id=art_id, content=body, paragraphs=[body])
+        insert_article_version(conn, article_id=aid, content=body, paragraphs=[body])
+    c_aid = insert_article(
+        conn,
+        legal_text_id=circ_id,
+        unit_id=u_circ,
+        number="1",
+        base_number=1,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    c_body = "Le mistral doré précise les horaires fictifs."
+    insert_article_version(conn, article_id=c_aid, content=c_body, paragraphs=[c_body])
 
 
 def _build_demo_db(tmp_dir: Path) -> Path:
@@ -133,10 +173,16 @@ def _build_demo_db(tmp_dir: Path) -> Path:
             is_consolidated=True,
             snapshot_not_before="1997-01-11",
         )
-        unit = insert_structural_unit(
-            conn, legal_text_id=law, parent_id=None, level=1, label="Titre Demo", order_idx=1
+        circ = insert_legal_text(
+            conn,
+            ref_key="fake-circ",
+            kind="circulaire",
+            norm_rank=5,
+            source_document_id=doc,
+            is_consolidated=True,
+            snapshot_not_before="1997-01-11",
         )
-        _seed_articles(conn, law, unit)
+        _seed_articles(conn, law, circ)
         rebuild_fts(conn)
         conn.commit()
         return db_path
@@ -144,54 +190,94 @@ def _build_demo_db(tmp_dir: Path) -> Path:
         conn.close()
 
 
-def _make_answered_pipeline(db_path: Path) -> AnswerPipeline:
-    """Build pipeline with fake Q1/Q6/Q7 for answered demo case."""
+def _make_hybrid_pipeline(
+    db_path: Path,
+    retriever: Retriever,
+    *,
+    ref: str,
+    quote: str,
+    verifier_outcomes: Sequence[bool],
+) -> AnswerPipeline:
+    """Build AnswerPipeline with fake Q1/Q6/Q7 and provided retriever."""
     gw = LLMGateway(FakeBackend(), db_path=db_path)
-    deps = PipelineDeps(
-        db_path=db_path,
-        gateway=gw,
-        retriever=Bm25Retriever(db_path),
-        version_manager=VersionManager(db_path),
-        ontology=OntologyService(db_path),
-        graph=GraphService(db_path),
-        analyzer=_DemoAnalyzer(gw),
-        generator=_DemoGenerator(gw),
-        verifier=_DemoVerifier(db_path),
-        composer=AnswerComposer(),
-        scorer=ConfidenceScorer(),
-        rule_engine=RuleEngine(),
+    return AnswerPipeline(
+        PipelineDeps(
+            db_path=db_path,
+            gateway=gw,
+            retriever=retriever,
+            version_manager=VersionManager(db_path),
+            ontology=OntologyService(db_path),
+            graph=GraphService(db_path),
+            analyzer=_DemoAnalyzer(gw),
+            generator=_DemoGenerator(gw, ref=ref, quote=quote),
+            verifier=_DemoVerifier(db_path, verifier_outcomes),
+            composer=AnswerComposer(),
+            scorer=ConfidenceScorer(),
+            rule_engine=RuleEngine(),
+        )
     )
-    return AnswerPipeline(deps)
 
 
 def _print_case(label: str, answer: Answer) -> None:
-    """Print one demo outcome and its 9-stage trace table."""
+    """Print one demo outcome, confidence reasons, and its 9-stage trace table."""
     print(f"=== {label} ===")
     print(f"Question: {answer.question}")
     print(f"Status: {answer.status} | Confidence: {answer.confidence}")
+    if answer.confidence_reasons:
+        print(f"Confidence reasons: {answer.confidence_reasons}")
     if answer.short_answer:
         print(f"Short: {answer.short_answer}")
     if answer.explanation:
         print(f"Explanation: {answer.explanation}")
+    if answer.limitations:
+        print(f"Limitations: {answer.limitations}")
     print("stage | name | status | ms | llm | summary")
     for t in answer.stages:
         print(f"{t.stage} | {t.name} | {t.status} | {t.duration_ms} | {t.llm_calls} | {t.summary}")
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run F5.5 demo showing answered, refused, and retrieval-only outcomes."""
+    """Run F5.5 demo showing hybrid answered, retry, circulaire, fallback, and refusal."""
+    _ = argv
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     with tempfile.TemporaryDirectory() as tmp_dir:
-        db_path = _build_demo_db(Path(tmp_dir))
-        answered_pipe = _make_answered_pipeline(db_path)
-        default_pipe = build_pipeline(Settings(db_path=str(db_path)))
-        _print_case("1. Answered (fake Q1/Q6/Q7)", answered_pipe.run(AskRequest(question="zorbax")))
+        tmp = Path(tmp_dir)
+        db_path = _build_demo_db(tmp)
+        vm = VersionManager(db_path)
+        embedder = HashingEmbedder(64)
+        embed_corpus(db_path, embedder)
+        bm25 = Bm25Retriever(db_path, version_manager=vm)
+        dense = DenseRetriever(db_path, embedder, tmp / "absent.npz", version_manager=vm)
+        hybrid = HybridRetriever([bm25, dense])
+
         _print_case(
-            "2. Refused (no result)", default_pipe.run(AskRequest(question="introuvablexyz"))
+            "1. Hybrid answered (high confidence)",
+            _make_hybrid_pipeline(
+                db_path, hybrid, ref="fake-demo#1", quote="zorbax", verifier_outcomes=[True]
+            ).run(AskRequest(question="zorbax")),
         )
         _print_case(
-            "3. Retrieval-only (stub Q6)", default_pipe.run(AskRequest(question="quelmite"))
+            "2. Hybrid retried (medium confidence)",
+            _make_hybrid_pipeline(
+                db_path, hybrid, ref="fake-demo#1", quote="zorbax", verifier_outcomes=[False, True]
+            ).run(AskRequest(question="zorbax")),
+        )
+        _print_case(
+            "3. Circulaire only (low confidence + interpretation note)",
+            _make_hybrid_pipeline(
+                db_path, hybrid, ref="fake-circ#1", quote="mistral", verifier_outcomes=[True]
+            ).run(AskRequest(question="mistral")),
+        )
+
+        default_pipe = build_pipeline(Settings(db_path=str(db_path)))
+        _print_case(
+            "4. Default hybrid fallback to BM25 + retrieval-only (stub Q6)",
+            default_pipe.run(AskRequest(question="quelmite")),
+        )
+        _print_case(
+            "5. Refused (no result)",
+            default_pipe.run(AskRequest(question="introuvablexyz")),
         )
     print("F5.5 demo finished")
     return 0
