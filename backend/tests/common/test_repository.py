@@ -1122,3 +1122,218 @@ def test_qa_run_and_qa_result_round_trip(repo_db: sqlite3.Connection) -> None:
         insert_qa_run(repo_db, config_json="{}", split="dev", llm_calls=-1)
     with pytest.raises(ValueError, match="positive integer"):
         list_qa_runs(repo_db, limit=0)
+
+
+def test_library_and_corpus_read_helpers(repo_db: sqlite3.Connection) -> None:
+    """Verify library/corpus helpers: sources, texts, units, articles, stats and relations."""
+    from app.common.repository import (
+        fetch_corpus_stats,
+        fetch_legal_text_by_ref,
+        fetch_source_document,
+        fetch_text_relations_for_text,
+        list_articles_for_text,
+        list_legal_texts,
+        list_sources,
+        list_structural_units,
+    )
+
+    src_id = get_or_create_source(repo_db, name="JORADP", base_url="https://www.joradp.dz")
+    doc_fr = insert_source_document(
+        repo_db,
+        source_id=src_id,
+        kind="jo_issue",
+        title="JO FR",
+        language="fr",
+        url=None,
+        local_path=None,
+        sha256="a" * 64,
+        jo_year=2025,
+        jo_number="01",
+        extraction_method="text_layer",
+        page_count=1,
+    )
+    doc_ar = insert_source_document(
+        repo_db,
+        source_id=src_id,
+        kind="jo_issue",
+        title="JO AR",
+        language="ar",
+        url=None,
+        local_path=None,
+        sha256="b" * 64,
+        extraction_method="text_layer",
+        page_count=1,
+    )
+    t_loi = insert_legal_text(
+        repo_db,
+        ref_key="loi-fake-01",
+        source_document_id=doc_fr,
+        kind="loi",
+        number="01-01",
+        date_signed="2025-01-01",
+        title="Fake Labour Act",
+        norm_rank=2,
+    )
+    t_dec = insert_legal_text(
+        repo_db,
+        ref_key="dec-fake-02",
+        source_document_id=doc_ar,
+        kind="decret_executif",
+        number="02-02",
+        date_signed="2025-02-01",
+        title="Fake Decree",
+        norm_rank=3,
+    )
+    chap = insert_structural_unit(
+        repo_db,
+        legal_text_id=t_loi,
+        parent_id=None,
+        level=1,
+        label="Chapitre I",
+        order_idx=0,
+    )
+    art10 = insert_article(
+        repo_db,
+        legal_text_id=t_loi,
+        unit_id=chap,
+        number="10",
+        base_number=10,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    art2 = insert_article(
+        repo_db,
+        legal_text_id=t_loi,
+        unit_id=chap,
+        number="2",
+        base_number=2,
+        sub_number=None,
+        suffix=None,
+        order_idx=0,
+    )
+    v2 = insert_article_version(
+        repo_db,
+        article_id=art2,
+        content="Article 2",
+        paragraphs=["Article 2"],
+        valid_from="2025-01-01",
+    )
+    insert_article_version(
+        repo_db,
+        article_id=art10,
+        content="Article 10",
+        paragraphs=["Article 10"],
+        valid_from="2025-01-01",
+    )
+    insert_text_relation(
+        repo_db,
+        from_text_id=t_dec,
+        to_article_id=art2,
+        relation_type="applies",
+        status="validated",
+    )
+    rebuild_fts(repo_db)
+    upsert_article_embedding(
+        repo_db, version_id=v2, model="fake-embed", vector=b"\x00\x00\x80\x3f", dim=1
+    )
+    repo_db.commit()
+
+    sources = list_sources(repo_db)
+    assert sources[0]["name"] == "JORADP" and sources[0]["document_count"] == 2
+    sdoc = fetch_source_document(repo_db, doc_fr)
+    assert sdoc is not None and sdoc["source_name"] == "JORADP"
+    assert fetch_source_document(repo_db, 999999) is None
+
+    items, total = list_legal_texts(repo_db, kind="loi", language="fr")
+    assert total == 1 and items[0]["ref_key"] == "loi-fake-01" and items[0]["article_count"] == 2
+    all_items, all_total = list_legal_texts(repo_db, limit=1, offset=1)
+    assert all_total == 2 and len(all_items) == 1
+    with pytest.raises(ValueError):
+        list_legal_texts(repo_db, limit=0)
+    with pytest.raises(ValueError):
+        list_legal_texts(repo_db, language="es")
+
+    detail = fetch_legal_text_by_ref(repo_db, "loi-fake-01")
+    assert detail is not None and detail["sha256"] == "a" * 64 and detail["is_stub"] is False
+    assert fetch_legal_text_by_ref(repo_db, "missing-key") is None
+
+    units = list_structural_units(repo_db, t_loi)
+    assert len(units) == 1 and units[0]["label"] == "Chapitre I"
+    arts = list_articles_for_text(repo_db, t_loi)
+    assert [a["number"] for a in arts] == ["2", "10"]
+    assert arts[0]["heading_path"] == ["Chapitre I"]
+
+    rels = fetch_text_relations_for_text(repo_db, t_loi)
+    assert len(rels) == 1 and rels[0].to_article_ref == "loi-fake-01#2"
+
+    stats = fetch_corpus_stats(repo_db)
+    assert stats["legal_texts"] == 2 and stats["articles"] == 2
+    assert stats["fts_rows"] == 2 and stats["embedding_models"] == {"fake-embed": 1}
+
+
+def test_inspect_db_health_states(tmp_path: Path) -> None:
+    """Verify inspect_db_health reports missing, healthy, missing FTS/embeddings and locked DB."""
+    from contextlib import closing
+
+    from app.common.repository import inspect_db_health
+
+    missing = tmp_path / "nope.sqlite"
+    res_missing = inspect_db_health(missing)
+    assert res_missing["db_exists"] is False and res_missing["keyword_index_ok"] is False
+
+    db_path = tmp_path / "health.sqlite"
+    db_init(db_path)
+    with closing(connect(db_path)) as conn:
+        src = get_or_create_source(conn, name="S", base_url="https://example.invalid")
+        doc = insert_source_document(
+            conn,
+            source_id=src,
+            kind="jo_issue",
+            title="D",
+            language="fr",
+            url=None,
+            local_path=None,
+            sha256="c" * 64,
+            extraction_method="text_layer",
+            page_count=1,
+        )
+        tid = insert_legal_text(
+            conn, ref_key="loi-h-1", source_document_id=doc, kind="loi", title="L", norm_rank=2
+        )
+        aid = insert_article(
+            conn,
+            legal_text_id=tid,
+            unit_id=None,
+            number="1",
+            base_number=1,
+            sub_number=None,
+            suffix=None,
+            order_idx=0,
+        )
+        vid = insert_article_version(
+            conn, article_id=aid, content="Text", paragraphs=["Text"], valid_from="2025-01-01"
+        )
+        rebuild_fts(conn)
+        upsert_article_embedding(conn, version_id=vid, model="m", vector=b"\x01\x02\x03\x04", dim=1)
+        conn.commit()
+
+    ok = inspect_db_health(db_path)
+    assert ok["db_exists"] is True and ok["db_locked"] is False
+    assert ok["keyword_index_ok"] is True and ok["meaning_index_ok"] is True
+
+    locker = sqlite3.connect(str(db_path))
+    locker.execute("BEGIN EXCLUSIVE;")
+    locker.execute("UPDATE source SET name = 'S2';")
+    locked = inspect_db_health(db_path)
+    locker.rollback()
+    locker.close()
+    assert locked["db_exists"] is True and locked["db_locked"] is True
+
+    with closing(connect(db_path)) as conn:
+        delete_article_embeddings(conn, "m")
+        conn.execute("DROP TABLE fts_article;")
+        conn.commit()
+
+    degraded = inspect_db_health(db_path)
+    assert degraded["keyword_index_ok"] is False and degraded["meaning_index_ok"] is False
