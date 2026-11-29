@@ -47,18 +47,19 @@ def test_eval_metrics_contracts() -> None:
 
 
 def test_eval_runner_contract(tmp_path: Path) -> None:
-    """Verify EvalRunner signatures and Lead NotImplementedError stubs."""
+    """Verify EvalRunner signatures and real run_all/store contract return types."""
+    from app.common.migrate import db_init
+    from app.f4_retrieval.bm25 import Bm25Retriever
+
     assert_params(EvalRunner.__init__, ["db_path", "retrievers", "pipeline"])
     assert_params(EvalRunner.run_all, ["config", "questions"])
     assert_params(EvalRunner.store, ["report"])
-    runner = EvalRunner(tmp_path / "db.sqlite", {})
+    db_file = tmp_path / "db.sqlite"
+    db_init(db_file)
+    runner = EvalRunner(db_file, {"bm25": Bm25Retriever(db_file)})
     cfg = RunConfig(name="fake-run", retriever="bm25")
-    rep = RunReport(
-        config=cfg,
-        outcomes=[],
-        summary=MetricSummary(n=0, hit_at_1=0.0, hit_at_3=0.0, hit_at_5=0.0, mrr=0.0),
-    )
-    with pytest.raises(NotImplementedError, match="Lead"):
-        runner.run_all(cfg, [])
-    with pytest.raises(NotImplementedError, match="Lead"):
-        runner.store(rep)
+    rep = runner.run_all(cfg, [])
+    assert isinstance(rep, RunReport)
+    assert isinstance(rep.summary, MetricSummary)
+    run_id = runner.store(rep)
+    assert isinstance(run_id, int) and run_id >= 1

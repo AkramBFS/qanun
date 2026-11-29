@@ -7,6 +7,7 @@ import pytest
 
 from app.common.db import connect
 from app.common.migrate import db_init
+from app.common.models import EvalQuestion
 from app.common.repository import (
     article_ref,
     content_hash,
@@ -16,6 +17,8 @@ from app.common.repository import (
     delete_article_embeddings,
     delete_source_document,
     fetch_article_versions,
+    fetch_qa_results,
+    fetch_qa_run,
     fetch_text_relations_for_article,
     fetch_version_views,
     find_legal_text_id,
@@ -24,9 +27,13 @@ from app.common.repository import (
     insert_article,
     insert_article_version,
     insert_legal_text,
+    insert_qa_results,
+    insert_qa_run,
     insert_source_document,
     insert_structural_unit,
     insert_text_relation,
+    list_qa_runs,
+    list_qa_tests,
     list_version_ids,
     list_version_keys,
     llm_cache_all,
@@ -40,6 +47,8 @@ from app.common.repository import (
     load_article_embeddings,
     rebuild_fts,
     resolve_article_ref,
+    resolve_qa_test_ids,
+    save_qa_tests,
     upsert_article_embedding,
 )
 
@@ -959,3 +968,157 @@ def test_article_embedding_validation(db_path: Path) -> None:
             upsert_article_embedding(conn, version_id=v1, model="fake-m", dim=0, vector=b"")
     finally:
         conn.close()
+
+
+def test_qa_test_list_and_resolve_ids(repo_db: sqlite3.Connection) -> None:
+    """Verify list_qa_tests split filtering, Arabic detection, and resolve_qa_test_ids."""
+    import json
+
+    q1 = EvalQuestion(
+        external_id="Q001",
+        question="Fake French question?",
+        language="fr",
+        level="direct",
+        split="dev",
+        expected_article_refs=["fake-law#1"],
+    )
+    q2 = EvalQuestion(
+        external_id="Q002",
+        question="سؤال تجريبي؟",
+        language="ar",
+        level="direct",
+        split="heldout",
+        expected_article_refs=["fake-ar#1"],
+    )
+    q3 = EvalQuestion(
+        external_id="Q003",
+        question="Fake refusal?",
+        language="fr",
+        level="out_of_scope",
+        split="dev",
+        should_refuse=True,
+    )
+    save_qa_tests(
+        repo_db,
+        [
+            (q1, q1.expected_article_refs),
+            (q2, q2.expected_article_refs),
+            (q3, []),
+        ],
+    )
+    repo_db.commit()
+
+    all_qs = list_qa_tests(repo_db)
+    assert [q.external_id for q in all_qs] == ["Q001", "Q002", "Q003"]
+    assert all_qs[1].language == "ar"
+    assert [q.external_id for q in list_qa_tests(repo_db, split="dev")] == ["Q001", "Q003"]
+    assert [q.external_id for q in list_qa_tests(repo_db, split="heldout")] == ["Q002"]
+    with pytest.raises(ValueError, match="Invalid split"):
+        list_qa_tests(repo_db, split="all")
+
+    id_map = resolve_qa_test_ids(repo_db, ["Q003", "Q001", "MISSING"])
+    assert set(id_map) == {"Q001", "Q003"}
+    assert resolve_qa_test_ids(repo_db, []) == {}
+    assert json.loads('["fake-law#1"]') == all_qs[0].expected_article_refs
+
+
+def test_qa_run_and_qa_result_round_trip(repo_db: sqlite3.Connection) -> None:
+    """Verify insert_qa_run, insert_qa_results, list_qa_runs, fetch_qa_run, and fetch_qa_results."""
+    import json
+
+    q1 = EvalQuestion(
+        external_id="Q001",
+        question="Fake French?",
+        language="fr",
+        level="direct",
+        split="dev",
+        expected_article_refs=["fake-law#1"],
+    )
+    q2 = EvalQuestion(
+        external_id="Q002",
+        question="Fake refusal?",
+        language="fr",
+        level="out_of_scope",
+        split="dev",
+        should_refuse=True,
+    )
+    q3 = EvalQuestion(
+        external_id="Q003",
+        question="Fake heldout?",
+        language="fr",
+        level="direct",
+        split="heldout",
+        expected_article_refs=["fake-law#2"],
+    )
+    save_qa_tests(repo_db, [(q1, q1.expected_article_refs), (q2, []), (q3, ["fake-law#2"])])
+    repo_db.commit()
+    ids = resolve_qa_test_ids(repo_db, ["Q001", "Q002", "Q003"])
+
+    run1 = insert_qa_run(
+        repo_db,
+        config_json=json.dumps({"name": "dev-bm25", "retriever": "bm25", "split": "dev"}),
+        split="dev",
+        llm_calls=0,
+        notes="baseline",
+    )
+    inserted = insert_qa_results(
+        repo_db,
+        run1,
+        [
+            {
+                "test_id": ids["Q001"],
+                "retrieved_refs": ["fake-law#1", "fake-law#2"],
+                "rank_of_expected": 1,
+                "answer_json": json.dumps({"answer_status": "retrieval_only", "llm_calls": 0}),
+                "citation_valid": None,
+                "refused": False,
+                "status": "ok",
+                "score": 1.0,
+            },
+            {
+                "test_id": ids["Q002"],
+                "retrieved_refs": [],
+                "rank_of_expected": None,
+                "answer_json": json.dumps({"answer_status": "refused", "llm_calls": 0}),
+                "citation_valid": True,
+                "refused": True,
+                "status": "skipped",
+                "score": None,
+            },
+        ],
+    )
+    assert inserted == 2
+    assert insert_qa_results(repo_db, run1, []) == 0
+
+    run2 = insert_qa_run(
+        repo_db,
+        config_json=json.dumps({"name": "all-hybrid", "retriever": "hybrid", "split": "all"}),
+        split=None,
+        llm_calls=3,
+    )
+    repo_db.commit()
+
+    runs = list_qa_runs(repo_db)
+    assert [r["id"] for r in runs] == [run2, run1]
+    assert runs[0]["split"] is None and runs[0]["total_questions"] == 0
+    assert runs[1]["ok_count"] == 1 and runs[1]["skipped_count"] == 1
+    assert runs[1]["failed_count"] == 0 and runs[1]["notes"] == "baseline"
+    assert len(list_qa_runs(repo_db, split="dev")) == 1
+
+    fetched_run = fetch_qa_run(repo_db, run1)
+    assert fetched_run is not None and fetched_run["config"]["retriever"] == "bm25"
+    assert fetch_qa_run(repo_db, 999999) is None
+
+    res = fetch_qa_results(repo_db, run1)
+    assert [r["external_id"] for r in res] == ["Q001", "Q002"]
+    assert res[0]["retrieved_refs"] == ["fake-law#1", "fake-law#2"]
+    assert res[0]["citation_valid"] is None and res[0]["refused"] is False
+    assert res[1]["citation_valid"] is True and res[1]["refused"] is True
+    assert res[1]["status"] == "skipped" and res[1]["should_refuse"] is True
+
+    with pytest.raises(ValueError, match="Invalid split"):
+        insert_qa_run(repo_db, config_json="{}", split="all", llm_calls=0)
+    with pytest.raises(ValueError, match="non-negative"):
+        insert_qa_run(repo_db, config_json="{}", split="dev", llm_calls=-1)
+    with pytest.raises(ValueError, match="positive integer"):
+        list_qa_runs(repo_db, limit=0)

@@ -877,6 +877,19 @@ extra='forbid'
 | validate_test | `(test: dict) -> None` | F7.3 |  | implemented |
 | load_tests | `(path: str \| pathlib.Path) -> list[dict]` | F7.3 |  | implemented |
 
+### app.f7_eval.f7_4_report
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| load_report | `(path: str \| pathlib.Path) -> dict[str, typing.Any]` | F7.4 |  | implemented |
+| check_comparable | `(reports: collections.abc.Sequence[dict[str, typing.Any]]) -> None` | F7.4 |  | implemented |
+| delta_row | `(before: dict[str, typing.Any], after: dict[str, typing.Any], ks: collections.abc.Sequence[int] = (1, 3, 5)) -> dict[str, float]` | F7.4 |  | implemented |
+| comparison_table | `(reports: collections.abc.Sequence[dict[str, typing.Any]], ks: collections.abc.Sequence[int] = (1, 3, 5)) -> str` | F7.4 |  | implemented |
+| question_changes | `(before: dict[str, typing.Any], after: dict[str, typing.Any]) -> list[dict[str, typing.Any]]` | F7.4 |  | implemented |
+| changes_to_markdown | `(changes: collections.abc.Sequence[dict[str, typing.Any]]) -> str` | F7.4 |  | implemented |
+| build_comparison_markdown | `(before: dict[str, typing.Any], after: dict[str, typing.Any], ks: collections.abc.Sequence[int] = (1, 3, 5)) -> str` | F7.4 |  | implemented |
+| main | `(argv: list[str] \| None = None) -> int` | F7.4 |  | implemented |
+
 ### app.f7_eval.metrics
 
 | Class or function | Signature | Feature | Owner | Status |
@@ -901,9 +914,15 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| EvalRunner | `(db_path: pathlib.Path, retrievers: collections.abc.Mapping[str, app.f4_retrieval.retriever.Retriever], pipeline: app.f5_reasoning.pipeline.AnswerPipeline \| None = None) -> None` | F7.2 | Lead | implemented |
-| EvalRunner.run_all | `(self, config: app.common.models.RunConfig, questions: collections.abc.Sequence[app.common.models.EvalQuestion]) -> app.common.models.RunReport` | F7.2 | Lead | stub |
-| EvalRunner.store | `(self, report: app.common.models.RunReport) -> int` | F7.2 | Lead | stub |
+| EvalRunner | `(db_path: 'Path', retrievers: 'Mapping[str, Retriever]', pipeline: 'AnswerPipeline \| None' = None) -> 'None'` | F7.2 | Lead | implemented |
+| EvalRunner.run_all | `(self, config: 'RunConfig', questions: 'Sequence[EvalQuestion]') -> 'RunReport'` | F7.2 | Lead | implemented |
+| EvalRunner.store | `(self, report: 'RunReport') -> 'int'` | F7.2 | Lead | implemented |
+| EvalRunner.list_runs | `(self, *, split: "Literal['dev', 'heldout'] \| None" = None, limit: 'int' = 50) -> 'list[dict[str, Any]]'` | F7.2 | Lead | implemented |
+| EvalRunner.load_run | `(self, run_id: 'int') -> 'RunReport'` | F7.2 | Lead | implemented |
+| EvalRunner.compare_runs | `(self, before_run_id: 'int', after_run_id: 'int') -> 'str'` | F7.2 | Lead | implemented |
+| format_run_report | `(report: 'RunReport', questions: 'Sequence[EvalQuestion]', *, details: 'Mapping[str, Mapping[str, Any]] \| None' = None, started_at: 'str \| None' = None) -> 'str'` | F7.2 |  | implemented |
+| build_runner | `(db_path: 'Path', *, settings: 'Settings \| None' = None, offline: 'bool' = False) -> 'EvalRunner'` | F7.2 |  | implemented |
+| main | `(argv: 'list[str] \| None' = None) -> 'int'` | F7.2 | Lead | implemented |
 
 ### app.f7_eval.tables
 
