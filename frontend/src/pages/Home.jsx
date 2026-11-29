@@ -900,6 +900,9 @@ function HomeWorkspace() {
                                     [turn.id]: stId,
                                   }))
                                 }
+                                onOpenCitation={(ref) =>
+                                  handleOpenPaneTab('citation', { ref })
+                                }
                               />
                             )}
 

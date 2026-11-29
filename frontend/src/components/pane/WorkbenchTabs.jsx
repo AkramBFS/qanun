@@ -4,8 +4,11 @@ import {
   RankDot,
   EntityChip,
   StatusPill,
+  Callout,
+  EmptyState,
 } from '../primitives/Primitives'
 import { useLocale } from '../../i18n'
+import { formatRefKeyLabel, parseArticleRef } from '../../api/client'
 
 // @feature F6.2  CitationTab - official article citation reader with version selector, OCR notice, and exact paragraph highlight
 // @tests   frontend/tests/WorkbenchTabs.test.jsx
@@ -674,7 +677,7 @@ export function ComparatifTab({ article }) {
   )
 }
 
-// @feature F5.3  PreuveTab - Claim-to-Source Proof Trace showing every sentence linked to verified spans and deterministic checks
+// @feature F5.3  PreuveTab - Claim-to-Source Proof Trace showing real Q7 checks and VerifiedClaim quotes
 // @tests   frontend/tests/WorkbenchTabs.test.jsx
 // @demo    npm run dev
 export function PreuveTab({
@@ -683,104 +686,205 @@ export function PreuveTab({
   onSelectClaim,
   onOpenCitation,
 }) {
-  const { t, localize } = useLocale()
-  const rawClaims = turn?.answer?.claims || []
-  const citations = turn?.answer?.citations || []
-  const verifierChecks = turn?.answer?.verifier_checks || []
-  const shortSentences = turn?.answer?.short_answer || []
+  /**
+   * Render real Q7 VerificationReport checks and VerifiedClaim verbatim quotes for the active turn.
+   *
+   * Example:
+   *   <PreuveTab turn={currentTurn} onOpenCitation={openCitation} />
+   */
+  const { t } = useLocale()
+  const answer = turn?.rawAnswer || null
+  const claims = answer?.claims || []
+  const verification = answer?.verification || null
+  const checks = verification?.checks || []
+  const failures = verification?.failures || []
 
-  const claims =
-    rawClaims.length > 0
-      ? rawClaims
-      : citations.map((cit, idx) => {
-          const matchingSentence =
-            shortSentences.find((s) =>
-              (s.claims || []).some((cl) => cl.marker === cit.marker)
-            ) || shortSentences[idx]
-          return {
-            id: `claim-${cit.marker}`,
-            marker: cit.marker,
-            text: matchingSentence?.text || cit.supporting_sentence,
-            citation_label: `${localize(cit.text_name)} · ${cit.article_num}`,
-            article_id: cit.art_id,
-            version_label: localize(cit.version_badge),
-            source_span: cit.supporting_sentence,
-            checks: verifierChecks.slice(0, 3).map((chk) => chk.name),
-          }
-        })
-  const proofSummary = turn?.proof_summary
+  if (!answer || (!verification && claims.length === 0)) {
+    return (
+      <div className="p-5">
+        <EmptyState
+          icon="seal-verified"
+          title={t('workbench.proof.emptyTitle')}
+          body={t('workbench.proof.emptyBody')}
+        />
+      </div>
+    )
+  }
+
+  const verifiedClaimsCount = claims.filter((c) => c.verified).length
+  const passedChecksCount = checks.filter((c) => c.passed).length
+  const repairsCount = Math.max(0, (verification?.attempt || 1) - 1)
 
   return (
     <div className="p-5 space-y-5">
       {/* Summary Header */}
-      <div className="rounded-[12px] bg-[var(--sunken)] border border-[var(--hairline)] p-3.5 space-y-1.5">
-        <div className="flex items-center justify-between">
+      <div className="rounded-[12px] bg-[var(--sunken)] border border-[var(--hairline)] p-3.5 space-y-2">
+        <div className="flex items-center justify-between gap-2">
           <span className="small-caps-label">{t('workbench.proof.header')}</span>
-          <Icon name="seal-verified" size={16} filled className="text-[var(--accent)]" />
+          <StatusPill
+            status={verification?.passed === false ? 'echec' : 'reussie'}
+            label={
+              verification?.passed === false ? t('worklog.statusFailed') : t('status.reussie')
+            }
+          />
         </div>
-        <div className="text-[13px] font-medium text-[var(--text-1)] tabular-nums">
-          {proofSummary
-            ? `${proofSummary.claims_verified}/${proofSummary.claims_total} ${t('workbench.proof.verifiedClaims')} · ${proofSummary.numbers_checked} ${t('workbench.proof.checkedNumbers')} · ${proofSummary.dates_checked} ${t('workbench.proof.checkedDates')} · ${proofSummary.repairs_needed} ${t('workbench.proof.repair')}`
-            : `${claims.length}/${claims.length || 3} ${t('workbench.proof.verifiedClaims')} · 0 ${t('workbench.proof.repair')}`}
+        <div className="text-[12.5px] font-medium text-[var(--text-1)] tabular-nums flex flex-wrap gap-x-2 gap-y-1">
+          <span>
+            {t('workbench.proof.claimsCount', {
+              verified: verifiedClaimsCount,
+              total: claims.length,
+            })}
+          </span>
+          <span>·</span>
+          <span>
+            {t('workbench.proof.checksCount', {
+              passed: passedChecksCount,
+              total: checks.length,
+            })}
+          </span>
+          <span>·</span>
+          <span>{t('workbench.proof.repairsCount', { count: repairsCount })}</span>
         </div>
       </div>
 
-      {/* Claim Cards */}
-      <div className="space-y-3">
-        {claims.map((c) => {
-          const isFocused = activeClaimMarker === c.marker
-          return (
-            <div
-              key={c.id}
-              onClick={() => onSelectClaim && onSelectClaim(c.marker)}
-              className={`rounded-[12px] p-4 border transition-all cursor-pointer space-y-3 ${
-                isFocused
-                  ? 'bg-[var(--raised)] border-[var(--accent)] ring-2 ring-[var(--accent-wash)]'
-                  : 'bg-[var(--raised)] border-[var(--hairline)] hover:border-[var(--text-3)]'
-              }`}
-            >
-              {/* Sentence header */}
-              <div className="flex items-start gap-2.5">
-                <span className="px-1.5 py-0.5 rounded bg-[var(--accent-wash)] text-[var(--accent)] font-mono-code text-[11px] font-semibold shrink-0 mt-0.5">
-                  [{c.marker}]
-                </span>
-                <p className="text-[14px] leading-[21px] text-[var(--text-1)] font-medium">
-                  {localize(c.text)}
-                </p>
-              </div>
+      {/* 1. Claims and Verbatim Quotes */}
+      <div className="space-y-2.5">
+        <div className="small-caps-label">{t('proof.claimsTitle')}</div>
+        {claims.length === 0 ? (
+          <p className="text-[13px] text-[var(--text-3)] italic">
+            {t('workbench.proof.noClaims')}
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {claims.map((c, idx) => {
+              const marker = idx + 1
+              const isFocused = activeClaimMarker === marker
+              const parsed = parseArticleRef(c.ref)
+              const citLabel = parsed
+                ? `${formatRefKeyLabel(parsed.refKey)} · art. ${parsed.number}`
+                : c.ref
 
-              {/* Linked Citation Span */}
-              <div className="rounded-[8px] bg-[var(--sunken)] p-3 border-s-2 border-[var(--accent)] space-y-1.5">
-                <div className="flex items-center justify-between text-[12px]">
-                  <EntityChip
-                    variant="article"
-                    label={c.citation_label}
-                    onClick={() => onOpenCitation && onOpenCitation(c.article_id)}
-                  />
-                  <span className="font-mono-code text-[11px] text-[var(--text-3)]">
-                    {c.version_label}
-                  </span>
+              return (
+                <div
+                  key={`${c.ref}-${marker}`}
+                  onClick={() => onSelectClaim && onSelectClaim(marker)}
+                  className={`rounded-[12px] p-4 border transition-all cursor-pointer space-y-3 ${
+                    isFocused
+                      ? 'bg-[var(--raised)] border-[var(--accent)] ring-2 ring-[var(--accent-wash)]'
+                      : 'bg-[var(--raised)] border-[var(--hairline)] hover:border-[var(--text-3)]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--accent-wash)] text-[var(--accent)] font-mono-code text-[11px] font-semibold shrink-0 mt-0.5">
+                        [{marker}]
+                      </span>
+                      <p className="text-[14px] leading-[21px] text-[var(--text-1)] font-medium">
+                        {c.sentence}
+                      </p>
+                    </div>
+                    <Icon
+                      name={c.verified ? 'seal-verified' : 'warning'}
+                      size={15}
+                      filled={c.verified}
+                      className={
+                        c.verified ? 'text-[var(--accent)] shrink-0' : 'text-[var(--rouille)] shrink-0'
+                      }
+                    />
+                  </div>
+
+                  {/* Linked Citation Span */}
+                  <div className="rounded-[8px] bg-[var(--sunken)] p-3 border-s-2 border-[var(--accent)] space-y-1.5">
+                    <div className="flex items-center justify-between text-[12px] gap-2">
+                      <EntityChip
+                        variant="article"
+                        label={citLabel}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onOpenCitation && onOpenCitation(c.ref, c.version_id, c.quote)
+                        }}
+                      />
+                      {c.version_id && (
+                        <span className="font-mono-code text-[11px] text-[var(--text-3)]">
+                          v#{c.version_id}
+                        </span>
+                      )}
+                    </div>
+                    {c.quote && (
+                      <p className="font-serif-law text-[14.5px] leading-[22px] text-[var(--text-2)] italic">
+                        « {c.quote} »
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Failed checks for this claim if any */}
+                  {Array.isArray(c.failed_checks) && c.failed_checks.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {c.failed_checks.map((fc, fcIdx) => (
+                        <span
+                          key={fcIdx}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--rouille-wash)] border border-[var(--rouille-border)] text-[11px] text-[var(--rouille)] font-medium"
+                        >
+                          <Icon name="warning" size={11} />
+                          <span>{fc}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <p className="font-serif-law text-[14.5px] leading-[22px] text-[var(--text-2)] italic" lang="fr">
-                  « {c.source_span} »
-                </p>
-              </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
 
-              {/* Deterministic Checks */}
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {(c.checks || []).map((chk, idx) => (
-                  <span
-                    key={idx}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-wash-subtle)] border border-[var(--accent-border)] text-[11px] text-[var(--accent)] font-medium"
-                  >
-                    <Icon name="seal-verified" size={11} filled />
-                    <span>{localize(chk)}</span>
+      {/* 2. Deterministic Verifier Checks (Q7) */}
+      <div className="space-y-2.5 pt-2 border-t border-[var(--hairline)]">
+        <div className="small-caps-label">{t('proof.checksTitle')}</div>
+        {checks.length === 0 ? (
+          <p className="text-[13px] text-[var(--text-3)] italic">
+            {t('workbench.proof.noChecks')}
+          </p>
+        ) : (
+          <div className="space-y-1.5">
+            {checks.map((chk, idx) => (
+              <div
+                key={`${chk.name}-${idx}`}
+                className="p-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] flex items-start justify-between gap-2 text-[12.5px]"
+              >
+                <div className="flex items-start gap-2 min-w-0">
+                  <Icon
+                    name={chk.passed ? 'seal-verified' : 'warning'}
+                    size={14}
+                    filled={chk.passed}
+                    className={
+                      chk.passed
+                        ? 'text-[var(--accent)] mt-0.5 shrink-0'
+                        : 'text-[var(--rouille)] mt-0.5 shrink-0'
+                    }
+                  />
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="font-mono-code text-[12px] font-medium text-[var(--text-1)]">
+                      {chk.name}
+                    </div>
+                    {chk.detail && (
+                      <div className="text-[12px] text-[var(--text-2)]">{chk.detail}</div>
+                    )}
+                  </div>
+                </div>
+                {chk.claim_index !== null && chk.claim_index !== undefined && (
+                  <span className="font-mono-code text-[11px] text-[var(--text-3)] shrink-0">
+                    [{chk.claim_index + 1}]
                   </span>
-                ))}
+                )}
               </div>
-            </div>
-          )
-        })}
+            ))}
+          </div>
+        )}
+
+        {failures.length > 0 && (
+          <Callout type="warning" label={t('worklog.statusFailed')} body={failures.join('; ')} />
+        )}
       </div>
     </div>
   )
