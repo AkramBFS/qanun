@@ -229,6 +229,17 @@ Renumbered from D-007 (duplicate number).
   4. Delta rows compute (after - before) signed differences rounded to 3 decimals.
 - **Consequences**: Comparison tables are deterministic, audit-trail compliant, and immune to metric skew caused by mismatched question sets.
 
+### D-022: End-to-end evaluation runner persistence, cache-only replay, and metric availability
+- **Status**: Accepted
+- **Context**: Feature F7.2 (`EvalRunner`) executes `qa_test` questions through the real `AnswerPipeline` (Q0–Q8) while several teammate-owned stages (`F3`, `F4.4`, `F4.5`, `F5.1–F5.4`, `F7.3`, `F7.4`) are still stubs, without modifying `0001_initial.sql` or shared Pydantic contracts.
+- **Decision**:
+  1. *Reuse existing `qa_run` / `qa_result` schema*: Persist full `RunConfig` (plus runtime metadata) in `qa_run.config_json`, map `config.split == 'all'` to `qa_run.split = NULL` (preserving the `CHECK (split IN ('dev', 'heldout'))` constraint), and store per-question `answer_status`, `should_refuse`, `llm_calls`, `cached_calls`, `skip_reason`, and serialized `Answer` inside `qa_result.answer_json`.
+  2. *Reuse Moundji's F4.6 / F7.4 code without duplication*: Delegate `summarize` to `app.f7_eval.metrics.summarize` when implemented, falling back to `app.f4_retrieval.f4_6_metrics` via canonical ref interning; adapt DB-loaded runs into `app.f7_eval.f7_4_report` (`check_comparable`, `build_comparison_markdown`) for before/after comparisons so tables are never hand-typed.
+  3. *Explicit `not computable` reporting*: Whenever a metric cannot be computed (e.g. `citation_validity` when `use_llm=False` or Q6/Q7 are stubs, `calculation_accuracy` while Q5 `RuleEngine` is unwired, or an empty retrieval slice), display `"not computable (<reason>)"` and never `0.000`.
+  4. *Quota exhaustion marks `"skipped"`, never `"failed"`*: Questions failing Q1/Q6 with `QuotaExhausted`, `DailyBudgetExceeded`, or `LLMConfigError` are recorded with `status='skipped'`, and remaining questions switch to `CacheOnlyBackend` so already-cached entries still replay cleanly with zero network calls.
+  5. *Strict dev/held-out separation*: Default CLI runs evaluate `dev` only; `heldout` and `all` require `--allow-heldout`, never pool dev and held-out metrics, and label held-out sections prominently.
+- **Consequences**: Every evaluation run and comparison is reproducible from SQLite, offline-replayable from `llm_cache`, and honest about which pipeline stages are active.
+
 
 ---
 
@@ -263,3 +274,9 @@ Renumbered from D-007 (duplicate number).
   - Include `model_name`, `cache_hit`, `prompt_file`, `schema_name`, and `repair_attempts` on model stages (Q1, Q6) in the `/api/ask` trace payload so the inline Work Log can display model and cache status directly inside the expanded Q6 step without a separate debug endpoint.
 - **B-003: Review queue decision endpoint (`POST /api/review/{id}/decision`)**
   - Provide an endpoint returning the updated validation counts and checking `updated_at` for concurrent reviewer edits (E24). Until wired, `RevuePage` records decisions in client state and degrades gracefully.
+- **B-004: Evaluation metrics and comparison table implementations (`app/f7_eval/metrics.py`, `app/f7_eval/tables.py`) — Owner: Moundji**
+  - Implement F7.3 (`hit_at_k`, `recall_at_k`, `reciprocal_rank`, `rank_of_first_expected`, `summarize`) and F7.4 (`comparison_table` accepting `RunReport` models). Until implemented, `EvalRunner` reuses Moundji's `app.f4_retrieval.f4_6_metrics` and `app.f7_eval.f7_4_report`.
+- **B-005: Reasoning, verification, and calculation stages (`F5.1–F5.4`) — Owners: Anas (`F5.1–F5.3`), Moundji (`F5.4`)**
+  - Implement `QueryAnalyzer.analyze`, `AnswerGenerator.generate`, `CitationVerifier.verify`, `RuleEngine.forward_chain`, `load_rule_cards`, and `calculator` (`elapsed`, `add_period`, `seniority_months`) so `citation_validity`, LLM-based `refusal_accuracy`, and `calculation_accuracy` become computable end-to-end instead of `"not computable"`.
+- **B-006: Temporal versioning (`F3`) and Arabic corpus ingestion (`F1`/`F2`) — Owners: Anas (`F3`), Souki (`F1`/`F2`)**
+  - Implement `VersionManager` (`as_of`, `versions_in_force`, `apply_relation`) and ingest the Arabic constitutional/labour texts (`constitution-2020-ar`, etc.) so `dated` and `ar` benchmark questions resolve to in-force versions instead of returning 0 retrieval hits.
