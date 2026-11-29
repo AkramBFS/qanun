@@ -360,6 +360,8 @@ def test_pipeline_generator_llm_errors_degrade_to_retrieval_only(
     assert ans.status == "retrieval_only"
     assert str(exc) in ans.explanation
     assert ans.closest_articles
+    tr6 = next(s for s in ans.stages if s.stage == "Q6")
+    assert tr6.status == "failed" and tr6.data["error_type"] == type(exc).__name__
 
 
 def test_pipeline_prompt_too_large_shrinks_context_once(fake_db: Path) -> None:
