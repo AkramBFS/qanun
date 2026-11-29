@@ -168,3 +168,21 @@ def test_validate_search_args_snippet_and_format() -> None:
         format_result_line(hits[0], show_found_by=True)
         == "1 | 0.500 | fake-law#1 | Chapitre Un | Contenu fictif | dense"
     )
+
+
+def test_filter_candidates_stub_vm_fallback_and_parallel_ref(tmp_path: Path) -> None:
+    """Verify stub VersionManager falls back to version_reliably_in_force and keeps parallel_ref."""
+    stub_vm = VersionManager(tmp_path / "stub.sqlite")
+    v1 = _make_view(1, language="fr").model_copy(update={"parallel_ref": "fake-law-ar#1"})
+    v2 = _make_view(2, language="fr", abrogated_on="2010-01-01")
+    hits = build_results(
+        "bm25",
+        [(1, 1.5), (2, 1.0)],
+        {1: v1, 2: v2},
+        as_of="2020-01-01",
+        languages=None,
+        version_manager=stub_vm,
+        k=5,
+    )
+    assert [h.version_id for h in hits] == [1]
+    assert hits[0].parallel_ref == "fake-law-ar#1"
