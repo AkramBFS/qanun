@@ -170,9 +170,23 @@ def test_validate_search_args_snippet_and_format() -> None:
     )
 
 
+class _StubVersionManager(VersionManager):
+    """Fake VersionManager whose in-force lookup is not implemented."""
+
+    def versions_in_force(
+        self, on: str, *, languages: tuple[Language, ...] | None = None
+    ) -> set[int]:
+        """Raise NotImplementedError, as an unfinished F3.3 does.
+
+        Inputs: ISO date and optional languages. Outputs: none, always raises.
+        Example: _StubVersionManager(path).versions_in_force("2020-01-01") raises.
+        """
+        raise NotImplementedError("fake stub")
+
+
 def test_filter_candidates_stub_vm_fallback_and_parallel_ref(tmp_path: Path) -> None:
     """Verify stub VersionManager falls back to version_reliably_in_force and keeps parallel_ref."""
-    stub_vm = VersionManager(tmp_path / "stub.sqlite")
+    stub_vm = _StubVersionManager(tmp_path / "stub.sqlite")
     v1 = _make_view(1, language="fr").model_copy(update={"parallel_ref": "fake-law-ar#1"})
     v2 = _make_view(2, language="fr", abrogated_on="2010-01-01")
     hits = build_results(
