@@ -270,6 +270,16 @@ Renumbered from D-007 (duplicate number).
   5. *Real B-002 stage telemetry*: Capture `model_name`, `cache_hit`, `prompt_file`, `schema_name`, and `repair_attempts` inside `LLMGateway.capture_telemetry()` + `AnswerPipeline._stage` / `_merge_traces`, and preserve public B-002 and E22 keys in `StageTrace.data` on `POST /api/ask` even when `debug=false`.
 - **Consequences**: Every UI workflow has a deterministic REST contract backed by SQLite or an explicit `not available yet` payload, OpenAPI and `docs/CONTRACTS.md` stay machine-generated and synchronized, and `B-002` is closed without changing `models.py` or teammate modules.
 
+### D-026: Full REST API integration for Frontend (F6.1–F6.6, Library, Law Graph, Workshop), Cytoscape.js graph rendering, and backend-driven E19 handling
+- **Status**: Accepted
+- **Context**: Migrating the React + Vite frontend (`F6`) off static UI fixture files onto the live 14-endpoint FastAPI REST contract required resolving three architectural questions with the Lead: (1) how `GraphePage.jsx` (`F6.4`) should render `GraphData`; (2) how arbitrary question languages / scripts (E19) should be handled at the UI boundary; and (3) which test runner should back `@tests` tags in `frontend/src/`.
+- **Decision**:
+  1. *Zero static fixture fallback in runtime views*: Remove all imports of `data/fixtures/fake_ui_*.json` from `frontend/src/`. Every view fetches live backend endpoints via `frontend/src/api/client.js` and `frontend/src/api/adapters.js` and renders designed `LoadingState`, `EmptyState`, `ErrorState`, or honest `501 NotAvailableState` cards naming the pending feature ID and owner (`F4.5` Moundji, `F1.5` Souki, `F2.6` Souki). Keep `data/fixtures/` strictly for backend tests or external inspection.
+  2. *Switch `GraphePage.jsx` (`F6.4`) to Cytoscape.js*: Replace custom `<svg>` graph drawing with the pre-approved `cytoscape` package (`headless: true` fallback when `<canvas>` is unavailable in jsdom unit tests) arranged by norm rank rows with CSS theme-token styling and client-side filtering.
+  3. *Keep `POST /api/ask` open to any language (backend-driven E19)*: Do not block scripts or show a preemptive client-side language warning in the `Composer`. Render the designed E19 `UnsupportedLanguageCard` only if the backend explicitly returns an unsupported-language refusal or HTTP 422 language error; defer language detection and query translation inside `F5.1` to the follow-up task after `F5.1` merges.
+  4. *Frontend unit/integration test suite*: Add approved `vitest`, `jsdom`, `@testing-library/react`, and `@testing-library/jest-dom` devDependencies so every `@tests` tag in `frontend/src/` maps to an existing, offline test file.
+- **Consequences**: Every user-facing screen reflects real SQLite corpus data or explicit backend status, E22/E23/E24/E10/E11/E12/UC10 states are tested automatically, and zero ungrounded legal data is ever synthesized in the browser.
+
 
 ---
 
@@ -316,3 +326,9 @@ Renumbered from D-007 (duplicate number).
   - Provide a callable collection pipeline entrypoint (`CollectionPipeline.run`) so `POST /api/collect/run` can replace its structured `501 waiting for F1.5` response with live source collection and relevance filtering.
 - **B-009: Multilingual question handling (`F5.1`, `F5.2`) — Owner: Anas**
   - `POST /api/ask` accepts questions in any language without E19 rejection (`D-025`). Detecting arbitrary question languages beyond FR/AR, searching the French/Arabic legal corpus effectively from another language (e.g., English), and synthesizing the answer in the user's language while preserving verbatim statutory quotes in their original French/Arabic text belong to `F5.1` (`QueryAnalyzer`) and `F5.2` (`AnswerGenerator`).
+- **B-010: PDF page facsimile endpoint for `Citation > Source` (`GET /api/source-documents/{id}/page/{n}`) — Owners: Souki (`F1`/`F2`), Lead (`X2`)**
+  - `GET /api/texts/{ref_key}` returns real JORADP metadata (`source_url`, `sha256`, `extraction_method`, `page_count`), but no backend endpoint yet renders or serves raw PDF page images or page-level highlights. Until implemented, `PageSourceTab` displays verified provenance metadata, SHA-256 checksum, and an explicit note that raw PDF page rendering is not yet exposed.
+- **B-011: Optional single-text scope filter (`scope_ref_key`) on `POST /api/ask` — Owners: Lead (`X2`/`F4`), Anas (`F5`)**
+  - The Ask Composer lets the user pick a corpus text from `GET /api/texts` via the `@` trigger, currently appending `@<ref_key>` context to the question because `AskRequest` does not yet carry a dedicated `scope_ref_key` / `ref_keys` filter field. Adding an optional scope field would let Q3 constrain candidate retrieval cleanly without prompt text hints.
+- **B-012: Corpus-wide article search endpoint (`GET /api/articles?q=...`) — Owner: Lead (`X2`)**
+  - `GET /api/texts` supports Command Palette jumping to legal texts and `GET /api/article/{ref_key}/{number}` resolves known article refs, while direct article-by-keyword autocomplete in Command Palette requires a dedicated lightweight search endpoint.
