@@ -41,3 +41,14 @@ TODO
 - **Tests**: `backend/tests/f3_versions/test_diff.py`. **Demo**: `python tools/run.py demo F=F3.4`
 - **Known limits**: spacing, line breaks and apostrophe style are not changes. Punctuation
   changes are shown but count no word. `difflib` gives a readable diff, not always the shortest.
+
+## F3.1 Amendment parser (owner: Anas)
+- **Key functions**: `parse_amendment_text` (rules) on top of `amendment_text.py` (quotes,
+  numbers, laws, dates). No model is called.
+- **Tests**: `backend/tests/f3_versions/test_amendment_parser.py`. **Demo**: `make demo F=F3.1`
+- **Safety rule**: when the new wording is not printed in full (dotted lines, partial change,
+  unclear quote), `new_content` is None and `confidence` is 0.3. Nothing is guessed.
+- **Confidence table**: 1.0 law named in the sentence; 0.7 law taken from the context; 0.3 doubt.
+- **Known limits**: French only. The abrogation of a whole law has no `target_number`, so it is
+  not returned. Written from general drafting patterns: not yet run on the real 1991 to 1997
+  amending texts, which are missing from `data/raw`.
