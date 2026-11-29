@@ -261,8 +261,12 @@ def test_collect_ocr_invalid_values(
         get_settings()
 
 
-_PIPELINE_ENV_VARS = ("PIPELINE_MIN_TOP_SCORE", "PIPELINE_CONTEXT_ARTICLES")
-_PIPELINE_DEFAULTS = {"pipeline_min_top_score": 0.0, "pipeline_context_articles": 5}
+_PIPELINE_ENV_VARS = ("PIPELINE_MIN_TOP_SCORE", "PIPELINE_CONTEXT_ARTICLES", "PIPELINE_RETRIEVER")
+_PIPELINE_DEFAULTS = {
+    "pipeline_min_top_score": 0.0,
+    "pipeline_context_articles": 5,
+    "pipeline_retriever": "hybrid",
+}
 
 
 @pytest.fixture
@@ -286,16 +290,20 @@ def test_pipeline_settings_overrides(clean_pipeline_env: pytest.MonkeyPatch) -> 
     """Pipeline environment overrides and valid boundaries parse cleanly."""
     clean_pipeline_env.setenv("PIPELINE_MIN_TOP_SCORE", "0.75")
     clean_pipeline_env.setenv("PIPELINE_CONTEXT_ARTICLES", "10")
+    clean_pipeline_env.setenv("PIPELINE_RETRIEVER", "BM25")
     settings = get_settings()
     assert settings.pipeline_min_top_score == 0.75
     assert settings.pipeline_context_articles == 10
+    assert settings.pipeline_retriever == "bm25"
 
     get_settings.cache_clear()
     clean_pipeline_env.setenv("PIPELINE_MIN_TOP_SCORE", "0")
     clean_pipeline_env.setenv("PIPELINE_CONTEXT_ARTICLES", "1")
+    clean_pipeline_env.setenv("PIPELINE_RETRIEVER", "dense")
     boundary = get_settings()
     assert boundary.pipeline_min_top_score == 0.0
     assert boundary.pipeline_context_articles == 1
+    assert boundary.pipeline_retriever == "dense"
 
 
 @pytest.mark.parametrize(
@@ -308,6 +316,7 @@ def test_pipeline_settings_overrides(clean_pipeline_env: pytest.MonkeyPatch) -> 
         ("PIPELINE_CONTEXT_ARTICLES", "11"),
         ("PIPELINE_CONTEXT_ARTICLES", "2.5"),
         ("PIPELINE_CONTEXT_ARTICLES", "five"),
+        ("PIPELINE_RETRIEVER", "fts"),
     ],
 )
 def test_pipeline_settings_invalid_values(

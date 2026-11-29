@@ -7,7 +7,7 @@ import json
 import sys
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -23,17 +23,22 @@ from app.common.models import (
     ArticleVersionView,
     AskRequest,
     ConfidenceSignals,
+    ConflictNote,
     GeneratedAnswer,
     Language,
     RetrievedArticle,
+    RuleTrace,
+    Scalar,
     StageTrace,
     VerificationReport,
 )
 from app.common.repository import fetch_version_views
-from app.common.temporal import today_iso
+from app.common.temporal import parse_iso_date, today_iso
 from app.common.textutil import detect_language
 from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval.bm25 import Bm25Retriever
+from app.f4_retrieval.dense import DenseRetriever, make_embedder
+from app.f4_retrieval.fusion import HybridRetriever
 from app.f4_retrieval.graph import GraphService
 from app.f4_retrieval.ontology import OntologyService
 from app.f4_retrieval.retriever import Retriever
@@ -41,7 +46,7 @@ from app.f5_reasoning.composer import AnswerComposer
 from app.f5_reasoning.confidence import ConfidenceScorer
 from app.f5_reasoning.generator import AnswerGenerator
 from app.f5_reasoning.query_analyzer import QueryAnalyzer
-from app.f5_reasoning.rule_engine import RuleEngine
+from app.f5_reasoning.rule_engine import RuleEngine, load_rule_cards
 from app.f5_reasoning.verifier import CitationVerifier
 
 STAGES: tuple[tuple[str, str, str], ...] = (
@@ -58,6 +63,8 @@ STAGES: tuple[tuple[str, str, str], ...] = (
 
 _STAGE_META: dict[str, tuple[str, str, str]] = {entry[0]: entry for entry in STAGES}
 _T = TypeVar("_T")
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_DEFAULT_VECTORS_PATH = _REPO_ROOT / "data" / "embeddings" / "bge-m3.npz"
 
 
 # @feature F5.5  PipelineDeps - immutable dependency bundle injected into AnswerPipeline
@@ -100,6 +107,26 @@ class _RunCtx:
     traces: dict[str, StageTrace] = field(default_factory=dict)
     analysis: Analysis | None = None
     items: list[RetrievedArticle] = field(default_factory=list)
+    q3_items: list[RetrievedArticle] = field(default_factory=list)
+    conflicts: list[ConflictNote] = field(default_factory=list)
+    rule_trace: RuleTrace | None = None
+
+
+def _parse_fact_scalar(raw: str) -> Scalar:
+    """Convert a string Fact.value into bool, int, float, or keep str."""
+    lowered = raw.strip().lower()
+    if lowered == "true":
+        return True
+    if lowered == "false":
+        return False
+    try:
+        return int(raw)
+    except ValueError:
+        pass
+    try:
+        return float(raw)
+    except ValueError:
+        return raw
 
 
 def _merge_traces(first: StageTrace, second: StageTrace, summary: str) -> StageTrace:
@@ -114,6 +141,49 @@ def _merge_traces(first: StageTrace, second: StageTrace, summary: str) -> StageT
     )
 
 
+def _compute_score_margin(items: Sequence[RetrievedArticle]) -> float | None:
+    """Compute relative top-1 vs top-2 score margin using shared underlying scores."""
+    if len(items) < 2:
+        return None
+    top1, top2 = items[0], items[1]
+    shared = [
+        m for m in top1.method_scores if m in top2.method_scores and top1.method_scores[m] > 0
+    ]
+    if shared:
+        return min(
+            (top1.method_scores[m] - top2.method_scores[m]) / top1.method_scores[m] for m in shared
+        )
+    return (top1.score - top2.score) / top1.score if top1.score > 0 else None
+
+
+def _is_outside_snapshot(
+    cited_views: Sequence[ArticleVersionView],
+    as_of_date: str,
+    version_manager: VersionManager | None,
+) -> bool:
+    """Return True if any cited view is unreliable or before_snapshot on as_of_date."""
+    if not cited_views:
+        return False
+    query_date = parse_iso_date(as_of_date)
+    for view in cited_views:
+        if version_manager is not None:
+            try:
+                lookup = version_manager.as_of(view.ref, on=as_of_date)
+                if lookup.status == "before_snapshot" or not lookup.reliable:
+                    return True
+                continue
+            except NotImplementedError:
+                pass
+        if (
+            view.valid_from is None
+            and view.version_kind == "consolidated_snapshot"
+            and view.snapshot_not_before is not None
+            and query_date < parse_iso_date(view.snapshot_not_before)
+        ):
+            return True
+    return False
+
+
 def _compute_signals(
     items: Sequence[RetrievedArticle],
     context: Sequence[ArticleVersionView],
@@ -121,21 +191,40 @@ def _compute_signals(
     report: VerificationReport,
     *,
     retried: bool,
+    rule_trace: RuleTrace | None = None,
+    as_of_date: str = "",
+    version_manager: VersionManager | None = None,
 ) -> ConfidenceSignals:
-    """Derive deterministic ConfidenceSignals from retrieval, context, and verification."""
-    margin: float | None = None
-    if len(items) >= 2 and items[0].score > 0:
-        margin = (items[0].score - items[1].score) / items[0].score
+    """Derive deterministic ConfidenceSignals from retrieval, context, rules, and verifier."""
     used_refs = {claim.ref for claim in generated.claims}
     cited_views = [view for view in context if view.ref in used_refs]
+    distinct_sources = len({v.version_id for v in cited_views})
+    calc_used = bool(
+        rule_trace is not None
+        and (rule_trace.fired or any(s.kind in ("rule", "computation") for s in rule_trace.steps))
+    )
+    outside_snap = (
+        _is_outside_snapshot(cited_views, as_of_date, version_manager) if as_of_date else False
+    )
     return ConfidenceSignals(
-        score_margin=margin,
+        score_margin=_compute_score_margin(items),
         verifier_passed=report.passed,
         retried=retried,
-        n_sources=len(used_refs),
-        interpretation_only=bool(cited_views) and all(v.is_interpretation for v in cited_views),
-        calculation_used=False,
-        outside_snapshot=False,
+        n_sources=distinct_sources,
+        interpretation_only=(
+            bool(cited_views) and all(v.is_interpretation or v.norm_rank == 5 for v in cited_views)
+        ),
+        calculation_used=calc_used,
+        outside_snapshot=outside_snap,
+    )
+
+
+def _conflict_limitation(note: ConflictNote, language: Language) -> str:
+    """Format one norm-hierarchy conflict note in French or Arabic."""
+    if language == "ar":
+        return f"تعارض نصوص: {note.higher_ref} يعلو على {note.lower_ref} ({note.reason})."
+    return (
+        f"Hiérarchie des normes : {note.higher_ref} prévaut sur {note.lower_ref} ({note.reason})."
     )
 
 
@@ -181,7 +270,7 @@ class AnswerPipeline:
         try:
             value, summary, data = fn()
         except NotImplementedError as exc:
-            err, status, summary = exc, "skipped", "not implemented yet"
+            err, status, summary = exc, "skipped", str(exc) or "not implemented yet"
         except LLMError as exc:
             err, status, summary = exc, "failed", str(exc) or type(exc).__name__
             data = {"error_type": type(exc).__name__}
@@ -300,9 +389,30 @@ class AnswerPipeline:
 
         def _search() -> tuple[list[RetrievedArticle], str, dict[str, Any]]:
             hits = self.deps.retriever.search(query, as_of=ctx.as_of, k=10, languages=None)
+            method = getattr(self.deps.retriever, "name", "unknown")
+            skipped = list(getattr(self.deps.retriever, "skipped", []))
+            skip_reasons = dict(getattr(self.deps.retriever, "skip_reasons", {}))
+            fallback = method == "hybrid" and "dense" in skipped
+            effective_method = "bm25" if fallback else method
             top = f"{hits[0].score:.3f}" if hits else "none"
-            data = {"query": query, "count": len(hits), "top_refs": [h.ref for h in hits[:3]]}
-            return hits, f"{len(hits)} hit(s), top={top}", data
+            data = {
+                "query": query,
+                "method": method,
+                "effective_method": effective_method,
+                "fallback": fallback,
+                "skipped_retrievers": skipped,
+                "skip_reasons": skip_reasons,
+                "count": len(hits),
+                "top_refs": [h.ref for h in hits[:3]],
+            }
+            if fallback:
+                reason = skip_reasons.get("dense", "dense unavailable")
+                summary = (
+                    f"method=bm25 (fallback from hybrid: {reason}), {len(hits)} hit(s), top={top}"
+                )
+            else:
+                summary = f"method={method}, {len(hits)} hit(s), top={top}"
+            return hits, summary, data
 
         items, trace, err = self._stage("Q3", _search)
         ctx.traces["Q3"] = trace
@@ -316,7 +426,8 @@ class AnswerPipeline:
         """Fetch top N ArticleVersionView records through a short-lived connection."""
         conn = connect(self.deps.db_path)
         try:
-            return fetch_version_views(conn, [item.version_id for item in items[:limit]])
+            views = fetch_version_views(conn, [item.version_id for item in items])
+            return views[:limit]
         finally:
             conn.close()
 
@@ -341,24 +452,88 @@ class AnswerPipeline:
             return "threshold"
         return None
 
-    def _run_q4_q5(self, ctx: _RunCtx) -> None:
-        """Run Q4 graph expansion (trace only) and mark Q5 rules skipped."""
+    def _run_q4(self, ctx: _RunCtx) -> None:
+        """Run Q4 graph expansion and norm ranking while tolerating F4.5 stubs."""
 
         def _graph() -> tuple[list[RetrievedArticle], str, dict[str, Any]]:
             added = self.deps.graph.expand(ctx.items, as_of=ctx.as_of)
-            summary = f"{len(added)} addition(s); rank_by_norm: not wired yet"
+            seen = {item.version_id for item in ctx.items}
+            combined = list(ctx.items) + [a for a in added if a.version_id not in seen]
+            conflicts: list[ConflictNote] = []
+            try:
+                ranked, conflicts = self.deps.graph.rank_by_norm(combined)
+                ctx.items = list(ranked)
+                ctx.conflicts = list(conflicts)
+                rank_status = "ok"
+            except NotImplementedError as exc:
+                ctx.items = combined
+                ctx.conflicts = []
+                rank_status = f"skipped ({exc})"
+            method = getattr(self.deps.retriever, "name", "hybrid")
+            summary = (
+                f"{len(added)} addition(s), {len(conflicts)} conflict(s); "
+                f"rank_by_norm: {rank_status}"
+            )
             data = {
-                "method": getattr(self.deps.retriever, "name", "bm25"),
+                "method": method,
                 "as_of_date": ctx.as_of,
                 "items": [i.model_dump() for i in ctx.items],
                 "graph_additions": [a.model_dump() for a in added],
-                "conflicts": [],
-                "rank_by_norm": "not wired yet",
+                "conflicts": [c.model_dump() for c in conflicts],
+                "rank_by_norm": rank_status,
             }
             return added, summary, data
 
         _, ctx.traces["Q4"], _ = self._stage("Q4", _graph)
-        ctx.traces["Q5"] = self._skip_trace("Q5", "not wired yet")
+
+    def _run_q5(
+        self, ctx: _RunCtx, views: Sequence[ArticleVersionView]
+    ) -> tuple[RuleTrace | None, Answer | None]:
+        """Run Q5 rule loading and forward chaining, returning optional clarification Answer."""
+        facts: dict[str, Scalar] = (
+            {f.name: _parse_fact_scalar(f.value) for f in ctx.analysis.facts}
+            if ctx.analysis is not None
+            else {}
+        )
+
+        def _rules() -> tuple[RuleTrace | None, str, dict[str, Any]]:
+            rules = load_rule_cards(
+                self.deps.db_path, [v.version_id for v in views], validated_only=True
+            )
+            if not rules:
+                return None, "no matching validated rule cards", {"rule_cards": 0, "fired": 0}
+            rtrace = self.deps.rule_engine.forward_chain(facts, rules)
+            summary = (
+                f"{len(rtrace.fired)} rule(s) fired, {len(rtrace.missing_facts)} missing fact(s)"
+            )
+            data = {
+                "rule_cards": len(rules),
+                "fired": len(rtrace.fired),
+                "missing_facts": list(rtrace.missing_facts),
+            }
+            return rtrace, summary, data
+
+        rtrace, ctx.traces["Q5"], _ = self._stage("Q5", _rules)
+        ctx.rule_trace = rtrace
+        if rtrace is not None and rtrace.missing_facts and not rtrace.fired:
+            base_an = ctx.analysis or Analysis(
+                question_language=ctx.language, in_scope=True, difficulty="practical"
+            )
+            eff = base_an.model_copy(
+                update={
+                    "question_language": ctx.language,
+                    "needs_clarification": True,
+                    "missing_facts": list(rtrace.missing_facts),
+                }
+            )
+            ans = self._compose_step(
+                ctx,
+                lambda: self.deps.composer.clarification(
+                    question=ctx.question, analysis=eff, stages=[]
+                ),
+            )
+            return rtrace, ans
+        return rtrace, None
 
     def _generate_once(
         self,
@@ -366,6 +541,8 @@ class AnswerPipeline:
         analysis: Analysis,
         context: Sequence[ArticleVersionView],
         failures: Sequence[str],
+        *,
+        rule_trace: RuleTrace | None = None,
     ) -> tuple[GeneratedAnswer | None, list[ArticleVersionView], StageTrace, Exception | None]:
         """Run Q6 once, retrying with halved context once on PromptTooLarge."""
 
@@ -373,7 +550,7 @@ class AnswerPipeline:
             ctx_views: Sequence[ArticleVersionView],
         ) -> tuple[GeneratedAnswer, str, dict[str, Any]]:
             gen = self.deps.generator.generate(
-                question, analysis, ctx_views, trace=None, failures=failures
+                question, analysis, ctx_views, trace=rule_trace, failures=failures
             )
             return gen, f"{len(gen.claims)} claim(s)", {"cannot_answer": gen.cannot_answer}
 
@@ -391,12 +568,18 @@ class AnswerPipeline:
         context: Sequence[ArticleVersionView],
         as_of_str: str,
         attempt: int,
+        *,
+        calc_outputs: Sequence[str] = (),
     ) -> tuple[VerificationReport | None, StageTrace, Exception | None]:
         """Run Q7 CitationVerifier once for the given attempt number."""
 
         def _call() -> tuple[VerificationReport, str, dict[str, Any]]:
             rep = self.deps.verifier.verify(
-                generated, context=context, as_of=as_of_str, calc_outputs=(), attempt=attempt
+                generated,
+                context=context,
+                as_of=as_of_str,
+                calc_outputs=calc_outputs,
+                attempt=attempt,
             )
             state = "passed" if rep.passed else f"failed ({len(rep.failures)})"
             return rep, f"attempt {attempt}: {state}", {"passed": rep.passed}
@@ -410,23 +593,34 @@ class AnswerPipeline:
         views: Sequence[ArticleVersionView],
     ) -> tuple[GeneratedAnswer, list[ArticleVersionView], VerificationReport, bool] | Answer:
         """Execute Q6 generation and Q7 verification with at most one retry."""
-        gen, used, tr6, err6 = self._generate_once(ctx.question, eff_analysis, views, ())
+        calc_outputs = (
+            tuple(str(s.output) for s in ctx.rule_trace.steps if s.output is not None)
+            if ctx.rule_trace is not None
+            else ()
+        )
+        gen, used, tr6, err6 = self._generate_once(
+            ctx.question, eff_analysis, views, (), rule_trace=ctx.rule_trace
+        )
         ctx.traces["Q6"] = tr6
         if gen is None:
             return self._degrade_q6(ctx, err6, tr6)
-        rep, tr7, _ = self._verify_once(gen, used, ctx.as_of or ctx.today_str, 1)
+        rep, tr7, _ = self._verify_once(
+            gen, used, ctx.as_of or ctx.today_str, 1, calc_outputs=calc_outputs
+        )
         ctx.traces["Q7"] = tr7
         if rep is None:
             return self._degrade_q7(ctx, tr7)
         if rep.passed:
             return gen, used, rep, False
         gen2, used2, tr6_r, err6_r = self._generate_once(
-            ctx.question, eff_analysis, used, rep.failures
+            ctx.question, eff_analysis, used, rep.failures, rule_trace=ctx.rule_trace
         )
         ctx.traces["Q6"] = _merge_traces(tr6, tr6_r, f"2 attempts (retry); {tr6_r.summary}")
         if gen2 is None:
             return self._degrade_q6(ctx, err6_r, tr6_r)
-        rep2, tr7_r, _ = self._verify_once(gen2, used2, ctx.as_of or ctx.today_str, 2)
+        rep2, tr7_r, _ = self._verify_once(
+            gen2, used2, ctx.as_of or ctx.today_str, 2, calc_outputs=calc_outputs
+        )
         ctx.traces["Q7"] = _merge_traces(tr7, tr7_r, f"2 attempts; {tr7_r.summary}")
         if rep2 is None:
             return self._degrade_q7(ctx, tr7_r)
@@ -482,10 +676,13 @@ class AnswerPipeline:
 
     def _run_tail(self, ctx: _RunCtx) -> Answer:
         """Load context and execute Q4 through Q8."""
+        self._run_q4(ctx)
         views = self._load_context_safe(ctx)
         if views is None:
             return self._error_answer(ctx, ctx.traces["Q3"].summary)
-        self._run_q4_q5(ctx)
+        rtrace, clar_ans = self._run_q5(ctx, views)
+        if clar_ans is not None:
+            return self._finalize(clar_ans, ctx)
         eff = (
             ctx.analysis.model_copy(update={"question_language": ctx.language})
             if ctx.analysis is not None
@@ -495,7 +692,16 @@ class AnswerPipeline:
         if isinstance(outcome, Answer):
             return self._finalize(outcome, ctx)
         gen, used_views, rep, retried = outcome
-        sig = _compute_signals(ctx.items, used_views, gen, rep, retried=retried)
+        sig = _compute_signals(
+            ctx.q3_items,
+            used_views,
+            gen,
+            rep,
+            retried=retried,
+            rule_trace=rtrace,
+            as_of_date=ctx.as_of or ctx.today_str,
+            version_manager=self.deps.version_manager,
+        )
         ans = self._compose_step(
             ctx,
             lambda: self.deps.composer.compose(
@@ -505,11 +711,18 @@ class AnswerPipeline:
                 verification=rep,
                 context=used_views,
                 retrieved=ctx.items,
-                trace=None,
+                trace=rtrace,
                 signals=sig,
                 stages=[],
             ),
         )
+        if ans.status == "answered" and ctx.conflicts:
+            notes = list(ans.limitations)
+            for conflict in ctx.conflicts:
+                line = _conflict_limitation(conflict, ctx.language)
+                if line not in notes:
+                    notes.append(line)
+            ans = ans.model_copy(update={"limitations": notes})
         return self._finalize(ans, ctx)
 
     # @feature F5.5  AnswerPipeline.run - executes Q0..Q8 for an AskRequest
@@ -537,7 +750,7 @@ class AnswerPipeline:
             traces=traces,
         )
         ctx.analysis = self._run_q1(ctx)
-        if ctx.analysis is not None and ctx.analysis.needs_clarification:
+        if ctx.analysis is not None and ctx.analysis.in_scope and ctx.analysis.needs_clarification:
             eff = ctx.analysis.model_copy(update={"question_language": ctx.language})
             ans = self._compose_step(
                 ctx,
@@ -557,7 +770,8 @@ class AnswerPipeline:
         items, err_summary = self._run_q3(query, ctx)
         if items is None:
             return self._error_answer(ctx, err_summary)
-        ctx.items = items
+        ctx.q3_items = list(items)
+        ctx.items = list(items)
         reason = self._post_q3_refusal(ctx)
         if reason is not None:
             ref = self._compose_step(
@@ -587,11 +801,19 @@ def build_pipeline(settings: Settings | None = None) -> AnswerPipeline:
     cfg = settings if settings is not None else get_settings()
     gateway = make_gateway(cfg)
     db_path = resolve_db_path(cfg)
+    vm = VersionManager(db_path)
+    bm25 = Bm25Retriever(db_path, version_manager=vm)
+    dense = DenseRetriever(db_path, make_embedder(cfg), _DEFAULT_VECTORS_PATH, version_manager=vm)
+    retrievers: dict[str, Retriever] = {
+        "bm25": bm25,
+        "dense": dense,
+        "hybrid": HybridRetriever([bm25, dense]),
+    }
     deps = PipelineDeps(
         db_path=db_path,
         gateway=gateway,
-        retriever=Bm25Retriever(db_path),
-        version_manager=VersionManager(db_path),
+        retriever=retrievers[cfg.pipeline_retriever],
+        version_manager=vm,
         ontology=OntologyService(db_path),
         graph=GraphService(db_path),
         analyzer=QueryAnalyzer(gateway),
@@ -611,6 +833,12 @@ def _parse_cli_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m app.f5_reasoning.pipeline")
     parser.add_argument("question", help="User question in French or Arabic")
     parser.add_argument("--as-of", dest="as_of", default=None, help="ISO date YYYY-MM-DD")
+    parser.add_argument(
+        "--retriever",
+        choices=("bm25", "dense", "hybrid"),
+        default=None,
+        help="Override default retriever for this run",
+    )
     parser.add_argument("--debug", action="store_true", help="Show per-stage debug payloads")
     return parser.parse_args(argv)
 
@@ -630,6 +858,8 @@ def _print_stage_table(stages: Sequence[StageTrace], *, debug: bool) -> None:
 def _print_answer(answer: Answer, *, debug: bool) -> None:
     """Print structured pipeline Answer fields and stage traces to stdout."""
     print(f"status={answer.status} | confidence={answer.confidence} | language={answer.language}")
+    if answer.refusal_reason:
+        print(f"refusal_reason: {answer.refusal_reason}")
     if answer.short_answer:
         print(f"short_answer: {answer.short_answer}")
     if answer.explanation:
@@ -671,7 +901,12 @@ def main(argv: list[str] | None = None) -> int:
     if not db_path.is_file():
         print("database not found: run python tools/run.py db-init and db-load")
         return 2
-    answer = build_pipeline().run(req)
+    pipe = (
+        build_pipeline()
+        if ns.retriever is None
+        else build_pipeline(replace(get_settings(), pipeline_retriever=ns.retriever))
+    )
+    answer = pipe.run(req)
     _print_answer(answer, debug=req.debug)
     return 0
 

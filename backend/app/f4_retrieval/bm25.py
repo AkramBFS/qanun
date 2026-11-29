@@ -237,7 +237,9 @@ def main(argv: list[str] | None = None) -> int:
     if not db_path.is_file():
         print("database not found: run python tools/run.py db-init and db-load")
         return 2
-    results = Bm25Retriever(db_path).search(query, as_of=as_of, k=k, languages=languages)
+    results = Bm25Retriever(db_path, version_manager=VersionManager(db_path)).search(
+        query, as_of=as_of, k=k, languages=languages
+    )
     if not results:
         print("no result")
         return 0

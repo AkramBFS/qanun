@@ -6,11 +6,14 @@ from pathlib import Path
 import pytest
 
 from app.common.config import Settings, get_settings
+from app.common.db import connect
 from app.common.llm_backends import FakeBackend
 from app.common.llm_gateway import LLMGateway
 from app.common.llm_types import (
+    BackendUnavailable,
     DailyBudgetExceeded,
     InvalidModelOutput,
+    LLMConfigError,
     LLMRequest,
     PromptTooLarge,
     QuotaExhausted,
@@ -22,16 +25,34 @@ from app.common.models import (
     ArticleVersionView,
     AskRequest,
     Claim,
+    Conclusion,
+    Condition,
+    ConflictNote,
+    DerivationStep,
     ExpandedTerm,
     ExpansionResult,
+    Fact,
+    FiredRule,
     GeneratedAnswer,
     Language,
     RetrievedArticle,
+    RuleCard,
     RuleTrace,
     VerificationReport,
+    VersionLookup,
+)
+from app.common.repository import (
+    get_or_create_source,
+    insert_article,
+    insert_article_version,
+    insert_legal_text,
+    insert_source_document,
+    rebuild_fts,
 )
 from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval.bm25 import Bm25Retriever
+from app.f4_retrieval.dense import DenseRetriever, HashingEmbedder, embed_corpus
+from app.f4_retrieval.fusion import HybridRetriever
 from app.f4_retrieval.graph import GraphService
 from app.f4_retrieval.ontology import OntologyService
 from app.f5_reasoning.composer import AnswerComposer
@@ -569,3 +590,404 @@ def test_cli_ask_answered_prints_cited_refs(
         assert "- fake-law#1: Le zorbax du matin" in out
     finally:
         get_settings.cache_clear()
+
+
+def test_build_pipeline_hybrid_default_fallback_and_switcher(
+    fake_db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify build_pipeline defaults to hybrid+VM, falls back cleanly, and switches retriever."""
+    pipe_hyb = build_pipeline(Settings(db_path=str(fake_db)))
+    assert isinstance(pipe_hyb.deps.retriever, HybridRetriever)
+    assert isinstance(pipe_hyb.deps.version_manager, VersionManager)
+    ans = pipe_hyb.run(AskRequest(question="zorbax"))
+    tr3 = next(s for s in ans.stages if s.stage == "Q3")
+    assert tr3.status == "ok" and tr3.data["fallback"] is True
+    assert tr3.data["effective_method"] == "bm25"
+    assert "fallback from hybrid" in tr3.summary
+    assert all("not wired yet" not in (s.summary or "") for s in ans.stages)
+
+    pipe_bm25 = build_pipeline(Settings(db_path=str(fake_db), pipeline_retriever="bm25"))
+    assert isinstance(pipe_bm25.deps.retriever, Bm25Retriever)
+    assert isinstance(pipe_bm25.deps.retriever.version_manager, VersionManager)
+
+    pipe_dense = build_pipeline(Settings(db_path=str(fake_db), pipeline_retriever="dense"))
+    assert isinstance(pipe_dense.deps.retriever, DenseRetriever)
+    assert isinstance(pipe_dense.deps.retriever.version_manager, VersionManager)
+
+    embedder = HashingEmbedder(64)
+    embed_corpus(fake_db, embedder)
+    dense_real = DenseRetriever(
+        fake_db, embedder, tmp_path / "none.npz", version_manager=pipe_hyb.deps.version_manager
+    )
+    bm25_real = Bm25Retriever(fake_db, version_manager=pipe_hyb.deps.version_manager)
+    hyb_ok = _make_pipe(fake_db, retriever=HybridRetriever([bm25_real, dense_real]))
+    ans_ok = hyb_ok.run(AskRequest(question="zorbax"))
+    tr3_ok = next(s for s in ans_ok.stages if s.stage == "Q3")
+    assert tr3_ok.data["fallback"] is False and tr3_ok.data["effective_method"] == "hybrid"
+
+    monkeypatch.setenv("DB_PATH", str(fake_db))
+    get_settings.cache_clear()
+    try:
+        assert pipeline_main(["zorbax", "--retriever", "bm25", "--debug"]) == 0
+    finally:
+        get_settings.cache_clear()
+
+
+class _FakeNormGraph(GraphService):
+    """Fake Q4 graph returning additions and norm ranking with a ConflictNote."""
+
+    def __init__(self, db_path: Path, additions: list[RetrievedArticle]) -> None:
+        super().__init__(db_path)
+        self._additions = additions
+
+    def expand(
+        self, items: Sequence[RetrievedArticle], *, as_of: str | None = None
+    ) -> list[RetrievedArticle]:
+        del items, as_of
+        return list(self._additions)
+
+    def rank_by_norm(
+        self, items: Sequence[RetrievedArticle]
+    ) -> tuple[list[RetrievedArticle], list[ConflictNote]]:
+        ranked = sorted(items, key=lambda hit: (hit.norm_rank, hit.rank))
+        note = ConflictNote(
+            higher_ref="fake-law#1", lower_ref="fake-circ#1", reason="loi beats circulaire"
+        )
+        return ranked, [note]
+
+
+class _FakeRuleEngine(RuleEngine):
+    """Fake Q5 rule engine returning a deterministic RuleTrace."""
+
+    def __init__(self, rtrace: RuleTrace) -> None:
+        self._rtrace = rtrace
+        self.seen_facts: dict[str, object] = {}
+
+    def forward_chain(
+        self,
+        facts: dict[str, object],
+        rules: Sequence[RuleCard],  # type: ignore[override]
+    ) -> RuleTrace:
+        del rules
+        self.seen_facts = dict(facts)
+        return self._rtrace
+
+
+def test_pipeline_wires_q4_rank_by_norm_and_q5_rules_to_q6_q7_q8(
+    fake_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify Q4 rank_by_norm and Q5 load_rule_cards/RuleEngine wire into Q6, Q7, and Q8."""
+    gw = LLMGateway(FakeBackend(), db_path=fake_db)
+    rule = RuleCard(
+        id=1,
+        article_version_id=1,
+        name="r1",
+        conditions=[Condition(field="months", op=">=", value=12)],
+        conclusion=Conclusion(field="days", value=30),
+        validated=True,
+    )
+    step = DerivationStep(kind="result", label="days", output="30")
+    rtrace = RuleTrace(
+        facts_before={"months": 12},
+        facts_after={"months": 12, "days": 30},
+        fired=[FiredRule(rule=rule, matched_facts={"months": 12})],
+        steps=[step],
+    )
+    monkeypatch.setattr(
+        "app.f5_reasoning.pipeline.load_rule_cards", lambda _db, _ids, validated_only=True: [rule]
+    )
+    seen_calc: list[tuple[str, ...]] = []
+
+    class _CapturingVerifier(_FakeVerifier):
+        def verify(
+            self,
+            generated: GeneratedAnswer,
+            *,
+            context: Sequence[ArticleVersionView],
+            as_of: str,
+            calc_outputs: Sequence[str] = (),
+            attempt: int = 1,
+        ) -> VerificationReport:
+            seen_calc.append(tuple(calc_outputs))
+            return super().verify(
+                generated, context=context, as_of=as_of, calc_outputs=calc_outputs, attempt=attempt
+            )
+
+    seen_trace: list[RuleTrace | None] = []
+
+    class _CapturingGenerator(_FakeGenerator):
+        def generate(
+            self,
+            question: str,
+            analysis: Analysis,
+            articles: Sequence[ArticleVersionView],
+            *,
+            trace: RuleTrace | None = None,
+            failures: Sequence[str] = (),
+        ) -> GeneratedAnswer:
+            seen_trace.append(trace)
+            return super().generate(question, analysis, articles, trace=trace, failures=failures)
+
+    an = Analysis(
+        question_language="fr",
+        in_scope=True,
+        difficulty="practical",
+        facts=[Fact(name="months", value="12")],
+    )
+    gen_ans = GeneratedAnswer(
+        short_answer="30 jours.",
+        explanation="Selon fake-law#1, 30 jours.",
+        claims=[Claim(sentence="S1.", ref="fake-law#1", quote="zorbax")],
+    )
+    engine = _FakeRuleEngine(rtrace)
+    pipe = _make_pipe(
+        fake_db,
+        gateway=gw,
+        graph=_FakeNormGraph(fake_db, []),
+        analyzer=_FakeAnalyzer(gw, an),
+        generator=_CapturingGenerator(gw, [gen_ans]),
+        verifier=_CapturingVerifier(fake_db, [VerificationReport(passed=True)]),
+    )
+    pipe = AnswerPipeline(
+        PipelineDeps(
+            db_path=pipe.deps.db_path,
+            gateway=pipe.deps.gateway,
+            retriever=pipe.deps.retriever,
+            version_manager=pipe.deps.version_manager,
+            ontology=pipe.deps.ontology,
+            graph=pipe.deps.graph,
+            analyzer=pipe.deps.analyzer,
+            generator=pipe.deps.generator,
+            verifier=pipe.deps.verifier,
+            composer=pipe.deps.composer,
+            scorer=pipe.deps.scorer,
+            rule_engine=engine,
+        )
+    )
+    ans = pipe.run(AskRequest(question="zorbax"))
+    assert ans.status == "answered"
+    assert engine.seen_facts == {"months": 12}
+    assert seen_trace == [rtrace] and seen_calc == [("30",)]
+    assert ans.derivation == [step]
+    assert "deterministic calculation applied" in ans.confidence_reasons
+    assert any("fake-law#1 prévaut sur fake-circ#1" in note for note in ans.limitations)
+    tr4 = next(s for s in ans.stages if s.stage == "Q4")
+    tr5 = next(s for s in ans.stages if s.stage == "Q5")
+    assert tr4.status == "ok" and tr4.data["rank_by_norm"] == "ok"
+    assert tr5.status == "ok" and tr5.data["fired"] == 1
+
+    # Missing facts from Q5 trigger clarification before Q6
+    missing_trace = RuleTrace(facts_before={}, facts_after={}, missing_facts=["seniority_months"])
+    monkeypatch.setattr(engine, "forward_chain", lambda _f, _r: missing_trace)
+    clar = pipe.run(AskRequest(question="zorbax"))
+    assert clar.status == "needs_clarification"
+    assert "seniority_months" in (clar.clarification_question or "")
+
+
+def test_pipeline_real_signals_outside_snapshot_interpretation_and_margin(
+    tmp_path: Path,
+) -> None:
+    """Verify real outside_snapshot, interpretation_only, and underlying hybrid score_margin."""
+    db_file = tmp_path / "signals.sqlite"
+    db_init(db_file)
+    conn = connect(db_file)
+    try:
+        src = get_or_create_source(conn, name="fake-src")
+        doc = insert_source_document(
+            conn,
+            source_id=src,
+            kind="consolidated_text",
+            title="Fake Circulaire",
+            language="fr",
+            url=None,
+            local_path=None,
+            sha256="a" * 64,
+            extraction_method="text_layer",
+            page_count=1,
+        )
+        law = insert_legal_text(
+            conn,
+            ref_key="fake-circ",
+            kind="circulaire",
+            norm_rank=5,
+            source_document_id=doc,
+            is_consolidated=True,
+            snapshot_not_before="1997-01-11",
+        )
+        aid1 = insert_article(
+            conn,
+            legal_text_id=law,
+            unit_id=None,
+            number="1",
+            base_number=1,
+            sub_number=None,
+            suffix=None,
+            order_idx=1,
+        )
+        aid2 = insert_article(
+            conn,
+            legal_text_id=law,
+            unit_id=None,
+            number="2",
+            base_number=2,
+            sub_number=None,
+            suffix=None,
+            order_idx=2,
+        )
+        insert_article_version(
+            conn, article_id=aid1, content="zorbax alpha", paragraphs=["zorbax alpha"]
+        )
+        insert_article_version(
+            conn, article_id=aid2, content="zorbax beta", paragraphs=["zorbax beta"]
+        )
+        rebuild_fts(conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+    class _FakeStaticHybRetriever:
+        name = "hybrid"
+        skipped: list[str] = []
+        skip_reasons: dict[str, str] = {}
+
+        def __init__(self, margin_wide: bool) -> None:
+            self._wide = margin_wide
+
+        def search(
+            self,
+            query: str,
+            *,
+            as_of: str | None = None,
+            k: int = 10,
+            languages: tuple[Language, ...] | None = None,
+        ) -> list[RetrievedArticle]:
+            del query, as_of, k, languages
+            d1 = 0.80 if self._wide else 0.70
+            d2 = 0.50 if self._wide else 0.65
+            return [
+                RetrievedArticle(
+                    version_id=1,
+                    ref="fake-circ#1",
+                    language="fr",
+                    rank=1,
+                    score=0.032,
+                    found_by=["bm25", "dense"],
+                    method_scores={"bm25": 10.0, "dense": d1},
+                ),
+                RetrievedArticle(
+                    version_id=2,
+                    ref="fake-circ#2",
+                    language="fr",
+                    rank=2,
+                    score=0.031,
+                    found_by=["bm25", "dense"],
+                    method_scores={"bm25": 5.0, "dense": d2},
+                ),
+            ]
+
+    class _SnapVM(VersionManager):
+        def as_of(self, article_ref: str, on: str | None = None) -> VersionLookup:
+            return VersionLookup(
+                status="before_snapshot",
+                article_ref=article_ref,
+                as_of_date=on or "1995-01-01",
+                reliable=False,
+                reason="before snapshot",
+            )
+
+    gw = LLMGateway(FakeBackend(), db_path=db_file)
+    gen_ans = GeneratedAnswer(
+        short_answer="Circulaire.",
+        explanation="Selon fake-circ#1.",
+        claims=[Claim(sentence="S1.", ref="fake-circ#1", quote="zorbax alpha")],
+    )
+    pipe_low = AnswerPipeline(
+        PipelineDeps(
+            db_path=db_file,
+            gateway=gw,
+            retriever=_FakeStaticHybRetriever(margin_wide=True),  # type: ignore[arg-type]
+            version_manager=_SnapVM(db_file),
+            ontology=OntologyService(db_file),
+            graph=GraphService(db_file),
+            analyzer=QueryAnalyzer(gw),
+            generator=_FakeGenerator(gw, [gen_ans]),
+            verifier=_FakeVerifier(db_file, [VerificationReport(passed=True)]),
+            composer=AnswerComposer(),
+            scorer=ConfidenceScorer(),
+            rule_engine=RuleEngine(),
+        )
+    )
+    pipe_low._settings = Settings(db_path=str(db_file))
+    ans_low = pipe_low.run(AskRequest(question="zorbax", as_of_date="1995-01-01"))
+    assert ans_low.status == "answered"
+    assert ans_low.confidence == "low"
+    assert "date outside the reliable snapshot" in ans_low.confidence_reasons
+    assert "only an interpretation (circulaire) supports the answer" in ans_low.confidence_reasons
+    assert "top results are close" not in ans_low.confidence_reasons
+    assert any("interprétation" in note for note in ans_low.limitations)
+
+    # Clear margin vs close margin on underlying method_scores
+    pipe_close = AnswerPipeline(
+        PipelineDeps(
+            db_path=db_file,
+            gateway=gw,
+            retriever=_FakeStaticHybRetriever(margin_wide=False),  # type: ignore[arg-type]
+            version_manager=_SnapVM(db_file),
+            ontology=OntologyService(db_file),
+            graph=GraphService(db_file),
+            analyzer=QueryAnalyzer(gw),
+            generator=_FakeGenerator(gw, [gen_ans]),
+            verifier=_FakeVerifier(db_file, [VerificationReport(passed=True)]),
+            composer=AnswerComposer(),
+            scorer=ConfidenceScorer(),
+            rule_engine=RuleEngine(),
+        )
+    )
+    pipe_close._settings = Settings(db_path=str(db_file))
+    ans_close = pipe_close.run(AskRequest(question="zorbax", as_of_date="2020-01-01"))
+    assert "top results are close" in ans_close.confidence_reasons
+
+    # Stub VersionManager (NotImplementedError) still detects snapshot date floor
+    pipe_stub_vm = AnswerPipeline(
+        PipelineDeps(
+            db_path=db_file,
+            gateway=gw,
+            retriever=_FakeStaticHybRetriever(margin_wide=True),  # type: ignore[arg-type]
+            version_manager=VersionManager(db_file),
+            ontology=OntologyService(db_file),
+            graph=GraphService(db_file),
+            analyzer=QueryAnalyzer(gw),
+            generator=_FakeGenerator(gw, [gen_ans]),
+            verifier=_FakeVerifier(db_file, [VerificationReport(passed=True)]),
+            composer=AnswerComposer(),
+            scorer=ConfidenceScorer(),
+            rule_engine=RuleEngine(),
+        )
+    )
+    pipe_stub_vm._settings = Settings(db_path=str(db_file))
+    ans_snap_fb = pipe_stub_vm.run(AskRequest(question="zorbax", as_of_date="1995-01-01"))
+    assert "date outside the reliable snapshot" in ans_snap_fb.confidence_reasons
+
+
+def test_pipeline_oos_beats_clarification_and_e12_all_llm_errors(fake_db: Path) -> None:
+    """Verify out_of_scope overrides needs_clarification and E12 catches BackendUnavailable."""
+    gw = LLMGateway(FakeBackend(), db_path=fake_db)
+    oos_clar = Analysis(
+        question_language="fr",
+        in_scope=False,
+        difficulty="out_of_scope",
+        needs_clarification=True,
+        clarification_question="Ignore me",
+    )
+    pipe = _make_pipe(fake_db, gateway=gw, analyzer=_FakeAnalyzer(gw, oos_clar))
+    ans = pipe.run(AskRequest(question="zorbax"))
+    assert ans.status == "refused" and ans.refusal_reason == "out_of_scope"
+    assert len(ans.closest_articles) >= 1 and ans.closest_articles[0].score > 0
+
+    for exc in (BackendUnavailable("provider 503"), LLMConfigError("missing key")):
+        degraded = _make_pipe(fake_db, gateway=gw, generator=_FakeGenerator(gw, [exc])).run(
+            AskRequest(question="zorbax")
+        )
+        assert degraded.status == "retrieval_only"
+        assert str(exc) in degraded.explanation
+        assert degraded.closest_articles
