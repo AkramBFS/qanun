@@ -52,3 +52,17 @@ TODO
 - **Known limits**: French only. The abrogation of a whole law has no `target_number`, so it is
   not returned. Written from general drafting patterns: not yet run on the real 1991 to 1997
   amending texts, which are missing from `data/raw`.
+
+## F3.2 Timeline application (owner: Anas)
+- **Key functions**: `VersionManager.apply_relation` (transaction) and `timeline.py` (rules).
+- **Input**: a `text_relation` validated by a human, whose `evidence_snippet` is the amending
+  provision. **Output**: ids of the changed versions.
+- **Rule for the consolidated snapshot**: it already contains the amendments signed up to
+  `snapshot_not_before`. When the amended wording equals the snapshot, the snapshot receives its
+  start date. When it differs, the new version is placed before the snapshot.
+- **Refused with TimelineConflict, nothing changed**: wording not printed in full, no date, two
+  changes on one day, unknown previous wording, abrogated article, contradiction with the snapshot.
+- **Tests**: `backend/tests/f3_versions/test_apply_relation.py`. **Demo**: `make demo F=F3.2`
+- **Known limits**: the original 1990 wording must be loaded first. An amending text that was
+  never collected leaves a wrong interval that the code cannot see. Embeddings of new versions
+  must be computed again with the F4.2 tool.

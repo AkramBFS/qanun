@@ -21,9 +21,8 @@ def test_version_manager_signatures_and_stub_errors(tmp_path: Path) -> None:
     vm = VersionManager(tmp_path / "fake.sqlite")
     assert vm.db_path == tmp_path / "fake.sqlite"
 
-    for call in (lambda: vm.apply_relation(1),):
-        with pytest.raises(NotImplementedError, match="Anas"):
-            call()
+    with pytest.raises(FileNotFoundError):
+        vm.apply_relation(1)
 
 
 def test_amendment_parser_signature_and_stub_error() -> None:

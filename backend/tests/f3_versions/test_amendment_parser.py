@@ -496,3 +496,45 @@ def test_paragraph_added_to_an_article() -> None:
     assert _short(f"{lead} 3 rédigé comme suit : « A. »") == [("complete", "5", None)]
     inserted = f"Il est inséré à l'article 5 {OF} un alinéa rédigé comme suit : « A. »"
     assert _short(inserted) == [("complete", "5", None)]
+
+
+# --- cases found by mutation testing
+
+
+@pytest.mark.parametrize(
+    ("month", "number"),
+    [("janvier", 1), ("février", 2), ("mars", 3), ("avril", 4), ("mai", 5), ("juin", 6),
+     ("juillet", 7), ("août", 8), ("septembre", 9), ("octobre", 10), ("novembre", 11),
+     ("décembre", 12)],
+)  # fmt: skip
+def test_every_month(month: str, number: int) -> None:
+    operations = _parse(f"L'article 5 {OF} est abrogé à compter du 2 {month} 2001.")
+    assert [op.effective_date for op in operations] == [f"2001-{number:02d}-02"]
+
+
+@pytest.mark.parametrize(
+    ("listed", "numbers"),
+    [("5 à 5", ["5"]), ("9-1 à 10-3", ["9-1", "10-3"]), ("5 bis à 8", ["5 bis", "8"])],
+)
+def test_unusual_ranges(listed: str, numbers: list[str]) -> None:
+    operations = _parse(f"Les articles {listed} {OF} sont abrogés.")
+    assert [op.target_number for op in operations] == numbers
+
+
+def test_date_of_one_sentence_does_not_weaken_the_others() -> None:
+    text = f"L'article 5 {OF} est abrogé. L'article 6 {OF} est abrogé à compter du 1er mai 2001."
+    assert [op.confidence for op in _parse(text, "1999-01-01")] == [1.0, 1.0]
+
+
+def test_abrogation_never_carries_a_wording() -> None:
+    assert _short(f"L'article 5 {OF} est abrogé : « Art. 5. — A. »") == [("abrogate", "5", None)]
+
+
+def test_partial_change_does_not_add_the_other_quoted_articles() -> None:
+    text = f"L'alinéa 2 de l'article 5 {OF} est modifié comme suit : « Art. 6. — A. »"
+    assert _short(text) == [("modify", "5", None)]
+
+
+def test_text_before_the_first_quoted_header_is_left_out() -> None:
+    text = f"L'article 5 {OF} est modifié comme suit : « Chapeau.\nArt. 5. — A. »"
+    assert _short(text) == [("modify", "5", "A.")]
