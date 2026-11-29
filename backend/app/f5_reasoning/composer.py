@@ -34,6 +34,9 @@ _MESSAGES: dict[Language, dict[str, str]] = {
         ),
         "disclaimer": "Information uniquement, ce n’est pas un conseil juridique.",
         "snapshot_note": "Texte consolidé : la rédaction antérieure au {date} n’est pas connue.",
+        "interpretation_note": (
+            "Une circulaire est une interprétation de l’administration, pas une règle de droit."
+        ),
         "unverified": "Le texte généré n’a pas pu être vérifié : il n’est pas affiché.",
     },
     "ar": {
@@ -43,6 +46,7 @@ _MESSAGES: dict[Language, dict[str, str]] = {
         "retrieval_only": "النموذج غير متاح حاليا: هذه أقرب المواد إلى سؤالك.",
         "disclaimer": "هذه معلومات وليست استشارة قانونية.",
         "snapshot_note": "نص موحد: الصياغة قبل {date} غير معروفة.",
+        "interpretation_note": "المنشور تفسير إداري وليس قاعدة قانونية ملزمة.",
         "unverified": "لم يتم التحقق من النص المولد، لذلك لا يُعرض.",
     },
 }
@@ -90,14 +94,22 @@ def _cited(
     return items
 
 
-def _limitations(language: Language, cited: Sequence[CitedArticle]) -> list[str]:
-    """Build disclaimer plus one snapshot sentence per distinct snapshot date."""
+def _limitations(
+    language: Language,
+    cited: Sequence[CitedArticle],
+    views: Sequence[ArticleVersionView] = (),
+) -> list[str]:
+    """Build disclaimer, snapshot notes, and circulaire interpretation note."""
     notes = [_MESSAGES[language]["disclaimer"]]
     seen: set[str] = set()
     for item in cited:
         if item.snapshot_note and item.snapshot_note not in seen:
             seen.add(item.snapshot_note)
             notes.append(item.snapshot_note)
+    if any(v.is_interpretation or v.norm_rank == 5 for v in views):
+        interp = _MESSAGES[language]["interpretation_note"]
+        if interp not in notes:
+            notes.append(interp)
     return notes
 
 
@@ -224,7 +236,8 @@ class AnswerComposer:
         by_ref = {view.ref: view for view in context}
         claims = _build_verified_claims(generated.claims, verification, by_ref)
         used_refs = {claim.ref for claim in generated.claims}
-        cited = _cited([v for v in context if v.ref in used_refs], language=language)
+        cited_views = [v for v in context if v.ref in used_refs]
+        cited = _cited(cited_views, language=language)
         return Answer(
             question=question,
             language=language,
@@ -235,7 +248,7 @@ class AnswerComposer:
             claims=claims,
             cited_articles=cited,
             confidence_reasons=decision.reasons,
-            limitations=_limitations(language, cited),
+            limitations=_limitations(language, cited, cited_views),
             derivation=list(trace.steps) if trace is not None else [],
             retrieved=list(retrieved),
             verification=verification,

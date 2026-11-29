@@ -6,11 +6,14 @@ from pathlib import Path
 import pytest
 
 from app.common.config import Settings, get_settings
+from app.common.db import connect
 from app.common.llm_backends import FakeBackend
 from app.common.llm_gateway import LLMGateway
 from app.common.llm_types import (
+    BackendUnavailable,
     DailyBudgetExceeded,
     InvalidModelOutput,
+    LLMConfigError,
     LLMRequest,
     PromptTooLarge,
     QuotaExhausted,
@@ -36,6 +39,15 @@ from app.common.models import (
     RuleCard,
     RuleTrace,
     VerificationReport,
+    VersionLookup,
+)
+from app.common.repository import (
+    get_or_create_source,
+    insert_article,
+    insert_article_version,
+    insert_legal_text,
+    insert_source_document,
+    rebuild_fts,
 )
 from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval.bm25 import Bm25Retriever
@@ -735,6 +747,8 @@ def test_pipeline_wires_q4_rank_by_norm_and_q5_rules_to_q6_q7_q8(
     assert engine.seen_facts == {"months": 12}
     assert seen_trace == [rtrace] and seen_calc == [("30",)]
     assert ans.derivation == [step]
+    assert "deterministic calculation applied" in ans.confidence_reasons
+    assert any("fake-law#1 prévaut sur fake-circ#1" in note for note in ans.limitations)
     tr4 = next(s for s in ans.stages if s.stage == "Q4")
     tr5 = next(s for s in ans.stages if s.stage == "Q5")
     assert tr4.status == "ok" and tr4.data["rank_by_norm"] == "ok"
@@ -746,3 +760,212 @@ def test_pipeline_wires_q4_rank_by_norm_and_q5_rules_to_q6_q7_q8(
     clar = pipe.run(AskRequest(question="zorbax"))
     assert clar.status == "needs_clarification"
     assert "seniority_months" in (clar.clarification_question or "")
+
+
+def test_pipeline_real_signals_outside_snapshot_interpretation_and_margin(
+    tmp_path: Path,
+) -> None:
+    """Verify real outside_snapshot, interpretation_only, and underlying hybrid score_margin."""
+    db_file = tmp_path / "signals.sqlite"
+    db_init(db_file)
+    conn = connect(db_file)
+    try:
+        src = get_or_create_source(conn, name="fake-src")
+        doc = insert_source_document(
+            conn,
+            source_id=src,
+            kind="consolidated_text",
+            title="Fake Circulaire",
+            language="fr",
+            url=None,
+            local_path=None,
+            sha256="a" * 64,
+            extraction_method="text_layer",
+            page_count=1,
+        )
+        law = insert_legal_text(
+            conn,
+            ref_key="fake-circ",
+            kind="circulaire",
+            norm_rank=5,
+            source_document_id=doc,
+            is_consolidated=True,
+            snapshot_not_before="1997-01-11",
+        )
+        aid1 = insert_article(
+            conn,
+            legal_text_id=law,
+            unit_id=None,
+            number="1",
+            base_number=1,
+            sub_number=None,
+            suffix=None,
+            order_idx=1,
+        )
+        aid2 = insert_article(
+            conn,
+            legal_text_id=law,
+            unit_id=None,
+            number="2",
+            base_number=2,
+            sub_number=None,
+            suffix=None,
+            order_idx=2,
+        )
+        insert_article_version(
+            conn, article_id=aid1, content="zorbax alpha", paragraphs=["zorbax alpha"]
+        )
+        insert_article_version(
+            conn, article_id=aid2, content="zorbax beta", paragraphs=["zorbax beta"]
+        )
+        rebuild_fts(conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+    class _FakeStaticHybRetriever:
+        name = "hybrid"
+        skipped: list[str] = []
+        skip_reasons: dict[str, str] = {}
+
+        def __init__(self, margin_wide: bool) -> None:
+            self._wide = margin_wide
+
+        def search(
+            self,
+            query: str,
+            *,
+            as_of: str | None = None,
+            k: int = 10,
+            languages: tuple[Language, ...] | None = None,
+        ) -> list[RetrievedArticle]:
+            del query, as_of, k, languages
+            d1 = 0.80 if self._wide else 0.70
+            d2 = 0.50 if self._wide else 0.65
+            return [
+                RetrievedArticle(
+                    version_id=1,
+                    ref="fake-circ#1",
+                    language="fr",
+                    rank=1,
+                    score=0.032,
+                    found_by=["bm25", "dense"],
+                    method_scores={"bm25": 10.0, "dense": d1},
+                ),
+                RetrievedArticle(
+                    version_id=2,
+                    ref="fake-circ#2",
+                    language="fr",
+                    rank=2,
+                    score=0.031,
+                    found_by=["bm25", "dense"],
+                    method_scores={"bm25": 5.0, "dense": d2},
+                ),
+            ]
+
+    class _SnapVM(VersionManager):
+        def as_of(self, article_ref: str, on: str | None = None) -> VersionLookup:
+            return VersionLookup(
+                status="before_snapshot",
+                article_ref=article_ref,
+                as_of_date=on or "1995-01-01",
+                reliable=False,
+                reason="before snapshot",
+            )
+
+    gw = LLMGateway(FakeBackend(), db_path=db_file)
+    gen_ans = GeneratedAnswer(
+        short_answer="Circulaire.",
+        explanation="Selon fake-circ#1.",
+        claims=[Claim(sentence="S1.", ref="fake-circ#1", quote="zorbax alpha")],
+    )
+    pipe_low = AnswerPipeline(
+        PipelineDeps(
+            db_path=db_file,
+            gateway=gw,
+            retriever=_FakeStaticHybRetriever(margin_wide=True),  # type: ignore[arg-type]
+            version_manager=_SnapVM(db_file),
+            ontology=OntologyService(db_file),
+            graph=GraphService(db_file),
+            analyzer=QueryAnalyzer(gw),
+            generator=_FakeGenerator(gw, [gen_ans]),
+            verifier=_FakeVerifier(db_file, [VerificationReport(passed=True)]),
+            composer=AnswerComposer(),
+            scorer=ConfidenceScorer(),
+            rule_engine=RuleEngine(),
+        )
+    )
+    pipe_low._settings = Settings(db_path=str(db_file))
+    ans_low = pipe_low.run(AskRequest(question="zorbax", as_of_date="1995-01-01"))
+    assert ans_low.status == "answered"
+    assert ans_low.confidence == "low"
+    assert "date outside the reliable snapshot" in ans_low.confidence_reasons
+    assert "only an interpretation (circulaire) supports the answer" in ans_low.confidence_reasons
+    assert "top results are close" not in ans_low.confidence_reasons
+    assert any("interprétation" in note for note in ans_low.limitations)
+
+    # Clear margin vs close margin on underlying method_scores
+    pipe_close = AnswerPipeline(
+        PipelineDeps(
+            db_path=db_file,
+            gateway=gw,
+            retriever=_FakeStaticHybRetriever(margin_wide=False),  # type: ignore[arg-type]
+            version_manager=_SnapVM(db_file),
+            ontology=OntologyService(db_file),
+            graph=GraphService(db_file),
+            analyzer=QueryAnalyzer(gw),
+            generator=_FakeGenerator(gw, [gen_ans]),
+            verifier=_FakeVerifier(db_file, [VerificationReport(passed=True)]),
+            composer=AnswerComposer(),
+            scorer=ConfidenceScorer(),
+            rule_engine=RuleEngine(),
+        )
+    )
+    pipe_close._settings = Settings(db_path=str(db_file))
+    ans_close = pipe_close.run(AskRequest(question="zorbax", as_of_date="2020-01-01"))
+    assert "top results are close" in ans_close.confidence_reasons
+
+    # Stub VersionManager (NotImplementedError) still detects snapshot date floor
+    pipe_stub_vm = AnswerPipeline(
+        PipelineDeps(
+            db_path=db_file,
+            gateway=gw,
+            retriever=_FakeStaticHybRetriever(margin_wide=True),  # type: ignore[arg-type]
+            version_manager=VersionManager(db_file),
+            ontology=OntologyService(db_file),
+            graph=GraphService(db_file),
+            analyzer=QueryAnalyzer(gw),
+            generator=_FakeGenerator(gw, [gen_ans]),
+            verifier=_FakeVerifier(db_file, [VerificationReport(passed=True)]),
+            composer=AnswerComposer(),
+            scorer=ConfidenceScorer(),
+            rule_engine=RuleEngine(),
+        )
+    )
+    pipe_stub_vm._settings = Settings(db_path=str(db_file))
+    ans_snap_fb = pipe_stub_vm.run(AskRequest(question="zorbax", as_of_date="1995-01-01"))
+    assert "date outside the reliable snapshot" in ans_snap_fb.confidence_reasons
+
+
+def test_pipeline_oos_beats_clarification_and_e12_all_llm_errors(fake_db: Path) -> None:
+    """Verify out_of_scope overrides needs_clarification and E12 catches BackendUnavailable."""
+    gw = LLMGateway(FakeBackend(), db_path=fake_db)
+    oos_clar = Analysis(
+        question_language="fr",
+        in_scope=False,
+        difficulty="out_of_scope",
+        needs_clarification=True,
+        clarification_question="Ignore me",
+    )
+    pipe = _make_pipe(fake_db, gateway=gw, analyzer=_FakeAnalyzer(gw, oos_clar))
+    ans = pipe.run(AskRequest(question="zorbax"))
+    assert ans.status == "refused" and ans.refusal_reason == "out_of_scope"
+    assert len(ans.closest_articles) >= 1 and ans.closest_articles[0].score > 0
+
+    for exc in (BackendUnavailable("provider 503"), LLMConfigError("missing key")):
+        degraded = _make_pipe(fake_db, gateway=gw, generator=_FakeGenerator(gw, [exc])).run(
+            AskRequest(question="zorbax")
+        )
+        assert degraded.status == "retrieval_only"
+        assert str(exc) in degraded.explanation
+        assert degraded.closest_articles

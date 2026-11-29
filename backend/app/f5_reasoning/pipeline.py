@@ -33,7 +33,7 @@ from app.common.models import (
     VerificationReport,
 )
 from app.common.repository import fetch_version_views
-from app.common.temporal import today_iso
+from app.common.temporal import parse_iso_date, today_iso
 from app.common.textutil import detect_language
 from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval.bm25 import Bm25Retriever
@@ -141,6 +141,49 @@ def _merge_traces(first: StageTrace, second: StageTrace, summary: str) -> StageT
     )
 
 
+def _compute_score_margin(items: Sequence[RetrievedArticle]) -> float | None:
+    """Compute relative top-1 vs top-2 score margin using shared underlying scores."""
+    if len(items) < 2:
+        return None
+    top1, top2 = items[0], items[1]
+    shared = [
+        m for m in top1.method_scores if m in top2.method_scores and top1.method_scores[m] > 0
+    ]
+    if shared:
+        return min(
+            (top1.method_scores[m] - top2.method_scores[m]) / top1.method_scores[m] for m in shared
+        )
+    return (top1.score - top2.score) / top1.score if top1.score > 0 else None
+
+
+def _is_outside_snapshot(
+    cited_views: Sequence[ArticleVersionView],
+    as_of_date: str,
+    version_manager: VersionManager | None,
+) -> bool:
+    """Return True if any cited view is unreliable or before_snapshot on as_of_date."""
+    if not cited_views:
+        return False
+    query_date = parse_iso_date(as_of_date)
+    for view in cited_views:
+        if version_manager is not None:
+            try:
+                lookup = version_manager.as_of(view.ref, on=as_of_date)
+                if lookup.status == "before_snapshot" or not lookup.reliable:
+                    return True
+                continue
+            except NotImplementedError:
+                pass
+        if (
+            view.valid_from is None
+            and view.version_kind == "consolidated_snapshot"
+            and view.snapshot_not_before is not None
+            and query_date < parse_iso_date(view.snapshot_not_before)
+        ):
+            return True
+    return False
+
+
 def _compute_signals(
     items: Sequence[RetrievedArticle],
     context: Sequence[ArticleVersionView],
@@ -148,21 +191,40 @@ def _compute_signals(
     report: VerificationReport,
     *,
     retried: bool,
+    rule_trace: RuleTrace | None = None,
+    as_of_date: str = "",
+    version_manager: VersionManager | None = None,
 ) -> ConfidenceSignals:
-    """Derive deterministic ConfidenceSignals from retrieval, context, and verification."""
-    margin: float | None = None
-    if len(items) >= 2 and items[0].score > 0:
-        margin = (items[0].score - items[1].score) / items[0].score
+    """Derive deterministic ConfidenceSignals from retrieval, context, rules, and verifier."""
     used_refs = {claim.ref for claim in generated.claims}
     cited_views = [view for view in context if view.ref in used_refs]
+    distinct_sources = len({v.version_id for v in cited_views})
+    calc_used = bool(
+        rule_trace is not None
+        and (rule_trace.fired or any(s.kind in ("rule", "computation") for s in rule_trace.steps))
+    )
+    outside_snap = (
+        _is_outside_snapshot(cited_views, as_of_date, version_manager) if as_of_date else False
+    )
     return ConfidenceSignals(
-        score_margin=margin,
+        score_margin=_compute_score_margin(items),
         verifier_passed=report.passed,
         retried=retried,
-        n_sources=len(used_refs),
-        interpretation_only=bool(cited_views) and all(v.is_interpretation for v in cited_views),
-        calculation_used=False,
-        outside_snapshot=False,
+        n_sources=distinct_sources,
+        interpretation_only=(
+            bool(cited_views) and all(v.is_interpretation or v.norm_rank == 5 for v in cited_views)
+        ),
+        calculation_used=calc_used,
+        outside_snapshot=outside_snap,
+    )
+
+
+def _conflict_limitation(note: ConflictNote, language: Language) -> str:
+    """Format one norm-hierarchy conflict note in French or Arabic."""
+    if language == "ar":
+        return f"تعارض نصوص: {note.higher_ref} يعلو على {note.lower_ref} ({note.reason})."
+    return (
+        f"Hiérarchie des normes : {note.higher_ref} prévaut sur {note.lower_ref} ({note.reason})."
     )
 
 
@@ -630,7 +692,16 @@ class AnswerPipeline:
         if isinstance(outcome, Answer):
             return self._finalize(outcome, ctx)
         gen, used_views, rep, retried = outcome
-        sig = _compute_signals(ctx.items, used_views, gen, rep, retried=retried)
+        sig = _compute_signals(
+            ctx.q3_items,
+            used_views,
+            gen,
+            rep,
+            retried=retried,
+            rule_trace=rtrace,
+            as_of_date=ctx.as_of or ctx.today_str,
+            version_manager=self.deps.version_manager,
+        )
         ans = self._compose_step(
             ctx,
             lambda: self.deps.composer.compose(
@@ -645,6 +716,13 @@ class AnswerPipeline:
                 stages=[],
             ),
         )
+        if ans.status == "answered" and ctx.conflicts:
+            notes = list(ans.limitations)
+            for conflict in ctx.conflicts:
+                line = _conflict_limitation(conflict, ctx.language)
+                if line not in notes:
+                    notes.append(line)
+            ans = ans.model_copy(update={"limitations": notes})
         return self._finalize(ans, ctx)
 
     # @feature F5.5  AnswerPipeline.run - executes Q0..Q8 for an AskRequest
@@ -672,7 +750,7 @@ class AnswerPipeline:
             traces=traces,
         )
         ctx.analysis = self._run_q1(ctx)
-        if ctx.analysis is not None and ctx.analysis.needs_clarification:
+        if ctx.analysis is not None and ctx.analysis.in_scope and ctx.analysis.needs_clarification:
             eff = ctx.analysis.model_copy(update={"question_language": ctx.language})
             ans = self._compose_step(
                 ctx,
@@ -780,6 +858,8 @@ def _print_stage_table(stages: Sequence[StageTrace], *, debug: bool) -> None:
 def _print_answer(answer: Answer, *, debug: bool) -> None:
     """Print structured pipeline Answer fields and stage traces to stdout."""
     print(f"status={answer.status} | confidence={answer.confidence} | language={answer.language}")
+    if answer.refusal_reason:
+        print(f"refusal_reason: {answer.refusal_reason}")
     if answer.short_answer:
         print(f"short_answer: {answer.short_answer}")
     if answer.explanation:
