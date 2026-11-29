@@ -9,7 +9,6 @@ import {
   parseArticleRef,
 } from '../api/client'
 import { answerToTurn, buildCitationView } from '../api/adapters'
-import fakeAtelierData from '../../../data/fixtures/fake_ui_atelier.json'
 
 import { LocaleProvider } from '../i18n/LocaleProvider'
 import { useLocale } from '../i18n'
@@ -1068,14 +1067,12 @@ function HomeWorkspace() {
 
               {activePage === 'collecte' && (
                 <CollectePage
-                  collecteData={fakeAtelierData.collecte}
                   onOpenRevue={() => setActivePage('revue')}
                 />
               )}
 
               {activePage === 'revue' && (
                 <RevuePage
-                  revueData={fakeAtelierData.revue}
                   paneOpen={paneOpen}
                 />
               )}

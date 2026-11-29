@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from 'react'
-import { motion } from 'framer-motion'
 import { Icon } from '../primitives/Icons'
 import {
   EntityChip,
@@ -9,35 +8,109 @@ import {
   LoadingState,
   EmptyState,
   ErrorState,
+  NotAvailableState,
   Callout,
 } from '../primitives/Primitives'
 import { useLocale } from '../../i18n'
-import { listEvalRuns, getEvalRun, runEvaluation } from '../../api/client'
+import {
+  getCorpusStats,
+  runCollection,
+  listReviewItems,
+  submitReviewDecision,
+  listEvalRuns,
+  getEvalRun,
+  runEvaluation,
+} from '../../api/client'
 import { compareEvalRuns } from '../../api/adapters'
 
-// @feature F1.1  CollectePage - Operator ingestion and structuring workspace with run cards, E01-E07 pills, relevance band, and robots.txt registry
+function robotsStatusMeta(robotsAllowed, t) {
+  if (robotsAllowed === 1) {
+    return { status: 'conforme', label: t('collect.robotsAllowed') }
+  }
+  if (robotsAllowed === 0) {
+    return { status: 'bloque', label: t('collect.robotsBlocked') }
+  }
+  return { status: 'indetermine', label: t('collect.robotsUnknown') }
+}
+
+function collectKpiList(stats, t) {
+  return [
+    { key: 'texts', label: t('collect.kpiTexts'), val: stats.legal_texts },
+    { key: 'docs', label: t('collect.kpiDocuments'), val: stats.source_documents },
+    { key: 'articles', label: t('collect.kpiArticles'), val: stats.articles },
+    {
+      key: 'versions',
+      label: t('collect.kpiVersions'),
+      val: stats.versions_in_force,
+      sub: t('collect.kpiVersionsTotal', {
+        inForce: stats.versions_in_force,
+        total: stats.article_versions,
+      }),
+    },
+    { key: 'abrogated', label: t('collect.kpiAbrogated'), val: stats.abrogated_articles },
+    { key: 'relations', label: t('collect.kpiRelations'), val: stats.text_relations },
+    { key: 'fts', label: t('collect.kpiFts'), val: stats.fts_rows },
+    { key: 'units', label: t('collect.kpiUnits'), val: stats.structural_units },
+  ]
+}
+
+// @feature F1.1  CollectePage - live corpus inventory, source registry and collection trigger wired to /api/corpus/stats and /api/collect/run
 // @tests   frontend/tests/AtelierPages.test.jsx
 // @demo    npm run dev
-export function CollectePage({ collecteData, onOpenRevue }) {
-  const { t, localize } = useLocale()
-  const [expandedRun, setExpandedRun] = useState(true)
-  const [logFilter, setLogFilter] = useState('all')
-  const [autoFollow, setAutoFollow] = useState(true)
-  const [simulatingRun, setSimulatingRun] = useState(false)
-
-  const run = collecteData?.runs?.[0]
-  const band = collecteData?.relevance_band || { haute: 14, limite: 4, basse: 19 }
-  const totalBand = (band.haute || 1) + (band.limite || 1) + (band.basse || 1)
-
-  const triggerSimulatedRun = () => {
-    setSimulatingRun(true)
-    setTimeout(() => setSimulatingRun(false), 1200)
-  }
-
-  const filteredLogs = (run?.logs || []).filter((l) => {
-    if (logFilter === 'all') return true
-    return l.level === logFilter
+export function CollectePage({ onOpenRevue }) {
+  /**
+   * Display real corpus statistics and registered legal sources from GET /api/corpus/stats,
+   * and trigger collection via POST /api/collect/run with honest 501 handling when F1.5 is pending.
+   *
+   * Example:
+   *   <CollectePage onOpenRevue={() => setActivePage('revue')} />
+   */
+  const { t, formatNumber } = useLocale()
+  const [retryTick, setRetryTick] = useState(0)
+  const [statsState, setStatsState] = useState({
+    fetchId: -1,
+    data: null,
+    error: null,
   })
+  const [selectedSource, setSelectedSource] = useState('')
+  const [dryRun, setDryRun] = useState(true)
+  const [runBusy, setRunBusy] = useState(false)
+  const [runOutcome, setRunOutcome] = useState(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const currentId = retryTick
+    getCorpusStats({ signal: controller.signal })
+      .then((data) => {
+        setStatsState({ fetchId: currentId, data, error: null })
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return
+        setStatsState({ fetchId: currentId, data: null, error: err })
+      })
+    return () => controller.abort()
+  }, [retryTick])
+
+  const stats = statsState.data
+  const statsLoading = statsState.fetchId !== retryTick && !stats
+  const statsError = statsState.fetchId === retryTick ? statsState.error : null
+
+  const handleRunCollection = async () => {
+    setRunBusy(true)
+    setRunOutcome(null)
+    try {
+      const result = await runCollection({
+        source: selectedSource || null,
+        dry_run: dryRun,
+      })
+      setRunOutcome({ kind: 'ok', result })
+      setRetryTick((n) => n + 1)
+    } catch (err) {
+      setRunOutcome({ kind: 'error', error: err })
+    } finally {
+      setRunBusy(false)
+    }
+  }
 
   return (
     <SignatureScrollPane className="p-6 max-w-[1280px] mx-auto w-full space-y-6">
@@ -53,392 +126,656 @@ export function CollectePage({ collecteData, onOpenRevue }) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="px-3 py-1.5 rounded-full bg-[var(--sunken)] border border-[var(--hairline)] text-[12.5px] font-mono-code text-[var(--text-2)] tabular-nums">
-            {t('collect.modelCallsUsed')} : {collecteData?.model_calls_used ?? 4}
-          </span>
+        <div className="flex items-center gap-2.5 flex-wrap text-[13px]">
+          <select
+            aria-label={t('collect.sourceSelectLabel')}
+            value={selectedSource}
+            onChange={(e) => setSelectedSource(e.target.value)}
+            className="input-shell h-9 px-2.5 rounded-[8px] bg-[var(--raised)] text-[var(--text-1)]"
+          >
+            <option value="">{t('collect.sourceAll')}</option>
+            {(stats?.source_list || []).map((src) => (
+              <option key={src.id} value={src.name}>
+                {src.name}
+              </option>
+            ))}
+          </select>
+
+          <label className="inline-flex items-center gap-1.5 text-[var(--text-2)] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={dryRun}
+              onChange={(e) => setDryRun(e.target.checked)}
+              className="rounded border-[var(--hairline)]"
+            />
+            <span>{t('collect.dryRunLabel')}</span>
+          </label>
+
           <button
             type="button"
-            onClick={triggerSimulatedRun}
+            onClick={() => setRetryTick((n) => n + 1)}
             className="btn-secondary h-9 px-3 text-[13px]"
           >
-            {t('collect.retryFailures')}
+            {t('collect.refreshStats')}
           </button>
+
+          {onOpenRevue && (
+            <button
+              type="button"
+              onClick={onOpenRevue}
+              className="btn-secondary h-9 px-3 text-[13px]"
+            >
+              {t('collect.openReviewQueue')}
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={triggerSimulatedRun}
-            className="btn-secondary h-9 px-3 text-[13px]"
-          >
-            {t('collect.reindexModified')}
-          </button>
-          <button
-            type="button"
-            onClick={triggerSimulatedRun}
-            className="btn-primary h-9 px-4 text-[13.5px]"
+            disabled={runBusy}
+            onClick={handleRunCollection}
+            className="btn-primary h-9 px-4 text-[13.5px] disabled:opacity-50"
           >
             <Icon name="collect" size={16} />
             <span>
-              {simulatingRun
-                ? t('collect.runningCollect')
-                : t('collect.startCollect')}
+              {runBusy ? t('collect.runningCollect') : t('collect.startCollect')}
             </span>
           </button>
         </div>
       </div>
 
-      {/* Run Card using shared card anatomy + collapsible work log */}
-      {run && (
-        <JuriCard
-          icon="collect"
-          label={`${t('collect.runPrefix')} ${run.id} · ${localize(run.start_time)}`}
-          actions={
-            <button
-              type="button"
-              onClick={() => setExpandedRun((v) => !v)}
-              className="btn-ghost h-7 px-2 text-[13px]"
-            >
-              <Icon
-                name="chevron-down"
-                size={14}
-                className={`transition-transform ${expandedRun ? 'rotate-180' : ''}`}
-              />
-              <span>
-                {t('collect.workedFor')} {run.duration}
-              </span>
-            </button>
-          }
-          footer={
-            <span>
-              {t('collect.summaryPrefix')} : {localize(run.summary)} ·{' '}
-              {t('collect.sentToReview')}
-            </span>
-          }
-        >
-          <div className="space-y-5">
-            {expandedRun && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {(run.groups || []).map((g, idx) => {
-                  const isModel = g.actor === 'model'
-                  return (
-                    <div
-                      key={idx}
-                      className="p-3 rounded-[10px] bg-[var(--sunken)] border border-[var(--hairline)] space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[13px] text-[var(--text-1)]">
-                          {localize(g.stage)}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10.5px] font-medium ${
-                            isModel
-                              ? 'bg-[var(--ambre-wash)] text-[var(--ambre)]'
-                              : 'bg-[var(--raised)] text-[var(--accent)]'
-                          }`}
-                        >
-                          <Icon name={isModel ? 'actor-model' : 'actor-code'} size={11} />
-                          <span>
-                            {isModel ? t('common.actorModel') : t('common.actorCode')}
-                          </span>
-                        </span>
-                      </div>
-                      <div className="font-mono-code text-[11px] text-[var(--text-3)]">
-                        {g.code_tag}
-                      </div>
-                      <p className="text-[12.5px] text-[var(--text-2)]">
-                        {localize(g.summary)}
-                      </p>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-
-            {/* Per-item rows with 6-dot mini stepper and status pills */}
-            <div className="space-y-2">
-              <div className="small-caps-label">{t('collect.perIssueHeader')}</div>
-              <div className="rounded-[10px] border border-[var(--hairline)] divide-y divide-[var(--hairline)]">
-                {(run.items || []).map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-3 flex items-center justify-between gap-3 flex-wrap text-[13.5px]"
-                  >
-                    <span className="font-medium text-[var(--text-1)]">
-                      {localize(item.title)}
-                    </span>
-
-                    <div className="flex items-center gap-4">
-                      <div
-                        className="flex items-center gap-1"
-                        title={`${item.steps_done}/${item.steps_total} ${t('collect.stepsCompleted')}`}
-                      >
-                        {Array.from({ length: item.steps_total || 6 }).map((_, idx) => (
-                          <span
-                            key={idx}
-                            className={`w-2 h-2 rounded-full ${
-                              idx < item.steps_done
-                                ? 'bg-[var(--accent)]'
-                                : 'bg-[var(--sunken)] border border-[var(--hairline)]'
-                            }`}
-                          />
-                        ))}
-                      </div>
-
-                      <div
-                        onClick={() => {
-                          if (item.status === 'a_relire' && onOpenRevue) onOpenRevue()
-                        }}
-                        className={item.status === 'a_relire' ? 'cursor-pointer' : ''}
-                      >
-                        <StatusPill status={item.status} label={localize(item.label)} />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </JuriCard>
+      {/* Triggered Collection Run Feedback (501 / Error / 200) */}
+      {runOutcome?.kind === 'error' && runOutcome.error?.isNotAvailable && (
+        <NotAvailableState
+          feature={runOutcome.error.feature || 'F1.5'}
+          owner={runOutcome.error.owner || 'Souki'}
+        />
       )}
 
-      {/* Relevance filter band + Sources registry side by side */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <JuriCard
-          icon="under-hood"
-          label={t('collect.relevanceHeader')}
-          className="lg:col-span-5"
-        >
-          <div className="space-y-3">
-            <div className="h-4 w-full rounded-full overflow-hidden flex border border-[var(--hairline)]">
+      {runOutcome?.kind === 'error' && !runOutcome.error?.isNotAvailable && (
+        <ErrorState
+          title={t('collect.title')}
+          body={runOutcome.error?.message || t('state.errorTitle')}
+        />
+      )}
+
+      {runOutcome?.kind === 'ok' && (
+        <Callout
+          variant="info"
+          title={t('collect.runSuccessTitle')}
+          body={t('collect.runSuccessBody', {
+            status: runOutcome.result?.status || 'ok',
+            source: runOutcome.result?.source || t('collect.sourceAll'),
+            count: formatNumber(runOutcome.result?.documents_processed ?? 0),
+          })}
+        />
+      )}
+
+      {statsLoading && <LoadingState label={t('state.loading')} />}
+
+      {!statsLoading && statsError && (
+        <ErrorState
+          title={t('collect.statsErrorTitle')}
+          body={statsError.message}
+          onRetry={() => setRetryTick((n) => n + 1)}
+        />
+      )}
+
+      {stats && (
+        <>
+          {/* Live Corpus Inventory KPIs */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {collectKpiList(stats, t).map((kpi) => (
               <div
-                style={{ width: `${(band.haute / totalBand) * 100}%` }}
-                className="bg-[var(--accent)] h-full"
-                title={`${t('collect.relevanceHigh')} : ${band.haute}`}
-              />
-              <div
-                style={{ width: `${(band.limite / totalBand) * 100}%` }}
-                className="bg-[var(--ambre)] h-full"
-                title={`${t('collect.relevanceBorderline')} : ${band.limite}`}
-              />
-              <div
-                style={{ width: `${(band.basse / totalBand) * 100}%` }}
-                className="bg-[var(--sunken)] h-full"
-                title={`${t('collect.relevanceLow')} : ${band.basse}`}
-              />
-            </div>
-
-            <div className="space-y-1.5 text-[13px]">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-2 text-[var(--text-2)]">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)]" />
-                  <span>{t('collect.relevanceHigh')}</span>
-                </span>
-                <span className="font-medium tabular-nums">
-                  {band.haute} {t('collect.textsUnit')}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-2 text-[var(--ambre)]">
-                  <Icon name="actor-model" size={13} />
-                  <span>{t('collect.relevanceBorderline')}</span>
-                </span>
-                <span className="font-medium tabular-nums">
-                  {band.limite} {t('collect.textsUnit')}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-2 text-[var(--text-3)]">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--text-3)]" />
-                  <span>{t('collect.relevanceLow')}</span>
-                </span>
-                <span className="font-medium tabular-nums">
-                  {band.basse} {t('collect.textsUnit')}
-                </span>
-              </div>
-            </div>
-          </div>
-        </JuriCard>
-
-        {/* Sources Registry table with robots.txt lock */}
-        <JuriCard
-          icon="lock"
-          label={t('collect.sourcesHeader')}
-          className="lg:col-span-7"
-        >
-          <div className="juri-scroll overflow-x-auto">
-            <table className="w-full text-start border-collapse text-[13px]">
-              <thead>
-                <tr className="border-b border-[var(--hairline)]">
-                  <th className="py-2 pe-3 small-caps-label text-start">
-                    {t('collect.colSource')}
-                  </th>
-                  <th className="py-2 px-3 small-caps-label text-start">
-                    {t('collect.colLicense')}
-                  </th>
-                  <th className="py-2 px-3 small-caps-label text-start">
-                    {t('collect.colRobots')}
-                  </th>
-                  <th className="py-2 ps-3 small-caps-label text-end">
-                    {t('collect.colStatus')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {(collecteData?.sources_registry || []).map((src, i) => (
-                  <tr key={i} className="h-[42px] border-b border-[var(--hairline)]">
-                    <td className="py-2 pe-3 font-medium text-[var(--text-1)]">
-                      {localize(src.source)}
-                    </td>
-                    <td className="py-2 px-3 text-[var(--text-2)]">
-                      {localize(src.licence)}
-                    </td>
-                    <td className="py-2 px-3">
-                      <StatusPill
-                        status={src.robots_verdict === 'bloque' ? 'bloque' : 'conforme'}
-                        label={localize(src.robots_label)}
-                      />
-                    </td>
-                    <td className="py-2 ps-3 text-end text-[var(--text-3)]">
-                      {localize(src.last_status)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </JuriCard>
-      </div>
-
-      {/* Live Journal Log Drawer */}
-      <div className="rounded-[12px] bg-[var(--sunken)] border border-[var(--hairline)] p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2">
-            <span className="small-caps-label">{t('collect.liveLogHeader')}</span>
-            <div className="inline-flex rounded-[6px] p-0.5 bg-[var(--raised)] border border-[var(--hairline)] text-[11.5px]">
-              {[
-                { id: 'all', label: t('collect.logAll') },
-                { id: 'info', label: t('collect.logInfo') },
-                { id: 'warn', label: t('collect.logWarn') },
-                { id: 'error', label: t('collect.logError') },
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setLogFilter(f.id)}
-                  className={`px-2 py-0.5 rounded-[4px] cursor-pointer ${
-                    logFilter === f.id
-                      ? 'bg-[var(--sunken)] text-[var(--text-1)] font-medium'
-                      : 'text-[var(--text-3)]'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setAutoFollow((v) => !v)}
-            className={`text-[12px] px-2.5 py-0.5 rounded-full border cursor-pointer ${
-              autoFollow
-                ? 'bg-[var(--accent-wash)] text-[var(--accent)] border-[var(--accent-border)]'
-                : 'text-[var(--text-3)] border-[var(--hairline)]'
-            }`}
-          >
-            {t('collect.follow')} :{' '}
-            {autoFollow ? t('collect.followActive') : t('collect.followPaused')}
-          </button>
-        </div>
-
-        <div className="space-y-1 font-mono-code text-[12px] max-h-48 juri-scroll overflow-y-auto p-2 rounded-[8px] bg-[var(--raised)] border border-[var(--hairline)]">
-          {filteredLogs.map((l, idx) => (
-            <div key={idx} className="flex items-start gap-2.5">
-              <span className="text-[var(--text-3)] tabular-nums shrink-0">
-                {l.time}
-              </span>
-              <span
-                className={`uppercase text-[10.5px] font-semibold w-12 shrink-0 ${
-                  l.level === 'error'
-                    ? 'text-[var(--rouille)]'
-                    : l.level === 'warn'
-                      ? 'text-[var(--ambre)]'
-                      : 'text-[var(--accent)]'
-                }`}
+                key={kpi.key}
+                className="p-3.5 rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)]"
               >
-                {l.level}
-              </span>
-              <span className="text-[var(--text-1)]">{localize(l.msg)}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+                <div className="small-caps-label">{kpi.label}</div>
+                <div className="text-[22px] font-semibold font-mono-code text-[var(--text-1)] tabular-nums mt-1">
+                  {formatNumber(kpi.val)}
+                </div>
+                {kpi.sub && (
+                  <div className="text-[11.5px] text-[var(--text-3)] mt-0.5 tabular-nums">
+                    {kpi.sub}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* Breakdown + Sources Registry */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <JuriCard
+              icon="under-hood"
+              label={t('collect.breakdownHeader')}
+              className="lg:col-span-5"
+            >
+              <div className="space-y-4 text-[13px]">
+                <div className="space-y-1.5">
+                  <div className="small-caps-label">{t('collect.byKind')}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(stats.kinds || {}).map(([k, count]) => (
+                      <span
+                        key={k}
+                        className="px-2.5 py-1 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] font-mono-code text-[12px] text-[var(--text-1)] tabular-nums"
+                      >
+                        {k}: {formatNumber(count)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="small-caps-label">{t('collect.byLanguage')}</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(stats.languages || {}).map(([lang, count]) => (
+                      <span
+                        key={lang}
+                        className="px-2.5 py-1 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] font-mono-code text-[12px] text-[var(--text-1)] uppercase tabular-nums"
+                      >
+                        {lang}: {formatNumber(count)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="small-caps-label">{t('collect.embeddingsLabel')}</div>
+                  {Object.keys(stats.embedding_models || {}).length === 0 ? (
+                    <p className="text-[12.5px] text-[var(--text-3)]">
+                      {t('collect.noEmbeddings')}
+                    </p>
+                  ) : (
+                    <div className="space-y-1">
+                      {Object.entries(stats.embedding_models).map(([model, count]) => (
+                        <div
+                          key={model}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)]"
+                        >
+                          <code className="font-mono-code text-[11.5px] text-[var(--text-2)] break-all">
+                            {model}
+                          </code>
+                          <span className="font-mono-code text-[12px] text-[var(--text-1)] tabular-nums shrink-0">
+                            {formatNumber(count)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </JuriCard>
+
+            <JuriCard
+              icon="lock"
+              label={t('collect.sourcesHeader')}
+              className="lg:col-span-7"
+            >
+              {(stats.source_list || []).length === 0 ? (
+                <EmptyState title={t('collect.noSources')} />
+              ) : (
+                <div className="juri-scroll overflow-x-auto">
+                  <table className="w-full text-start border-collapse text-[13px]">
+                    <thead>
+                      <tr className="border-b border-[var(--hairline)]">
+                        <th className="py-2 pe-3 small-caps-label text-start">
+                          {t('collect.colSource')}
+                        </th>
+                        <th className="py-2 px-3 small-caps-label text-start">
+                          {t('collect.colLicense')}
+                        </th>
+                        <th className="py-2 px-3 small-caps-label text-start">
+                          {t('collect.colRobots')}
+                        </th>
+                        <th className="py-2 ps-3 small-caps-label text-end">
+                          {t('collect.colDocs')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {stats.source_list.map((src) => {
+                        const robots = robotsStatusMeta(src.robots_allowed, t)
+                        return (
+                          <tr
+                            key={src.id}
+                            className="border-b border-[var(--hairline)] align-top"
+                          >
+                            <td className="py-2.5 pe-3">
+                              <div className="font-medium text-[var(--text-1)]">
+                                {src.name}
+                              </div>
+                              {src.base_url && (
+                                <a
+                                  href={src.base_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-[11.5px] text-[var(--accent)] hover:underline"
+                                >
+                                  <code>{src.base_url}</code>
+                                </a>
+                              )}
+                              {src.notes && (
+                                <div className="text-[11.5px] text-[var(--text-3)] mt-0.5">
+                                  {src.notes}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-[var(--text-2)]">
+                              {src.licence || '—'}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <StatusPill status={robots.status} label={robots.label} />
+                            </td>
+                            <td className="py-2.5 ps-3 text-end font-mono-code text-[var(--text-1)] tabular-nums">
+                              {formatNumber(src.document_count)}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </JuriCard>
+          </div>
+        </>
+      )}
     </SignatureScrollPane>
   )
 }
 
-// @feature F2.6  RevuePage - Legal reviewer triage workspace with stacked 2-line stat cards, responsive side-by-side or segmented view, and keyboard J/K/A/E/R/S
+const REVIEW_KINDS = [
+  { kind: 'relation', labelKey: 'review.catRelations' },
+  { kind: 'rule_card', labelKey: 'review.catRules' },
+  { kind: 'concept_tag', labelKey: 'review.catConcepts' },
+  { kind: 'boundary', labelKey: 'review.catBoundaries' },
+]
+
+function kindProgressStats(progress, kind) {
+  const counts = progress?.[kind] || {}
+  const open = Number(counts.open || 0)
+  const accepted = Number(counts.accepted || 0)
+  const rejected = Number(counts.rejected || 0)
+  const edited = Number(counts.edited || 0)
+  const done = accepted + rejected + edited
+  const total = open + done
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0
+  return { total, done, pct }
+}
+
+function ReviewTriageWorkspace({
+  currentItem,
+  reviewerName,
+  editMode,
+  editText,
+  onChangeEditText,
+  onStartEdit,
+  onCancelEdit,
+  onDecide,
+  onSkip,
+  submitBusy,
+  submitError,
+  narrowPaneTab,
+  onChangeNarrowPaneTab,
+  paneOpen,
+  t,
+}) {
+  const { formatText } = useLocale()
+  if (!currentItem) {
+    return (
+      <EmptyState
+        title={t('review.emptyQueueTitle')}
+        body={t('review.emptyQueueBody')}
+      />
+    )
+  }
+
+  const kindLabelKey =
+    REVIEW_KINDS.find((k) => k.kind === currentItem.kind)?.labelKey ||
+    'review.catRelations'
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="inline-flex rounded-[8px] p-0.5 bg-[var(--sunken)] border border-[var(--hairline)] text-[12px]">
+          {[
+            { id: 'both', label: `${t('review.tabSource')} + ${t('review.tabExtraction')}` },
+            { id: 'source', label: t('review.tabSource') },
+            { id: 'extraction', label: t('review.tabExtraction') },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onChangeNarrowPaneTab(tab.id)}
+              className={`px-2.5 py-1 rounded-[6px] cursor-pointer ${
+                narrowPaneTab === tab.id
+                  ? 'bg-[var(--raised)] text-[var(--text-1)] font-medium'
+                  : 'text-[var(--text-2)]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <span className="px-2 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-medium text-[var(--text-3)]">
+          {t('common.sourceTextFr')}
+        </span>
+      </div>
+
+      <div
+        className={`grid gap-4 ${
+          narrowPaneTab === 'both' && !paneOpen
+            ? 'grid-cols-1 xl:grid-cols-2'
+            : 'grid-cols-1'
+        }`}
+      >
+        {(narrowPaneTab === 'both' || narrowPaneTab === 'source') && (
+          <JuriCard
+            icon="source-page"
+            label={t('review.sourceCardLabel')}
+            footer={
+              <span className="font-mono-code text-[11.5px]">
+                {[
+                  currentItem.source_document_id != null
+                    ? t('review.sourceDocLabel', { id: currentItem.source_document_id })
+                    : null,
+                  currentItem.source_page != null
+                    ? t('review.pageLabel', { page: currentItem.source_page })
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || t('review.sourceCardLabel')}
+              </span>
+            }
+          >
+            {currentItem.evidence ? (
+              <p
+                className="font-serif-law text-[16px] leading-[26px] text-[var(--text-1)] bg-[var(--accent-wash-subtle)] p-3 rounded-[8px] border-s-2 border-[var(--accent)]"
+                lang="fr"
+              >
+                {currentItem.evidence}
+              </p>
+            ) : (
+              <p className="text-[13px] text-[var(--text-3)]">{t('review.noEvidence')}</p>
+            )}
+          </JuriCard>
+        )}
+
+        {(narrowPaneTab === 'both' || narrowPaneTab === 'extraction') && (
+          <JuriCard
+            icon="review"
+            label={`${t('review.extractionCardLabel')} (${t(kindLabelKey).toUpperCase()})`}
+            actions={
+              <span className="inline-flex items-center gap-1 text-[11.5px] font-mono-code text-[var(--text-3)]">
+                {currentItem.status === 'accepted' ? (
+                  <>
+                    <Icon name="seal-verified" size={13} filled />
+                    <span>{t('review.validatedBy')} {reviewerName}</span>
+                  </>
+                ) : (
+                  <span>{currentItem.status}</span>
+                )}
+              </span>
+            }
+          >
+            <div className="space-y-3 text-[14px]">
+              <div className="flex items-center gap-2 flex-wrap">
+                <EntityChip
+                  variant="concept"
+                  label={t('review.itemIdLabel', { id: currentItem.item_id })}
+                />
+                <span className="text-[12px] font-mono-code text-[var(--text-3)]">
+                  {currentItem.kind}
+                </span>
+              </div>
+
+              <p className="text-[14px] leading-[22px] text-[var(--text-1)]">
+                {formatText(currentItem.summary)}
+              </p>
+
+              {editMode && (
+                <div className="pt-2 border-t border-[var(--hairline)] space-y-2">
+                  <label
+                    htmlFor="review-edit-text"
+                    className="block text-[12px] text-[var(--text-2)]"
+                  >
+                    {t('review.editFieldLabel')}
+                  </label>
+                  <textarea
+                    id="review-edit-text"
+                    rows={3}
+                    value={editText}
+                    onChange={(e) => onChangeEditText(e.target.value)}
+                    className="w-full p-2.5 rounded-[8px] input-shell bg-[var(--sunken)] text-[13px] text-[var(--text-1)]"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={submitBusy || !editText.trim()}
+                      onClick={() => onDecide('edit', editText.trim())}
+                      className="btn-primary h-8 px-3 text-[12.5px] disabled:opacity-50"
+                    >
+                      {t('review.saveEdit')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onCancelEdit}
+                      className="btn-ghost h-8 px-3 text-[12.5px]"
+                    >
+                      {t('review.cancelEdit')}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </JuriCard>
+        )}
+      </div>
+
+      {submitError && (
+        <ErrorState
+          title={t('review.decisionError')}
+          body={submitError.message}
+        />
+      )}
+
+      {/* Action Bar */}
+      <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-3.5 flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            disabled={submitBusy}
+            onClick={() => onDecide('accept')}
+            className="btn-primary h-9 px-4 text-[13.5px] disabled:opacity-50"
+          >
+            <span>{submitBusy ? t('review.submitting') : t('review.accept')}</span>
+            <kbd className="px-1.5 py-0.5 rounded bg-[var(--canvas)]/20 text-[11px] font-mono-code">
+              A
+            </kbd>
+          </button>
+
+          <button
+            type="button"
+            disabled={submitBusy}
+            onClick={onStartEdit}
+            className="btn-secondary h-9 px-3.5 text-[13px] disabled:opacity-50"
+          >
+            <span>{t('review.edit')}</span>
+            <kbd className="px-1.5 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-mono-code">
+              E
+            </kbd>
+          </button>
+
+          <button
+            type="button"
+            disabled={submitBusy}
+            onClick={() => onDecide('reject')}
+            className="btn-secondary h-9 px-3.5 text-[13px] hover:text-[var(--rouille)] disabled:opacity-50"
+          >
+            <span>{t('review.reject')}</span>
+            <kbd className="px-1.5 py-0.5 rounded bg-[var(--sunken)] text-[11px] font-mono-code">
+              R
+            </kbd>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={onSkip}
+          className="btn-ghost h-9 px-3 text-[13px]"
+        >
+          <span>{t('review.skip')}</span>
+          <kbd className="px-1.5 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-mono-code">
+            S
+          </kbd>
+        </button>
+      </div>
+    </>
+  )
+}
+
+// @feature F2.6  RevuePage - human review triage workspace wired to /api/review/items and /api/review/{kind}/{id}
 // @tests   frontend/tests/AtelierPages.test.jsx
 // @demo    npm run dev
-export function RevuePage({ revueData, paneOpen = false }) {
-  const { t, localize } = useLocale()
-  const allItems = revueData?.items || []
-  const [categoryFilter, setCategoryFilter] = useState('all')
+export function RevuePage({ paneOpen = false }) {
+  /**
+   * Load queued extractions from GET /api/review/items, show progress by ReviewKind,
+   * handle HTTP 501 honestly when F2.6 is pending, and submit accept/edit/reject decisions.
+   *
+   * Example:
+   *   <RevuePage paneOpen={false} />
+   */
+  const { t, formatNumber } = useLocale()
+  const [kindFilter, setKindFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('open')
   const [selectedIdx, setSelectedIdx] = useState(0)
-  const [decisions, setDecisions] = useState({})
-  const [reviewerName, setReviewerName] = useState('‹Team-Member-M1›')
+  const [reviewerName, setReviewerName] = useState(() => {
+    try {
+      return localStorage.getItem('juri_reviewer_name') || 'reviewer-1'
+    } catch {
+      return 'reviewer-1'
+    }
+  })
   const [editMode, setEditMode] = useState(false)
-  const [showRawJson, setShowRawJson] = useState(false)
-  const [justStamped, setJustStamped] = useState(false)
-  const [relTypeOverride, setRelTypeOverride] = useState('modifie')
-  const [narrowPaneTab, setNarrowPaneTab] = useState('both') // 'both' | 'source' | 'extraction'
+  const [editText, setEditText] = useState('')
+  const [narrowPaneTab, setNarrowPaneTab] = useState('both')
+  const [retryTick, setRetryTick] = useState(0)
+  const [submitBusy, setSubmitBusy] = useState(false)
+  const [submitError, setSubmitError] = useState(null)
 
-  const filteredItems = allItems.filter((item) => {
-    if (categoryFilter !== 'all' && item.category !== categoryFilter) return false
-    return true
+  const queryKey = `${kindFilter}|${statusFilter}|${retryTick}`
+  const [queueState, setQueueState] = useState({
+    queryKey: '',
+    items: [],
+    progress: {},
+    error: null,
   })
 
-  const currentItem = filteredItems[selectedIdx] || filteredItems[0]
+  useEffect(() => {
+    const controller = new AbortController()
+    const currentKey = queryKey
+    listReviewItems({
+      kind: kindFilter === 'all' ? null : kindFilter,
+      status: statusFilter,
+      signal: controller.signal,
+    })
+      .then((res) => {
+        setQueueState({
+          queryKey: currentKey,
+          items: res?.items || [],
+          progress: res?.progress || {},
+          error: null,
+        })
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return
+        setQueueState({
+          queryKey: currentKey,
+          items: [],
+          progress: {},
+          error: err,
+        })
+      })
+    return () => controller.abort()
+  }, [queryKey, kindFilter, statusFilter])
 
-  const recordDecision = useCallback(
-    (action) => {
-      if (!currentItem) return
-      if (action === 'accept') {
-        setJustStamped(true)
-        setTimeout(() => setJustStamped(false), 450)
-      }
-      setDecisions((prev) => ({ ...prev, [currentItem.id]: action }))
-      setEditMode(false)
-      if (selectedIdx < filteredItems.length - 1) {
-        setTimeout(
-          () => setSelectedIdx((i) => Math.min(filteredItems.length - 1, i + 1)),
-          220
-        )
+  const loading = queueState.queryKey !== queryKey
+  const queueError = queueState.queryKey === queryKey ? queueState.error : null
+  const items = queueState.items
+  const progress = queueState.progress
+  const safeIdx = items.length > 0 ? Math.min(selectedIdx, items.length - 1) : 0
+  const currentItem = items[safeIdx] || null
+
+  const handleReviewerChange = (nextVal) => {
+    setReviewerName(nextVal)
+    try {
+      localStorage.setItem('juri_reviewer_name', nextVal)
+    } catch {
+      // Ignore storage write errors
+    }
+  }
+
+  const handleDecide = useCallback(
+    async (action, editedText = null) => {
+      if (!currentItem || submitBusy) return
+      setSubmitBusy(true)
+      setSubmitError(null)
+      try {
+        await submitReviewDecision(currentItem.kind, currentItem.item_id, {
+          decision: action,
+          reviewer: reviewerName.trim() || 'reviewer-1',
+          edited_text: action === 'edit' ? editedText : null,
+        })
+        setEditMode(false)
+        setEditText('')
+        setRetryTick((n) => n + 1)
+      } catch (err) {
+        setSubmitError(err)
+      } finally {
+        setSubmitBusy(false)
       }
     },
-    [currentItem, filteredItems.length, selectedIdx]
+    [currentItem, reviewerName, submitBusy]
   )
+
+  const handleSkip = useCallback(() => {
+    setEditMode(false)
+    setSelectedIdx((i) => Math.min(Math.max(items.length - 1, 0), i + 1))
+  }, [items.length])
+
+  const startEdit = useCallback(() => {
+    if (!currentItem) return
+    setEditMode((prev) => {
+      const next = !prev
+      if (next) setEditText(currentItem.summary || '')
+      return next
+    })
+  }, [currentItem])
 
   useEffect(() => {
     const onKey = (e) => {
       const tag = document.activeElement?.tagName?.toLowerCase()
-      if (tag === 'input' || tag === 'textarea') return
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return
+      if (!currentItem) return
       if (e.key === 'j' || e.key === 'J') {
-        setSelectedIdx((i) => Math.min(filteredItems.length - 1, i + 1))
+        setEditMode(false)
+        setSelectedIdx((i) => Math.min(items.length - 1, i + 1))
       } else if (e.key === 'k' || e.key === 'K') {
+        setEditMode(false)
         setSelectedIdx((i) => Math.max(0, i - 1))
       } else if (e.key === 'a' || e.key === 'A') {
-        recordDecision('accept')
+        handleDecide('accept')
       } else if (e.key === 'e' || e.key === 'E') {
-        setEditMode((v) => !v)
+        startEdit()
       } else if (e.key === 'r' || e.key === 'R') {
-        recordDecision('reject')
+        handleDecide('reject')
       } else if (e.key === 's' || e.key === 'S') {
-        recordDecision('skip')
+        handleSkip()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [filteredItems.length, recordDecision])
+  }, [currentItem, items.length, handleDecide, handleSkip, startEdit])
 
   return (
     <SignatureScrollPane className="p-6 max-w-[1320px] mx-auto w-full space-y-5">
@@ -449,435 +786,178 @@ export function RevuePage({ revueData, paneOpen = false }) {
           <h1 className="font-serif-law text-[28px] leading-[34px] text-[var(--text-1)]">
             {t('review.title')}
           </h1>
-          <p className="text-[14px] text-[var(--text-2)]">
-            {t('review.subtitle')}
-          </p>
+          <p className="text-[14px] text-[var(--text-2)]">{t('review.subtitle')}</p>
         </div>
 
-        <div className="flex items-center gap-2 text-[13px]">
-          <span className="text-[var(--text-3)]">{t('review.reviewerLabel')} :</span>
-          <div className="input-shell h-8 px-2.5 rounded-[8px] flex items-center">
-            <input
-              type="text"
-              value={reviewerName}
-              onChange={(e) => setReviewerName(e.target.value)}
-              aria-label={t('review.reviewerAria')}
-              className="bg-transparent text-[13px] text-[var(--text-1)] font-medium w-40"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* 4 Category Progress Overview Cards — label and percentage on separate lines (Sec. 4.3) */}
-      <div
-        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}
-        className="grid gap-3"
-      >
-        {(revueData?.categories || []).map((cat) => {
-          const active = categoryFilter === cat.id
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => {
-                setCategoryFilter(active ? 'all' : cat.id)
+        <div className="flex items-center gap-3 flex-wrap text-[13px]">
+          <div className="flex items-center gap-1.5">
+            <label htmlFor="review-status-filter" className="text-[var(--text-3)]">
+              {t('review.filterStatus')} :
+            </label>
+            <select
+              id="review-status-filter"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value)
                 setSelectedIdx(0)
               }}
-              className={`p-3.5 rounded-[12px] border text-start transition-colors cursor-pointer space-y-2 ${
-                active
-                  ? 'bg-[var(--raised)] border-[var(--accent-border)] ring-2 ring-[var(--accent-wash)]'
-                  : 'bg-[var(--raised)] border-[var(--hairline)] hover:bg-[var(--hover-wash)]'
-              }`}
+              className="input-shell h-8 px-2 rounded-[8px] bg-[var(--raised)] text-[var(--text-1)]"
             >
-              <div className="space-y-0.5">
-                <div className="font-medium text-[13px] text-[var(--text-1)] leading-snug">
-                  {localize(cat.label)}
-                </div>
-                <div className="text-[12px] text-[var(--accent)] font-mono-code tabular-nums">
-                  {cat.validated_pct}% {t('review.validatedPctSuffix')}
-                </div>
-              </div>
-              <div className="h-1.5 w-full rounded-full bg-[var(--sunken)] overflow-hidden">
-                <div
-                  className="h-full bg-[var(--accent)] rounded-full"
-                  style={{ width: `${cat.validated_pct}%` }}
-                />
-              </div>
-            </button>
-          )
-        })}
-      </div>
-
-      {/* Main Triage Workspace: Queue + Responsive Source / Extraction */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Queue list */}
-        <div className="lg:col-span-4 rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-3 space-y-2">
-          <div className="flex items-center justify-between gap-2 flex-wrap px-1">
-            <span className="small-caps-label">
-              {t('review.queueHeader')} ({filteredItems.length})
-            </span>
-            <span className="text-[11px] font-mono-code text-[var(--text-3)]">
-              {t('review.navigateHint')}
-            </span>
+              <option value="open">{t('review.statusOpen')}</option>
+              <option value="accepted">{t('review.statusAccepted')}</option>
+              <option value="rejected">{t('review.statusRejected')}</option>
+              <option value="edited">{t('review.statusEdited')}</option>
+              <option value="all">{t('review.statusAll')}</option>
+            </select>
           </div>
 
-          {filteredItems.map((it, idx) => {
-            const isSelected = it.id === currentItem?.id
-            const status = decisions[it.id]
-            return (
-              <button
-                key={it.id}
-                type="button"
-                onClick={() => setSelectedIdx(idx)}
-                className={`w-full p-3 rounded-[10px] text-start border transition-colors cursor-pointer space-y-1 ${
-                  isSelected
-                    ? 'bg-[var(--sunken)] border-[var(--text-3)]'
-                    : 'bg-transparent border-transparent hover:bg-[var(--hover-wash)]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 text-[12px] flex-wrap">
-                  <span className="font-semibold text-[var(--accent)]">
-                    {localize(it.type_label)}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    {status === 'accept' && (
-                      <span className="text-[var(--accent)] font-medium inline-flex items-center gap-1">
-                        <Icon name="seal-verified" size={12} filled />{' '}
-                        {t('review.statusValidated')}
-                      </span>
-                    )}
-                    {status === 'reject' && (
-                      <span className="text-[var(--rouille)] font-medium">
-                        {t('review.statusRejected')}
-                      </span>
-                    )}
-                    <span className="text-[var(--text-3)] tabular-nums">
-                      {localize(it.age)}
-                    </span>
-                  </div>
-                </div>
-                <div className="text-[13.5px] font-medium text-[var(--text-1)] line-clamp-2">
-                  {localize(it.summary)}
-                </div>
-                <div className="text-[11.5px] text-[var(--text-3)]">
-                  {localize(it.confidence)}
-                </div>
-              </button>
-            )
-          })}
+          <div className="flex items-center gap-2">
+            <span className="text-[var(--text-3)]">{t('review.reviewerLabel')}</span>
+            <div className="input-shell h-8 px-2.5 rounded-[8px] flex items-center">
+              <input
+                type="text"
+                value={reviewerName}
+                onChange={(e) => handleReviewerChange(e.target.value)}
+                aria-label={t('review.reviewerAria')}
+                className="bg-transparent text-[13px] text-[var(--text-1)] font-medium w-36"
+              />
+            </div>
+          </div>
         </div>
+      </div>
 
-        {/* Working area: Segmented view switcher + Side-by-side or single panel */}
-        <div className="lg:col-span-8 space-y-4 min-w-0">
-          {currentItem ? (
-            <>
-              {/* Concurrent edit warning notice */}
-              {currentItem.concurrent_warning && (
-                <div className="rounded-[10px] bg-[var(--ambre-wash)] border border-[var(--ambre-border)] px-3.5 py-2.5 flex items-center gap-2 text-[13px] text-[var(--ambre)]">
-                  <Icon name="warning" size={16} />
-                  <span>{localize(currentItem.concurrent_warning)}</span>
-                </div>
-              )}
+      {loading && <LoadingState label={t('state.loading')} />}
 
-              {/* Segmented switcher when narrow or right panel is open */}
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="inline-flex rounded-[8px] p-0.5 bg-[var(--sunken)] border border-[var(--hairline)] text-[12px]">
-                  <button
-                    type="button"
-                    onClick={() => setNarrowPaneTab('both')}
-                    className={`px-2.5 py-1 rounded-[6px] cursor-pointer ${
-                      narrowPaneTab === 'both'
-                        ? 'bg-[var(--raised)] text-[var(--text-1)] font-medium'
-                        : 'text-[var(--text-2)]'
-                    }`}
-                  >
-                    {t('review.tabSource')} + {t('review.tabExtraction')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNarrowPaneTab('source')}
-                    className={`px-2.5 py-1 rounded-[6px] cursor-pointer ${
-                      narrowPaneTab === 'source'
-                        ? 'bg-[var(--raised)] text-[var(--text-1)] font-medium'
-                        : 'text-[var(--text-2)]'
-                    }`}
-                  >
-                    {t('review.tabSource')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNarrowPaneTab('extraction')}
-                    className={`px-2.5 py-1 rounded-[6px] cursor-pointer ${
-                      narrowPaneTab === 'extraction'
-                        ? 'bg-[var(--raised)] text-[var(--text-1)] font-medium'
-                        : 'text-[var(--text-2)]'
-                    }`}
-                  >
-                    {t('review.tabExtraction')}
-                  </button>
-                </div>
+      {!loading && queueError?.isNotAvailable && (
+        <NotAvailableState
+          feature={queueError.feature || 'F2.6'}
+          owner={queueError.owner || 'Souki'}
+          onRetry={() => setRetryTick((n) => n + 1)}
+        />
+      )}
 
-                <span className="px-2 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-medium text-[var(--text-3)]">
-                  {t('common.sourceTextFr')}
+      {!loading && queueError && !queueError.isNotAvailable && (
+        <ErrorState
+          title={t('review.errorTitle')}
+          body={queueError.message}
+          onRetry={() => setRetryTick((n) => n + 1)}
+        />
+      )}
+
+      {!loading && !queueError && (
+        <>
+          {/* Progress Overview Cards from live progress map */}
+          <div
+            style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}
+            className="grid gap-3"
+          >
+            {REVIEW_KINDS.map((cat) => {
+              const active = kindFilter === cat.kind
+              const stats = kindProgressStats(progress, cat.kind)
+              return (
+                <button
+                  key={cat.kind}
+                  type="button"
+                  onClick={() => {
+                    setKindFilter(active ? 'all' : cat.kind)
+                    setSelectedIdx(0)
+                    setEditMode(false)
+                  }}
+                  className={`p-3.5 rounded-[12px] border text-start transition-colors cursor-pointer space-y-2 ${
+                    active
+                      ? 'bg-[var(--raised)] border-[var(--accent-border)] ring-2 ring-[var(--accent-wash)]'
+                      : 'bg-[var(--raised)] border-[var(--hairline)] hover:bg-[var(--hover-wash)]'
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    <div className="font-medium text-[13px] text-[var(--text-1)] leading-snug">
+                      {t(cat.labelKey)}
+                    </div>
+                    <div className="text-[12px] text-[var(--accent)] font-mono-code tabular-nums">
+                      {t('review.progressSummary', {
+                        done: formatNumber(stats.done),
+                        total: formatNumber(stats.total),
+                      })}
+                    </div>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-[var(--sunken)] overflow-hidden">
+                    <div
+                      className="h-full bg-[var(--accent)] rounded-full"
+                      style={{ width: `${stats.pct}%` }}
+                    />
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Queue list */}
+            <div className="lg:col-span-4 rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap px-1">
+                <span className="small-caps-label">
+                  {t('review.queueHeader', { count: items.length })}
+                </span>
+                <span className="text-[11px] font-mono-code text-[var(--text-3)]">
+                  {t('review.navigateHint')}
                 </span>
               </div>
 
-              <div
-                className={`grid gap-4 ${
-                  narrowPaneTab === 'both' && !paneOpen
-                    ? 'grid-cols-1 xl:grid-cols-2'
-                    : 'grid-cols-1'
-                }`}
-              >
-                {/* Left: Source Page Excerpt */}
-                {(narrowPaneTab === 'both' || narrowPaneTab === 'source') && (
-                  <JuriCard
-                    icon="source-page"
-                    label={t('review.sourceCardLabel')}
-                    footer={<span>{currentItem.source_meta}</span>}
-                  >
-                    <p
-                      className="font-serif-law text-[16.5px] leading-[27px] text-[var(--text-1)] bg-[var(--accent-wash-subtle)] p-3 rounded-[8px] border-s-2 border-[var(--accent)]"
-                      lang="fr"
-                    >
-                      {currentItem.source_excerpt}
-                    </p>
-                  </JuriCard>
-                )}
-
-                {/* Right: Extraction to Validate */}
-                {(narrowPaneTab === 'both' || narrowPaneTab === 'extraction') && (
-                  <JuriCard
-                    icon="review"
-                    label={`${t('review.extractionCardLabel')} (${localize(
-                      currentItem.type_label
-                    ).toUpperCase()})`}
-                    actions={
-                      justStamped || decisions[currentItem.id] === 'accept' ? (
-                        <motion.span
-                          initial={{ scale: 1.15 }}
-                          animate={{ scale: 1 }}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-wash)] text-[var(--accent)] text-[11.5px] font-medium"
-                        >
-                          <Icon name="seal-verified" size={13} filled />
-                          <span>
-                            {t('review.validatedBy')} {reviewerName}
-                          </span>
-                        </motion.span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[11.5px] text-[var(--text-3)]">
-                          <Icon name="seal-verified" size={13} filled={false} />
-                          <span>{t('review.unvalidated')}</span>
-                        </span>
-                      )
-                    }
-                  >
-                    {/* Case A: Relation review */}
-                    {currentItem.relation_data && (
-                      <div className="space-y-3 text-[14px]">
-                        <div className="p-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] leading-relaxed">
-                          <EntityChip
-                            variant="texte"
-                            rank={2}
-                            label={currentItem.relation_data.source_text}
-                          />{' '}
-                          <strong className="text-[var(--accent)] mx-1">
-                            {relTypeOverride ||
-                              currentItem.relation_data.relation_type}
-                          </strong>{' '}
-                          <EntityChip
-                            variant="article"
-                            label={currentItem.relation_data.target_article}
-                          />
-                          , {t('review.effectiveOn')}{' '}
-                          <EntityChip
-                            variant="date"
-                            label={currentItem.relation_data.effective_date}
-                          />
-                        </div>
-
-                        <div className="space-y-1">
-                          <span className="text-[12px] text-[var(--text-3)]">
-                            {t('review.relationTypeEditable')} :
-                          </span>
-                          <div className="flex items-center gap-1 flex-wrap">
-                            {['modifie', 'abroge', 'complète', 'applique', 'cite'].map(
-                              (relT) => (
-                                <button
-                                  key={relT}
-                                  type="button"
-                                  onClick={() => setRelTypeOverride(relT)}
-                                  className={`px-2.5 py-1 rounded-[6px] text-[12px] font-mono-code border cursor-pointer ${
-                                    relTypeOverride === relT
-                                      ? 'bg-[var(--raised)] text-[var(--accent)] border-[var(--accent-border)] font-semibold'
-                                      : 'bg-[var(--sunken)] text-[var(--text-2)] border-[var(--hairline)]'
-                                  }`}
-                                >
-                                  {relT}
-                                </button>
-                              )
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="text-[12px] text-[var(--text-3)]">
-                          {t('review.effectiveDateNote')} :{' '}
-                          {localize(currentItem.relation_data.effective_date_note)}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Case B: Rule card review */}
-                    {currentItem.rule_data && (
-                      <div className="space-y-3">
-                        <div className="px-2.5 py-1.5 rounded-[8px] bg-[var(--ambre-wash)] border border-[var(--ambre-border)] text-[12px] text-[var(--ambre)] flex items-center gap-1.5">
-                          <Icon name="actor-model" size={14} />
-                          <span>{t('review.modelDraftNotice')}</span>
-                        </div>
-
-                        {!showRawJson ? (
-                          <div className="p-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] text-[13.5px] space-y-2">
-                            <div>
-                              <strong>{t('review.ifCondition')}</strong>{' '}
-                              {currentItem.rule_data.conditions.map((c, i) => (
-                                <span
-                                  key={i}
-                                  className="inline-block px-1.5 py-0.5 mx-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)] font-mono-code text-[12px]"
-                                >
-                                  {c}
-                                </span>
-                              ))}
-                            </div>
-                            <div>
-                              <strong>{t('review.thenConclusion')}</strong>{' '}
-                              <span className="inline-block px-1.5 py-0.5 rounded bg-[var(--accent-wash)] text-[var(--accent)] font-mono-code text-[12px] font-medium">
-                                {currentItem.rule_data.conclusion}
-                              </span>
-                            </div>
-                          </div>
-                        ) : (
-                          <pre className="p-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] font-mono-code text-[11.5px] overflow-x-auto">
-                            {currentItem.rule_data.raw_json}
-                          </pre>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => setShowRawJson((v) => !v)}
-                          className="text-[12px] font-mono-code text-[var(--accent)] hover:underline cursor-pointer"
-                        >
-                          {showRawJson
-                            ? t('review.showReadableRule')
-                            : t('review.showRawJson')}
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Case C: Boundary review */}
-                    {currentItem.boundary_data && (
-                      <div className="space-y-2 text-[13px]">
-                        <div className="text-[var(--text-2)]">
-                          {t('review.detectedBoundaries')} :
-                        </div>
-                        {currentItem.boundary_data.markers.map((m) => (
-                          <div
-                            key={m.id}
-                            className="p-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] flex items-center justify-between gap-2 flex-wrap"
-                          >
-                            <span>{localize(m.position)}</span>
-                            <span className="text-[11.5px] font-mono-code text-[var(--ambre)]">
-                              {localize(m.status)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Case D: Concept tags review */}
-                    {currentItem.concept_data && (
-                      <div className="space-y-2">
-                        <div className="text-[13px] text-[var(--text-2)]">
-                          {t('review.attachedTags')} :
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {currentItem.concept_data.tags.map((tag, i) => (
-                            <EntityChip key={i} variant="concept" label={tag} />
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {editMode && (
-                      <div className="mt-3 pt-3 border-t border-[var(--hairline)]">
-                        <div className="input-shell h-8 px-2.5 rounded-[6px] flex items-center">
-                          <input
-                            type="text"
-                            defaultValue={localize(currentItem.summary)}
-                            className="w-full bg-transparent text-[13px] text-[var(--text-1)]"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </JuriCard>
-                )}
-              </div>
-
-              {/* Action Bar with keycaps A / E / R / S */}
-              <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-3.5 flex items-center justify-between flex-wrap gap-3">
-                <div className="flex items-center gap-2 flex-wrap">
+              {items.map((it, idx) => {
+                const isSelected =
+                  it.kind === currentItem?.kind && it.item_id === currentItem?.item_id
+                return (
                   <button
+                    key={`${it.kind}-${it.item_id}`}
                     type="button"
-                    onClick={() => recordDecision('accept')}
-                    className="btn-primary h-9 px-4 text-[13.5px]"
+                    onClick={() => {
+                      setSelectedIdx(idx)
+                      setEditMode(false)
+                    }}
+                    className={`w-full p-3 rounded-[10px] text-start border transition-colors cursor-pointer space-y-1 ${
+                      isSelected
+                        ? 'bg-[var(--sunken)] border-[var(--text-3)]'
+                        : 'bg-transparent border-transparent hover:bg-[var(--hover-wash)]'
+                    }`}
                   >
-                    <span>{t('review.accept')}</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-[var(--canvas)]/20 text-[11px] font-mono-code">
-                      A
-                    </kbd>
+                    <div className="flex items-center justify-between gap-2 text-[12px] flex-wrap">
+                      <span className="font-semibold text-[var(--accent)]">
+                        {it.kind} #{it.item_id}
+                      </span>
+                      <span className="text-[var(--text-3)] font-mono-code">
+                        {it.status}
+                      </span>
+                    </div>
+                    <div className="text-[13.5px] font-medium text-[var(--text-1)] line-clamp-2">
+                      {it.summary}
+                    </div>
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setEditMode((v) => !v)}
-                    className="btn-secondary h-9 px-3.5 text-[13px]"
-                  >
-                    <span>{t('review.edit')}</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-mono-code">
-                      E
-                    </kbd>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => recordDecision('reject')}
-                    className="btn-secondary h-9 px-3.5 text-[13px] hover:text-[var(--rouille)]"
-                  >
-                    <span>{t('review.reject')}</span>
-                    <kbd className="px-1.5 py-0.5 rounded bg-[var(--sunken)] text-[11px] font-mono-code">
-                      R
-                    </kbd>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => recordDecision('skip')}
-                  className="btn-ghost h-9 px-3 text-[13px]"
-                >
-                  <span>{t('review.skip')}</span>
-                  <kbd className="px-1.5 py-0.5 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-mono-code">
-                    S
-                  </kbd>
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-8 text-center text-[14px] text-[var(--text-2)]">
-              {t('review.emptyCategory')}
+                )
+              })}
             </div>
-          )}
-        </div>
-      </div>
+
+            <div className="lg:col-span-8 space-y-4 min-w-0">
+              <ReviewTriageWorkspace
+                currentItem={currentItem}
+                reviewerName={reviewerName}
+                editMode={editMode}
+                editText={editText}
+                onChangeEditText={setEditText}
+                onStartEdit={startEdit}
+                onCancelEdit={() => setEditMode(false)}
+                onDecide={handleDecide}
+                onSkip={handleSkip}
+                submitBusy={submitBusy}
+                submitError={submitError}
+                narrowPaneTab={narrowPaneTab}
+                onChangeNarrowPaneTab={setNarrowPaneTab}
+                paneOpen={paneOpen}
+                t={t}
+              />
+            </div>
+          </div>
+        </>
+      )}
     </SignatureScrollPane>
   )
 }
