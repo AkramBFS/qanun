@@ -70,3 +70,11 @@ SOUKI
 
 ## Buddy
 ANAS
+
+## F2.4 Relation extractor (owner: Anas)
+- **Key functions**: `RelationExtractor.extract_from_preamble` (visas) and `extract_from_text`
+  (amendments, through the F3.1 parser, then abrogations of whole texts and citations).
+- **Tests**: `backend/tests/f2_structure/test_relation_extractor.py`. **Demo**: `make demo F=F2.4`
+- **Rule**: a text that is unknown or not named gives `to_ref_key` None and confidence 0.3 (E07).
+- **Known limits**: French only, no LLM fallback yet. The schema needs a target text or article,
+  so an unresolved proposal cannot be stored in `text_relation` as it is: TODO(Lead).

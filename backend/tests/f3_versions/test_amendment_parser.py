@@ -538,3 +538,8 @@ def test_partial_change_does_not_add_the_other_quoted_articles() -> None:
 def test_text_before_the_first_quoted_header_is_left_out() -> None:
     text = f"L'article 5 {OF} est modifié comme suit : « Chapeau.\nArt. 5. — A. »"
     assert _short(text) == [("modify", "5", "A.")]
+
+
+@pytest.mark.parametrize("verb", ["demeure", "est et demeure"])
+def test_singular_demeure(verb: str) -> None:
+    assert _short(f"L'article 5 {OF} {verb} abrogé.") == [("abrogate", "5", None)]
