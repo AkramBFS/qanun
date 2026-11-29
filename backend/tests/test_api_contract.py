@@ -209,6 +209,84 @@ def test_ask_endpoint_200_debug_and_422() -> None:
         app.dependency_overrides.clear()
 
 
+def test_ask_accepts_any_language_flags_e22_and_keeps_public_b002_trace() -> None:
+    """Accept EN/FR/AR (no E19 rejection), validate E23, flag E22 PII, keep B-002 keys."""
+
+    class _TelemetryPipeline:
+        def run(self, request: AskRequest, *, today: str | None = None) -> Answer:
+            return Answer(
+                question=request.question,
+                language=request.language or "fr",
+                status="retrieval_only",
+                confidence="insufficient",
+                as_of_date=request.as_of_date,
+                explanation="Fake answer.",
+                stages=[
+                    StageTrace(
+                        stage="Q0",
+                        name="normalize",
+                        feature="F5.1",
+                        status="ok",
+                        data={"internal_only": True},
+                    ),
+                    StageTrace(
+                        stage="Q6",
+                        name="generate",
+                        feature="F5.2",
+                        status="ok",
+                        data={
+                            "model_name": "fake-model",
+                            "cache_hit": True,
+                            "prompt_file": "prompts/answer_generation.v1.txt",
+                            "schema_name": "GeneratedAnswer",
+                            "repair_attempts": 0,
+                            "internal_prompt": "secret",
+                        },
+                    ),
+                ],
+            )
+
+    app = create_app()
+    app.dependency_overrides[get_pipeline] = lambda: _TelemetryPipeline()
+    try:
+        tc = TestClient(app)
+        assert tc.post("/api/ask", json={"question": "x" * 2001}).status_code == 422
+
+        for q in (
+            "What is the statutory notice period for dismissal?",
+            "Quelle est la période d'essai légale ?",
+            "ما هي مدة فترة التجربة؟",
+        ):
+            ok = tc.post("/api/ask", json={"question": q})
+            assert ok.status_code == 200
+            assert ok.headers["X-Personal-Data-Warning"] == "false"
+            q6 = ok.json()["stages"][1]["data"]
+            assert q6 == {
+                "model_name": "fake-model",
+                "cache_hit": True,
+                "prompt_file": "prompts/answer_generation.v1.txt",
+                "schema_name": "GeneratedAnswer",
+                "repair_attempts": 0,
+            }
+
+        pii_email = "secret.person@example.dz"
+        pii_resp = tc.post(
+            "/api/ask",
+            json={"question": f"My email is {pii_email} and phone 0550 11 22 33, what notice?"},
+        )
+        assert pii_resp.status_code == 200
+        assert pii_resp.headers["X-Personal-Data-Warning"] == "true"
+        assert pii_resp.headers["X-Personal-Data-Categories"] == "email,phone"
+        payload = pii_resp.json()
+        assert any("E22" in lim and pii_email not in lim for lim in payload["limitations"])
+        assert payload["stages"][0]["data"] == {
+            "personal_data_warning": True,
+            "personal_data_categories": ["email", "phone"],
+        }
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_article_endpoint_200_404_and_422(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, client: TestClient
 ) -> None:

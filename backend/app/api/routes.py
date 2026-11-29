@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.api.deps import get_eval_runner, get_pipeline
 from app.api.schemas import (
@@ -14,7 +14,15 @@ from app.api.schemas import (
 )
 from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
-from app.common.models import Answer, AskRequest, GraphData, ReviewItem, ReviewKind, RunReport
+from app.common.models import (
+    Answer,
+    AskRequest,
+    GraphData,
+    ReviewItem,
+    ReviewKind,
+    RunReport,
+    StageTrace,
+)
 from app.common.repository import (
     fetch_article_versions,
     fetch_text_relations_for_article,
@@ -23,10 +31,23 @@ from app.common.repository import (
     resolve_article_ref,
 )
 from app.common.temporal import parse_iso_date
+from app.common.textutil import detect_personal_data
 from app.f5_reasoning.pipeline import AnswerPipeline
 from app.f7_eval.runner import EvalRunner
 
 router = APIRouter()
+
+_PUBLIC_STAGE_DATA_KEYS = frozenset(
+    {
+        "model_name",
+        "cache_hit",
+        "prompt_file",
+        "schema_name",
+        "repair_attempts",
+        "personal_data_warning",
+        "personal_data_categories",
+    }
+)
 
 
 # @feature X3  health_check - returns service health status and database existence
@@ -56,25 +77,71 @@ def health_check() -> dict[str, Any]:
     }
 
 
+def _attach_pii_flag(answer: Answer, categories: list[str]) -> Answer:
+    """Add an E22 personal-data warning limitation and Q0 flag without echoing PII."""
+    banner = (
+        f"Personal data detected ({', '.join(categories)}); avoid sharing personal "
+        "identifiers with external model providers (E22)."
+    )
+    limitations = list(answer.limitations)
+    if banner not in limitations:
+        limitations.insert(0, banner)
+    stages = [
+        (
+            tr.model_copy(
+                update={
+                    "data": {
+                        **tr.data,
+                        "personal_data_warning": True,
+                        "personal_data_categories": list(categories),
+                    }
+                }
+            )
+            if tr.stage == "Q0"
+            else tr
+        )
+        for tr in answer.stages
+    ]
+    return answer.model_copy(update={"limitations": limitations, "stages": stages})
+
+
+def _filter_stage_traces(stages: list[StageTrace], *, debug: bool) -> list[StageTrace]:
+    """Keep full trace data in debug mode; otherwise keep only public B-002/E22 keys."""
+    if debug:
+        return stages
+    return [
+        tr.model_copy(
+            update={"data": {k: v for k, v in tr.data.items() if k in _PUBLIC_STAGE_DATA_KEYS}}
+        )
+        for tr in stages
+    ]
+
+
 # @feature F5.5  ask_question - executes Q0..Q8 QA pipeline on a question request
 # @tests   backend/tests/test_api_contract.py
 # @demo    make demo F=F5.5
 @router.post("/ask", response_model=Answer)
 def ask_question(
     body: AskRequest,
+    response: Response,
     pipeline: Annotated[AnswerPipeline, Depends(get_pipeline)],
 ) -> Answer:
-    """Answer a legal question with citations, timeline context and optional debug trace.
+    """Answer a legal question in any language with E22 PII warning and public B-002 telemetry.
 
-    Inputs: AskRequest body and injected AnswerPipeline dependency.
-    Outputs: Answer payload; strips StageTrace.data to {} unless body.debug is True.
+    Inputs: AskRequest body, FastAPI Response for E22 headers, injected AnswerPipeline.
+    Outputs: Answer payload; exposes public B-002/E22 trace keys or full data when debug=True.
     Example: POST /api/ask -> 200 Answer
     """
+    pii = detect_personal_data(body.question)
+    response.headers["X-Personal-Data-Warning"] = "true" if pii else "false"
+    if pii:
+        response.headers["X-Personal-Data-Categories"] = ",".join(pii)
     answer = pipeline.run(body)
-    if body.debug:
-        return answer
-    stripped = [trace.model_copy(update={"data": {}}) for trace in answer.stages]
-    return answer.model_copy(update={"stages": stripped})
+    if pii:
+        answer = _attach_pii_flag(answer, pii)
+    return answer.model_copy(
+        update={"stages": _filter_stage_traces(answer.stages, debug=body.debug)}
+    )
 
 
 def _load_article_detail(db_path: Path, ref_key: str, number: str) -> ArticleDetailResponse:
