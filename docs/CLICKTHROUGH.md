@@ -4,8 +4,8 @@ Traces user interactions through HTTP endpoints, backend entry functions, touche
 
 | Action | Endpoint | Entry function | Tables touched | Features | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Check service, DB lock & index health (E24) | `GET /api/health` | `health_check` / `inspect_db_health` | `legal_text`, `article_version`, `fts_article`, `article_embedding`, `llm_call_log` | X3, X2, F6 | works |
-| Ask a question (any language, E22/E23, B-002 trace, Under the hood) | `POST /api/ask` | `ask_question` / `AnswerPipeline.run` | `article_version`, `fts_article`, `article_embedding`, `text_relation`, `llm_cache`, `llm_call_log` | F5, F4, F3, F6.1, F6.5 | works |
+| Check service, DB lock, index health & LLM call count (E24) | `GET /api/health` | `health_check` / `inspect_db_health` | `legal_text`, `article_version`, `fts_article`, `article_embedding`, `llm_call_log` | X3, X2, X4, F6 | works |
+| Ask a question (any language, E22/E23, B-002 trace, Under the hood) | `POST /api/ask` | `ask_question` / `AnswerPipeline.run` | `legal_text`, `article`, `structural_unit`, `article_version`, `fts_article`, `article_embedding`, `text_relation`, `rule_card`, `llm_cache`, `llm_call_log` | F5, F4, F3, F6.1, F6.5, X4 | works |
 | Open a cited article (`Citation` panel) & move date slider (`Time Machine` tab) | `GET /api/article/{ref_key}/{number}` (`?as_of=`) | `get_article_detail` / `VersionManager.as_of` | `legal_text`, `article`, `article_version`, `text_relation`, `structural_unit` | F6.2, F6.3, F3.3 | works |
 | Compare article versions (`Compare` tab) | `GET /api/article/{ref_key}/{number}/diff` | `get_article_diff` / `VersionManager.diff` | `legal_text`, `article`, `article_version` | F3.4, F6.2 | works |
 | View Law Graph with Cytoscape.js (`Law graph` page) | `GET /api/graph` | `get_graph` / `GraphService.export` | `legal_text`, `text_relation` | F6.4, F4.5 | 501 waiting for F4.5 (Moundji) |

@@ -205,11 +205,6 @@ Renumbered from D-007 (duplicate number).
   2. When a download proceeds after an absent `robots.txt`, `download_issue` appends `"robots.txt absent (HTTP <code>) at <url>"` to the result message so `collect_log.jsonl` records it; `joradp.dz`'s 404 observation is also recorded in `docs/results/source_terms.md`.
 - **Consequences**: Collector runs proceed politely against sites with no `robots.txt` per standard RFC 9309 while still failing safely on server errors or timeouts.
 
-### D-021: Dev/held-out split rule
-- **Status**: Accepted
-- **Context**: Curated benchmark questions (`data/questions/test_set_v1.csv`) must be partitioned into development and held-out sets without leakage or PRNG ambiguity.
-- **Decision**: Within each level, order the questions by `external_id`; with positions starting at 1, positions where `(position mod 5)` is 2 or 4 are `heldout` (40%), all others are `dev` (60%). Reason: deterministic, stratified by level, and explainable at the oral defence; held-out questions are never evaluated before the final numbers.
-- **Consequences**: Every machine produces the identical split from `external_id` order without PRNG dependence, all difficulty levels remain proportionally represented, and `test_set_v1.heldout.json` stays untouched during retrieval/pipeline tuning.
 ### D-019: Defensive hardening for evaluation runner and test set validation
 - **Status**: Accepted
 - **Context**: Adversarial testing of the retrieval evaluation runner (`f4_6_eval.py`), metric computations (`f4_6_metrics.py`), and test set loading (`f7_3_testset.py`) uncovered edge cases: report labels containing path navigation fragments (`..` or `/`) could write outside the designated measures folder; test set files saved with a Windows UTF-8 Byte Order Mark (BOM) crashed `load_tests` with `JSONDecodeError`; non-positive or duplicate expected version IDs passed validation; and boolean or float cutoffs were accepted by `recall_at_k`.
@@ -219,6 +214,7 @@ Renumbered from D-007 (duplicate number).
   3. Validate that `expected_version_ids` contains only positive integers (`v > 0`) without duplicates.
   4. Enforce strict integer type checking in `recall_at_k` (`type(k) is int and not isinstance(k, bool)`).
 - **Consequences**: Saved evaluation reports cannot escape their target directories, benchmark files created in Windows text editors load reliably, and evaluation metric inputs are strictly validated.
+
 ### D-020: Retrieval evaluation report comparison and strictly identical question sets
 - **Status**: Accepted
 - **Context**: Comparing before and after retrieval measures requires reliable, reproducible delta calculations. If two runs evaluate different question sets, metrics (Recall@k, MRR) cannot be meaningfully subtracted. Furthermore, re-running retrieval during reporting violates immutability and reproducibility.
@@ -228,6 +224,12 @@ Renumbered from D-007 (duplicate number).
   3. Per-question changes categorize non-refusal items into 'improved', 'worse', 'same', or 'still missing'. Refusal questions are skipped.
   4. Delta rows compute (after - before) signed differences rounded to 3 decimals.
 - **Consequences**: Comparison tables are deterministic, audit-trail compliant, and immune to metric skew caused by mismatched question sets.
+
+### D-021: Dev/held-out split rule
+- **Status**: Accepted
+- **Context**: Curated benchmark questions (`data/questions/test_set_v1.csv`) must be partitioned into development and held-out sets without leakage or PRNG ambiguity.
+- **Decision**: Within each level, order the questions by `external_id`; with positions starting at 1, positions where `(position mod 5)` is 2 or 4 are `heldout` (40%), all others are `dev` (60%). Reason: deterministic, stratified by level, and explainable at the oral defence; held-out questions are never evaluated before the final numbers.
+- **Consequences**: Every machine produces the identical split from `external_id` order without PRNG dependence, all difficulty levels remain proportionally represented, and `test_set_v1.heldout.json` stays untouched during retrieval/pipeline tuning.
 
 ### D-022: End-to-end evaluation runner persistence, cache-only replay, and metric availability
 - **Status**: Accepted
@@ -280,6 +282,16 @@ Renumbered from D-007 (duplicate number).
   4. *Frontend unit/integration test suite*: Add approved `vitest`, `jsdom`, `@testing-library/react`, and `@testing-library/jest-dom` devDependencies so every `@tests` tag in `frontend/src/` maps to an existing, offline test file.
 - **Consequences**: Every user-facing screen reflects real SQLite corpus data or explicit backend status, E22/E23/E24/E10/E11/E12/UC10 states are tested automatically, and zero ungrounded legal data is ever synthesized in the browser.
 
+### D-027: Unified UTC logging, automatic secret/PII redaction, and LLM call counter (Feature X4)
+- **Status**: Accepted
+- **Context**: Feature X4 previously existed only as the `llm_call_log` SQLite table and an unconfigured logger in `llm_gateway.py`, with no consistent logging setup across the FastAPI service, `AnswerPipeline`, and CLI entrypoints, no centralized secret/personal-data redaction filter, and no unified call-counter summary showing 24-hour quota consumption against local budgets.
+- **Decision**:
+  1. *Dedicated X4 module (`backend/app/common/app_logging.py`)*: Provide `configure_logging` (idempotent UTC ISO-8601 `stderr` handler on `"jurideazor"`, controlled by `LOG_LEVEL` in `Settings` and `.env.example`, default `INFO`), `get_logger`, `sanitize_log_text`, and `RedactingFilter`.
+  2. *Defense-in-depth redaction*: Attach `RedactingFilter` on both the managed handler and child loggers so configured secrets (`GROQ_API_KEY`), provider key shapes (`gsk_...`, `AIza...`), `Bearer` tokens, email addresses, Algerian/international phone numbers, and 12–20 digit IDs are replaced with `[REDACTED*]` markers before formatting.
+  3. *Safe structured events across API, pipeline, and CLIs*: FastAPI middleware (`backend/app/main.py`) logs only `method`, `path`, `status`, and `duration_ms` (never query strings, headers, or request bodies); `AnswerPipeline._finalize` logs `status`, `confidence`, `language`, `as_of`, `refusal`, `llm_calls`, `cached_calls`, and `elapsed_ms` (never raw question or answer text); Lead CLI entrypoints (`llm_gateway`, `pipeline`, `migrate`, `bm25`, `dense`, `search_cli`, `runner`) call `configure_logging()` on startup.
+  4. *Easy-to-read LLM call counter*: Add `CallCounterSnapshot`, `read_call_counter` (delegating all SQL to `repository.py`), and `format_call_counter`, wired into `python tools/run.py llm-stats` to display total real backend calls, 24-hour request and token usage against local daily limits, cache-hit/fake/failure totals, and the per-`(mode, task)` breakdown without breaking existing CLI output assertions.
+- **Consequences**: API, pipeline, LLM gateway, and CLI logs share one grep-friendly UTC format with zero new dependencies, zero schema changes, zero PII/secret leaks, and clear quota visibility.
+
 
 ---
 
@@ -287,14 +299,14 @@ Renumbered from D-007 (duplicate number).
 
 - **P-001: Effective-date rule for amendments**
   - Use the date explicitly stated in the amending text; otherwise fall back to the JORADP publication date. Confirm against one or two real amending texts in P2 before treating as final.
-- **P-002: Dev / held-out split rule for benchmark evaluation (Resolved — see D-019)**
-  - Resolved by **D-019**: within each level, sort by `external_id`; 1-based positions with `(pos mod 5) in {2, 4}` are `heldout`, all others are `dev`. Held-out is never evaluated before final numbers.
+- **P-002: Dev / held-out split rule for benchmark evaluation (Resolved — see D-021)**
+  - Resolved by **D-021**: within each level, sort by `external_id`; 1-based positions with `(pos mod 5) in {2, 4}` are `heldout`, all others are `dev`. Held-out is never evaluated before final numbers.
 - **P-003: Language of code and documentation**
   - Retain English as the sole language for code, comments, docstrings, commit messages, and PRs per AGENTS.md, with Arabic/French reserved for legal domain text.
 - **P-004: Common model name (Resolved — see D-008)**
   - Resolved by **D-008**: the course-imposed model is `openai/gpt-oss-120b` served via Groq (`LLM_MODEL` default in `config.py`). Keep `LLM_MODE=fake` for tests and CI, and set personal `GROQ_API_KEY` in `.env` only when running real calls.
 - **P-005: UI language vs answer language (Open decision)**
-  - **UI language vs answer language**: whether the backend should return generated answer prose in the user's selected UI language (`EN` / `FR`) while keeping cited excerpts in French, or always generate in French. For now, the UI supports both via bilingual fixture fields (`{ en, fr }`) and explicitly badges French legal source blocks with `"Source text · French"` / `"Texte source · français"`.
+  - **UI language vs answer language**: whether the backend should return generated answer prose in the user's selected UI language (`EN` / `FR`) while keeping cited excerpts in French/Arabic, or follow the question language only (`D-009`, `B-001`, `B-009`). The UI explicitly badges legal source blocks with their source language.
 - **P-006: Norm rank of décret législatif vs ordonnance**
   - Norm rank of `decret_legislatif` vs `ordonnance` (Status: Pending, Lead to confirm whether `decret_legislatif` should share norm rank 2 with `ordonnance` and `loi` or be ranked separately).
 - **P-007: Policy for splitting consolidated snapshots into individual article versions**
@@ -309,17 +321,17 @@ Renumbered from D-007 (duplicate number).
 ## Open backend needs
 
 - **B-001: Optional `ui_lang` parameter on `/api/ask`**
-  - Allow the frontend to pass `ui_lang: "en" | "fr"` so Q6 can optionally synthesize the four-part answer prose in the selected UI language while keeping all statutory titles, numbers, and verbatim JORADP quotes in French. Until implemented, the UI gracefully renders either bilingual `{ en, fr }` objects or plain strings.
+  - Allow the frontend to pass `ui_lang: "en" | "fr"` so Q6 can optionally synthesize the four-part answer prose in the selected UI language while keeping all statutory titles, numbers, and verbatim JORADP quotes in their original French/Arabic text.
 - **B-002: Stage telemetry in Q0–Q8 `work_log` payload (Resolved — see D-025)**
   - Resolved by **D-025**: `LLMGateway.capture_telemetry()` records `model_name`, `cache_hit`, `prompt_file`, `schema_name`, and `repair_attempts`; `AnswerPipeline._stage` and `_merge_traces` attach them to Q1/Q6 `StageTrace.data`; and `POST /api/ask` preserves public B-002 and E22 keys even when `debug=false`.
-- **B-003: Review queue decision endpoint (`POST /api/review/{id}/decision`)**
-  - Provide an endpoint returning the updated validation counts and checking `updated_at` for concurrent reviewer edits (E24). Until wired, `RevuePage` records decisions in client state and degrades gracefully.
+- **B-003: Review queue backend implementation (`GET /api/review/items`, `POST /api/review/{kind}/{item_id}`) — Owner: Souki (`F2.6`)**
+  - The REST endpoints `GET /api/review/items` and `POST /api/review/{kind}/{item_id}` are live and return structured HTTP `501 waiting for F2.6 (Souki)` (`D-025`, `CLICKTHROUGH.md`), and `RevuePage` renders an honest `NotAvailableState` (`D-026`). Implementing `ReviewQueue.list_items`, `ReviewQueue.decide`, and `ReviewQueue.progress` (including concurrent-edit handling for E24) activates the Review workflow automatically.
 - **B-004: Evaluation metrics and comparison table implementations (`app/f7_eval/metrics.py`, `app/f7_eval/tables.py`) — Owner: Moundji**
   - Implement F7.3 (`hit_at_k`, `recall_at_k`, `reciprocal_rank`, `rank_of_first_expected`, `summarize`) and F7.4 (`comparison_table` accepting `RunReport` models). Until implemented, `EvalRunner` reuses Moundji's `app.f4_retrieval.f4_6_metrics` and `app.f7_eval.f7_4_report`.
-- **B-005: Reasoning, verification, and calculation stages (`F5.1–F5.4`) — Owners: Anas (`F5.1–F5.3`), Moundji (`F5.4`)**
-  - Implement `QueryAnalyzer.analyze`, `AnswerGenerator.generate`, `CitationVerifier.verify`, `RuleEngine.forward_chain`, `load_rule_cards`, and `calculator` (`elapsed`, `add_period`, `seniority_months`) so `citation_validity`, LLM-based `refusal_accuracy`, and `calculation_accuracy` become computable end-to-end instead of `"not computable"`.
-- **B-006: Temporal versioning (`F3`) and Arabic corpus ingestion (`F1`/`F2`) — Owners: Anas (`F3`), Souki (`F1`/`F2`)**
-  - Implement `VersionManager` (`as_of`, `versions_in_force`, `apply_relation`) and ingest the Arabic constitutional/labour texts (`constitution-2020-ar`, etc.) so `dated` and `ar` benchmark questions resolve to in-force versions instead of returning 0 retrieval hits.
+- **B-005: Rules and calculator stage (`F5.4`) — Owner: Moundji** *(Anas's `F5.1–F5.3` — `QueryAnalyzer`, `AnswerGenerator`, `CitationVerifier` — are implemented and merged on `dev`)*
+  - Implement `RuleEngine.forward_chain`, `load_rule_cards`, and `calculator` (`elapsed`, `add_period`, `seniority_months`) so Q5 activates and `calculation_accuracy` becomes computable end-to-end instead of `"not computable"`.
+- **B-006: Arabic corpus ingestion & real amending-text loading (`F1`/`F2`) — Owner: Souki** *(Anas's `F3.1–F3.4` — `amendment_parser`, `timeline`, `VersionManager.as_of`, `versions_in_force`, `diff`, `apply_relation` — are implemented and merged on `dev`)*
+  - Ingest the Arabic constitutional/labour texts (`constitution-2020-ar`, etc.) and real amending texts into SQLite so `ar` and pre-snapshot `dated` benchmark questions resolve to in-force versions instead of returning 0 retrieval hits.
 - **B-007: Ontology expansion, graph expansion, norm ranking (`F4.4`, `F4.5`), and dev refusal expansion — Owner: Moundji (`F4.4`, `F4.5`) / Team (`F7.1`)**
   - Implement `OntologyService.expand`, `GraphService.expand`, and `GraphService.rank_by_norm` on `dev` so Q2 and Q4 activate without changing `AnswerPipeline`, and add `10–15` off-topic (non-labour-law) refusal questions to the `dev` set so `PIPELINE_MIN_TOP_SCORE` can be empirically calibrated (`D-023`).
 - **B-008: Collection pipeline orchestrator (`CollectionPipeline` / `F1.5`) — Owner: Souki**
