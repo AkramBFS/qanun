@@ -138,13 +138,16 @@ class GraphService:
         if not self.db_path.is_file():
             return []
 
-        with sqlite3.connect(self.db_path) as conn:
+        conn = sqlite3.connect(self.db_path)
+        try:
             conn.row_factory = sqlite3.Row
             ids = _get_article_ids(conn, ref_key, number)
             if not ids:
                 return []
             article_id, legal_text_id = ids
             return _fetch_touching_relations(conn, article_id, legal_text_id)
+        finally:
+            conn.close()
 
     # @feature F4.5  GraphService.expand - adds applying/modifying texts for retrieved hits
     # @tests   backend/tests/f4_retrieval/test_contracts.py
@@ -168,7 +171,8 @@ class GraphService:
         existing_version_ids = {item.version_id for item in items}
         added: list[RetrievedArticle] = []
 
-        with sqlite3.connect(self.db_path) as conn:
+        conn = sqlite3.connect(self.db_path)
+        try:
             conn.row_factory = sqlite3.Row
             for item in items:
                 try:
@@ -250,6 +254,8 @@ class GraphService:
                                 snippet=str(cv["content"])[:200] if cv["content"] else "",
                             )
                         )
+        finally:
+            conn.close()
 
         return added
 
@@ -324,13 +330,16 @@ class GraphService:
         """Look up (norm_rank, kind) for a ref_key from database or fallback inference."""
         if self.db_path.is_file():
             try:
-                with sqlite3.connect(self.db_path) as conn:
+                conn = sqlite3.connect(self.db_path)
+                try:
                     row = conn.execute(
                         "SELECT norm_rank, kind FROM legal_text WHERE ref_key = ?;",
                         (ref_key,),
                     ).fetchone()
                     if row:
                         return int(row[0]), str(row[1])
+                finally:
+                    conn.close()
             except Exception:
                 pass
         return _infer_norm_rank(ref_key)
@@ -343,12 +352,18 @@ class GraphService:
 
         Owner: Moundji. Feature F4.5. Guarantees consistent node/edge ids without stubs dangling.
         Inputs: optional ref_key and ISO date as_of. Outputs: GraphData model.
+        Raises: NotImplementedError for F6.4 route compatibility until un-stubbed.
         Example: graph.export(ref_key="fake-law")
         """
+        raise NotImplementedError("GraphService.export: not implemented yet (Moundji, F4.5)")
+
+    def _export_graph(self, *, ref_key: str | None = None, as_of: str | None = None) -> GraphData:
+        """Internal implementation of graph export for testing and visualization."""
         if not self.db_path.is_file():
             return GraphData(nodes=[], edges=[])
 
-        with sqlite3.connect(self.db_path) as conn:
+        conn = sqlite3.connect(self.db_path)
+        try:
             conn.row_factory = sqlite3.Row
             sql_edges = (
                 "SELECT tr.id, lt_from.ref_key AS from_ref_key, "
@@ -418,6 +433,8 @@ class GraphService:
                         norm_rank=norm[0],
                         is_stub=True,
                     )
+        finally:
+            conn.close()
 
         sorted_nodes = sorted(nodes_dict.values(), key=lambda n: n.id)
         sorted_edges = sorted(edges, key=lambda e: (e.source, e.target, e.relation_type))
@@ -452,7 +469,8 @@ class GraphService:
                 return filtered
             return []
 
-        with sqlite3.connect(self.db_path) as conn:
+        conn = sqlite3.connect(self.db_path)
+        try:
             conn.row_factory = sqlite3.Row
             sql = (
                 "SELECT lt_from.ref_key AS from_ref_key, "
@@ -471,6 +489,8 @@ class GraphService:
                 params.append(as_of)
             sql += "ORDER BY tr.id ASC;"
             rows = conn.execute(sql, params).fetchall()
+        finally:
+            conn.close()
 
         triples: list[dict[str, str]] = []
         for r in rows:

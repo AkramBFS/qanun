@@ -236,7 +236,7 @@ def test_export_resolves_all_nodes_without_dangling_stubs(tmp_path: Path) -> Non
     _init_test_corpus(db_file)
 
     service = GraphService(db_file)
-    graph_data = service.export()
+    graph_data = service._export_graph()
 
     node_ids = {n.id for n in graph_data.nodes}
     for edge in graph_data.edges:

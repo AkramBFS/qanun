@@ -88,4 +88,5 @@ def test_ontology_and_graph_contracts(tmp_path: Path) -> None:
     assert graph.neighbors("fake-law#1") == []
     assert graph.expand([]) == []
     assert graph.rank_by_norm([]) == ([], [])
-    assert graph.export().nodes == []
+    with pytest.raises(NotImplementedError, match="Moundji"):
+        graph.export()
