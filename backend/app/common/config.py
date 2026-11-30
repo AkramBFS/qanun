@@ -48,6 +48,7 @@ class Settings:
         embed_device: Device for local dense embedder ('cpu' or 'cuda').
         embed_max_length: Maximum token cap for dense embedder (128 to 8192).
         embed_batch_size: Batch size for local dense embedder (1 to 64).
+        log_level: Application logging verbosity ('DEBUG', 'INFO', 'WARNING', 'ERROR').
 
     Outputs:
         Configured Settings instance.
@@ -84,6 +85,7 @@ class Settings:
     embed_device: str = "cpu"
     embed_max_length: int = 1024
     embed_batch_size: int = 8
+    log_level: str = "INFO"
 
     # @feature X3  masked_groq_api_key - returns a masked representation of the API key
     # @tests   backend/tests/test_config.py
@@ -280,6 +282,9 @@ def get_settings() -> Settings:
         llm_mode=llm_mode,
         db_path=os.getenv("DB_PATH", "data/db/jurideazor.sqlite").strip(),
         env=os.getenv("ENV", "dev").strip(),
+        log_level=_env_choice(
+            "LOG_LEVEL", "info", choices=("debug", "info", "warning", "error")
+        ).upper(),
         **_load_llm_limits(),  # type: ignore[arg-type]
         **_load_collect_settings(),  # type: ignore[arg-type]
         **_load_pipeline_settings(),  # type: ignore[arg-type]

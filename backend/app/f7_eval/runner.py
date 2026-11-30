@@ -13,6 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal
 
+from app.common.app_logging import configure_logging
 from app.common.config import Settings, get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.llm_backends import CacheOnlyBackend
@@ -1120,6 +1121,7 @@ def main(argv: list[str] | None = None) -> int:
     """
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    configure_logging()
     ns = _parse_cli_args(argv)
     db_path = ns.db if ns.db is not None else resolve_db_path(get_settings())
     if not db_path.is_file():

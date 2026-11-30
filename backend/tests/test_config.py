@@ -391,3 +391,25 @@ def test_embed_settings_invalid_values(
     clean_embed_env.setenv(name, raw)
     with pytest.raises(ValueError, match=name):
         get_settings()
+
+
+def test_log_level_setting_default_override_and_invalid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify LOG_LEVEL defaults to INFO, accepts valid case-insensitive levels, rejects others."""
+    monkeypatch.delenv("LOG_LEVEL", raising=False)
+    get_settings.cache_clear()
+    try:
+        assert Settings().log_level == "INFO"
+        assert get_settings().log_level == "INFO"
+
+        monkeypatch.setenv("LOG_LEVEL", "debug")
+        get_settings.cache_clear()
+        assert get_settings().log_level == "DEBUG"
+
+        monkeypatch.setenv("LOG_LEVEL", "trace")
+        get_settings.cache_clear()
+        with pytest.raises(ValueError, match="LOG_LEVEL"):
+            get_settings()
+    finally:
+        get_settings.cache_clear()

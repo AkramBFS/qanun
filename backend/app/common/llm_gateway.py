@@ -8,7 +8,6 @@ Nothing here imports an HTTP or model library; the real adapter is built by make
 import argparse
 import hashlib
 import json
-import logging
 import random
 import re
 import sqlite3
@@ -24,6 +23,12 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from app.common.app_logging import (
+    configure_logging,
+    format_call_counter,
+    get_logger,
+    read_call_counter,
+)
 from app.common.config import Settings, get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.llm_backends import FAKE_MODEL_NAME, FakeBackend, GroqBackend, LLMBackend
@@ -47,12 +52,10 @@ from app.common.repository import (
     llm_cache_insert_if_absent,
     llm_cache_put,
     llm_call_log_insert,
-    llm_call_stats,
-    llm_real_call_total,
     llm_usage_since,
 )
 
-_logger = logging.getLogger("jurideazor.llm")
+_logger = get_logger("llm")
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 BASELINE_SYSTEM = (
@@ -786,32 +789,18 @@ def _cli_parser() -> argparse.ArgumentParser:
 
 
 def _cmd_stats(db_arg: Path | None) -> int:
-    """Print cumulative call-log stats from SQLite."""
-    db_file = Path(db_arg) if db_arg is not None else resolve_db_path(get_settings())
-    conn: sqlite3.Connection | None = None
+    """Print easy-to-read cumulative and 24-hour LLM call counter stats from SQLite."""
+    settings = get_settings()
+    db_file = Path(db_arg) if db_arg is not None else resolve_db_path(settings)
     try:
-        conn = connect(db_file)
-        total_real = llm_real_call_total(conn)
-        rows = llm_call_stats(conn)
+        snapshot = read_call_counter(db_file, settings=settings)
     except sqlite3.OperationalError as exc:
         print(
             f"Cannot read LLM call stats ({exc}): run python tools/run.py db-init",
             file=sys.stderr,
         )
         return 2
-    finally:
-        if conn is not None:
-            conn.close()
-    print(f"Real backend calls total: {total_real}")
-    if not rows:
-        print("No LLM calls recorded yet.")
-        return 0
-    for row in rows:
-        print(
-            f"mode={row['mode']} task={row['task']} requests={row['requests']} "
-            f"hits={row['cache_hits']} calls={row['backend_calls']} "
-            f"failures={row['failures']} in={row['tokens_in']} out={row['tokens_out']}"
-        )
+    print(format_call_counter(snapshot))
     return 0
 
 
@@ -1097,6 +1086,7 @@ def main(argv: list[str] | None = None) -> int:
         missing setup).
     Example: main(['stats'])
     """
+    configure_logging()
     args = _cli_parser().parse_args(argv if argv is not None else sys.argv[1:])
     if args.command == "stats":
         return _cmd_stats(args.db)
