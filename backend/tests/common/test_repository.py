@@ -7,6 +7,7 @@ import pytest
 
 from app.common.db import connect
 from app.common.migrate import db_init
+from app.common.models import EvalQuestion
 from app.common.repository import (
     article_ref,
     content_hash,
@@ -16,6 +17,8 @@ from app.common.repository import (
     delete_article_embeddings,
     delete_source_document,
     fetch_article_versions,
+    fetch_qa_results,
+    fetch_qa_run,
     fetch_text_relations_for_article,
     fetch_version_views,
     find_legal_text_id,
@@ -24,9 +27,13 @@ from app.common.repository import (
     insert_article,
     insert_article_version,
     insert_legal_text,
+    insert_qa_results,
+    insert_qa_run,
     insert_source_document,
     insert_structural_unit,
     insert_text_relation,
+    list_qa_runs,
+    list_qa_tests,
     list_version_ids,
     list_version_keys,
     llm_cache_all,
@@ -40,6 +47,8 @@ from app.common.repository import (
     load_article_embeddings,
     rebuild_fts,
     resolve_article_ref,
+    resolve_qa_test_ids,
+    save_qa_tests,
     upsert_article_embedding,
 )
 
@@ -959,3 +968,372 @@ def test_article_embedding_validation(db_path: Path) -> None:
             upsert_article_embedding(conn, version_id=v1, model="fake-m", dim=0, vector=b"")
     finally:
         conn.close()
+
+
+def test_qa_test_list_and_resolve_ids(repo_db: sqlite3.Connection) -> None:
+    """Verify list_qa_tests split filtering, Arabic detection, and resolve_qa_test_ids."""
+    import json
+
+    q1 = EvalQuestion(
+        external_id="Q001",
+        question="Fake French question?",
+        language="fr",
+        level="direct",
+        split="dev",
+        expected_article_refs=["fake-law#1"],
+    )
+    q2 = EvalQuestion(
+        external_id="Q002",
+        question="سؤال تجريبي؟",
+        language="ar",
+        level="direct",
+        split="heldout",
+        expected_article_refs=["fake-ar#1"],
+    )
+    q3 = EvalQuestion(
+        external_id="Q003",
+        question="Fake refusal?",
+        language="fr",
+        level="out_of_scope",
+        split="dev",
+        should_refuse=True,
+    )
+    save_qa_tests(
+        repo_db,
+        [
+            (q1, q1.expected_article_refs),
+            (q2, q2.expected_article_refs),
+            (q3, []),
+        ],
+    )
+    repo_db.commit()
+
+    all_qs = list_qa_tests(repo_db)
+    assert [q.external_id for q in all_qs] == ["Q001", "Q002", "Q003"]
+    assert all_qs[1].language == "ar"
+    assert [q.external_id for q in list_qa_tests(repo_db, split="dev")] == ["Q001", "Q003"]
+    assert [q.external_id for q in list_qa_tests(repo_db, split="heldout")] == ["Q002"]
+    with pytest.raises(ValueError, match="Invalid split"):
+        list_qa_tests(repo_db, split="all")
+
+    id_map = resolve_qa_test_ids(repo_db, ["Q003", "Q001", "MISSING"])
+    assert set(id_map) == {"Q001", "Q003"}
+    assert resolve_qa_test_ids(repo_db, []) == {}
+    assert json.loads('["fake-law#1"]') == all_qs[0].expected_article_refs
+
+
+def test_qa_run_and_qa_result_round_trip(repo_db: sqlite3.Connection) -> None:
+    """Verify insert_qa_run, insert_qa_results, list_qa_runs, fetch_qa_run, and fetch_qa_results."""
+    import json
+
+    q1 = EvalQuestion(
+        external_id="Q001",
+        question="Fake French?",
+        language="fr",
+        level="direct",
+        split="dev",
+        expected_article_refs=["fake-law#1"],
+    )
+    q2 = EvalQuestion(
+        external_id="Q002",
+        question="Fake refusal?",
+        language="fr",
+        level="out_of_scope",
+        split="dev",
+        should_refuse=True,
+    )
+    q3 = EvalQuestion(
+        external_id="Q003",
+        question="Fake heldout?",
+        language="fr",
+        level="direct",
+        split="heldout",
+        expected_article_refs=["fake-law#2"],
+    )
+    save_qa_tests(repo_db, [(q1, q1.expected_article_refs), (q2, []), (q3, ["fake-law#2"])])
+    repo_db.commit()
+    ids = resolve_qa_test_ids(repo_db, ["Q001", "Q002", "Q003"])
+
+    run1 = insert_qa_run(
+        repo_db,
+        config_json=json.dumps({"name": "dev-bm25", "retriever": "bm25", "split": "dev"}),
+        split="dev",
+        llm_calls=0,
+        notes="baseline",
+    )
+    inserted = insert_qa_results(
+        repo_db,
+        run1,
+        [
+            {
+                "test_id": ids["Q001"],
+                "retrieved_refs": ["fake-law#1", "fake-law#2"],
+                "rank_of_expected": 1,
+                "answer_json": json.dumps({"answer_status": "retrieval_only", "llm_calls": 0}),
+                "citation_valid": None,
+                "refused": False,
+                "status": "ok",
+                "score": 1.0,
+            },
+            {
+                "test_id": ids["Q002"],
+                "retrieved_refs": [],
+                "rank_of_expected": None,
+                "answer_json": json.dumps({"answer_status": "refused", "llm_calls": 0}),
+                "citation_valid": True,
+                "refused": True,
+                "status": "skipped",
+                "score": None,
+            },
+        ],
+    )
+    assert inserted == 2
+    assert insert_qa_results(repo_db, run1, []) == 0
+
+    run2 = insert_qa_run(
+        repo_db,
+        config_json=json.dumps({"name": "all-hybrid", "retriever": "hybrid", "split": "all"}),
+        split=None,
+        llm_calls=3,
+    )
+    repo_db.commit()
+
+    runs = list_qa_runs(repo_db)
+    assert [r["id"] for r in runs] == [run2, run1]
+    assert runs[0]["split"] is None and runs[0]["total_questions"] == 0
+    assert runs[1]["ok_count"] == 1 and runs[1]["skipped_count"] == 1
+    assert runs[1]["failed_count"] == 0 and runs[1]["notes"] == "baseline"
+    assert len(list_qa_runs(repo_db, split="dev")) == 1
+
+    fetched_run = fetch_qa_run(repo_db, run1)
+    assert fetched_run is not None and fetched_run["config"]["retriever"] == "bm25"
+    assert fetch_qa_run(repo_db, 999999) is None
+
+    res = fetch_qa_results(repo_db, run1)
+    assert [r["external_id"] for r in res] == ["Q001", "Q002"]
+    assert res[0]["retrieved_refs"] == ["fake-law#1", "fake-law#2"]
+    assert res[0]["citation_valid"] is None and res[0]["refused"] is False
+    assert res[1]["citation_valid"] is True and res[1]["refused"] is True
+    assert res[1]["status"] == "skipped" and res[1]["should_refuse"] is True
+
+    with pytest.raises(ValueError, match="Invalid split"):
+        insert_qa_run(repo_db, config_json="{}", split="all", llm_calls=0)
+    with pytest.raises(ValueError, match="non-negative"):
+        insert_qa_run(repo_db, config_json="{}", split="dev", llm_calls=-1)
+    with pytest.raises(ValueError, match="positive integer"):
+        list_qa_runs(repo_db, limit=0)
+
+
+def test_library_and_corpus_read_helpers(repo_db: sqlite3.Connection) -> None:
+    """Verify library/corpus helpers: sources, texts, units, articles, stats and relations."""
+    from app.common.repository import (
+        fetch_corpus_stats,
+        fetch_legal_text_by_ref,
+        fetch_source_document,
+        fetch_text_relations_for_text,
+        list_articles_for_text,
+        list_legal_texts,
+        list_sources,
+        list_structural_units,
+    )
+
+    src_id = get_or_create_source(repo_db, name="JORADP", base_url="https://www.joradp.dz")
+    doc_fr = insert_source_document(
+        repo_db,
+        source_id=src_id,
+        kind="jo_issue",
+        title="JO FR",
+        language="fr",
+        url=None,
+        local_path=None,
+        sha256="a" * 64,
+        jo_year=2025,
+        jo_number="01",
+        extraction_method="text_layer",
+        page_count=1,
+    )
+    doc_ar = insert_source_document(
+        repo_db,
+        source_id=src_id,
+        kind="jo_issue",
+        title="JO AR",
+        language="ar",
+        url=None,
+        local_path=None,
+        sha256="b" * 64,
+        extraction_method="text_layer",
+        page_count=1,
+    )
+    t_loi = insert_legal_text(
+        repo_db,
+        ref_key="loi-fake-01",
+        source_document_id=doc_fr,
+        kind="loi",
+        number="01-01",
+        date_signed="2025-01-01",
+        title="Fake Labour Act",
+        norm_rank=2,
+    )
+    t_dec = insert_legal_text(
+        repo_db,
+        ref_key="dec-fake-02",
+        source_document_id=doc_ar,
+        kind="decret_executif",
+        number="02-02",
+        date_signed="2025-02-01",
+        title="Fake Decree",
+        norm_rank=3,
+    )
+    chap = insert_structural_unit(
+        repo_db,
+        legal_text_id=t_loi,
+        parent_id=None,
+        level=1,
+        label="Chapitre I",
+        order_idx=0,
+    )
+    art10 = insert_article(
+        repo_db,
+        legal_text_id=t_loi,
+        unit_id=chap,
+        number="10",
+        base_number=10,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    art2 = insert_article(
+        repo_db,
+        legal_text_id=t_loi,
+        unit_id=chap,
+        number="2",
+        base_number=2,
+        sub_number=None,
+        suffix=None,
+        order_idx=0,
+    )
+    v2 = insert_article_version(
+        repo_db,
+        article_id=art2,
+        content="Article 2",
+        paragraphs=["Article 2"],
+        valid_from="2025-01-01",
+    )
+    insert_article_version(
+        repo_db,
+        article_id=art10,
+        content="Article 10",
+        paragraphs=["Article 10"],
+        valid_from="2025-01-01",
+    )
+    insert_text_relation(
+        repo_db,
+        from_text_id=t_dec,
+        to_article_id=art2,
+        relation_type="applies",
+        status="validated",
+    )
+    rebuild_fts(repo_db)
+    upsert_article_embedding(
+        repo_db, version_id=v2, model="fake-embed", vector=b"\x00\x00\x80\x3f", dim=1
+    )
+    repo_db.commit()
+
+    sources = list_sources(repo_db)
+    assert sources[0]["name"] == "JORADP" and sources[0]["document_count"] == 2
+    sdoc = fetch_source_document(repo_db, doc_fr)
+    assert sdoc is not None and sdoc["source_name"] == "JORADP"
+    assert fetch_source_document(repo_db, 999999) is None
+
+    items, total = list_legal_texts(repo_db, kind="loi", language="fr")
+    assert total == 1 and items[0]["ref_key"] == "loi-fake-01" and items[0]["article_count"] == 2
+    all_items, all_total = list_legal_texts(repo_db, limit=1, offset=1)
+    assert all_total == 2 and len(all_items) == 1
+    with pytest.raises(ValueError):
+        list_legal_texts(repo_db, limit=0)
+    with pytest.raises(ValueError):
+        list_legal_texts(repo_db, language="es")
+
+    detail = fetch_legal_text_by_ref(repo_db, "loi-fake-01")
+    assert detail is not None and detail["sha256"] == "a" * 64 and detail["is_stub"] is False
+    assert fetch_legal_text_by_ref(repo_db, "missing-key") is None
+
+    units = list_structural_units(repo_db, t_loi)
+    assert len(units) == 1 and units[0]["label"] == "Chapitre I"
+    arts = list_articles_for_text(repo_db, t_loi)
+    assert [a["number"] for a in arts] == ["2", "10"]
+    assert arts[0]["heading_path"] == ["Chapitre I"]
+
+    rels = fetch_text_relations_for_text(repo_db, t_loi)
+    assert len(rels) == 1 and rels[0].to_article_ref == "loi-fake-01#2"
+
+    stats = fetch_corpus_stats(repo_db)
+    assert stats["legal_texts"] == 2 and stats["articles"] == 2
+    assert stats["fts_rows"] == 2 and stats["embedding_models"] == {"fake-embed": 1}
+
+
+def test_inspect_db_health_states(tmp_path: Path) -> None:
+    """Verify inspect_db_health reports missing, healthy, missing FTS/embeddings and locked DB."""
+    from contextlib import closing
+
+    from app.common.repository import inspect_db_health
+
+    missing = tmp_path / "nope.sqlite"
+    res_missing = inspect_db_health(missing)
+    assert res_missing["db_exists"] is False and res_missing["keyword_index_ok"] is False
+
+    db_path = tmp_path / "health.sqlite"
+    db_init(db_path)
+    with closing(connect(db_path)) as conn:
+        src = get_or_create_source(conn, name="S", base_url="https://example.invalid")
+        doc = insert_source_document(
+            conn,
+            source_id=src,
+            kind="jo_issue",
+            title="D",
+            language="fr",
+            url=None,
+            local_path=None,
+            sha256="c" * 64,
+            extraction_method="text_layer",
+            page_count=1,
+        )
+        tid = insert_legal_text(
+            conn, ref_key="loi-h-1", source_document_id=doc, kind="loi", title="L", norm_rank=2
+        )
+        aid = insert_article(
+            conn,
+            legal_text_id=tid,
+            unit_id=None,
+            number="1",
+            base_number=1,
+            sub_number=None,
+            suffix=None,
+            order_idx=0,
+        )
+        vid = insert_article_version(
+            conn, article_id=aid, content="Text", paragraphs=["Text"], valid_from="2025-01-01"
+        )
+        rebuild_fts(conn)
+        upsert_article_embedding(conn, version_id=vid, model="m", vector=b"\x01\x02\x03\x04", dim=1)
+        conn.commit()
+
+    ok = inspect_db_health(db_path)
+    assert ok["db_exists"] is True and ok["db_locked"] is False
+    assert ok["keyword_index_ok"] is True and ok["meaning_index_ok"] is True
+
+    locker = sqlite3.connect(str(db_path))
+    locker.execute("BEGIN EXCLUSIVE;")
+    locker.execute("UPDATE source SET name = 'S2';")
+    locked = inspect_db_health(db_path)
+    locker.rollback()
+    locker.close()
+    assert locked["db_exists"] is True and locked["db_locked"] is True
+
+    with closing(connect(db_path)) as conn:
+        delete_article_embeddings(conn, "m")
+        conn.execute("DROP TABLE fts_article;")
+        conn.commit()
+
+    degraded = inspect_db_health(db_path)
+    assert degraded["keyword_index_ok"] is False and degraded["meaning_index_ok"] is False

@@ -2,13 +2,35 @@ import { useState } from 'react'
 import { Icon } from '../primitives/Icons'
 import { RankDot, EntityChip, JuriCard } from '../primitives/Primitives'
 import { useLocale } from '../../i18n'
+import { formatRefKeyLabel, parseArticleRef } from '../../api/client'
+
+function formatArticleHeading(ref) {
+  const parsed = parseArticleRef(ref)
+  if (!parsed) {
+    return { textLabel: ref || '', articleLabel: '' }
+  }
+  return {
+    textLabel: formatRefKeyLabel(parsed.refKey),
+    articleLabel: `art. ${parsed.number}`,
+  }
+}
 
 // @feature F5.4  ClarificationCard - structured input card for missing facts (E17, never guesses)
 // @tests   frontend/tests/TurnOutcomes.test.jsx
 // @demo    npm run dev
-export function ClarificationCard({ clarification, onSubmitClarification }) {
+export function ClarificationCard({
+  clarification,
+  clarificationQuestion,
+  onSubmitClarification,
+}) {
+  /**
+   * Render a clarification request (E17) from the backend when required calculation facts are missing.
+   *
+   * Example:
+   *   <ClarificationCard clarificationQuestion="Quelle est votre ancienneté ?" onSubmitClarification={fn} />
+   */
   const { t, pick, formatText } = useLocale()
-  const [freeTextMode, setFreeTextMode] = useState(false)
+  const [freeTextMode, setFreeTextMode] = useState(!clarification?.fields?.length)
   const [freeTextValue, setFreeTextValue] = useState('')
   const [fieldValues, setFieldValues] = useState(() => {
     const init = {}
@@ -18,12 +40,20 @@ export function ClarificationCard({ clarification, onSubmitClarification }) {
     return init
   })
 
-  if (!clarification) return null
+  const questionText =
+    clarificationQuestion || formatText(pick(clarification?.missing_sentence))
+  if (!questionText && !clarification) return null
+
+  const hasFields = Array.isArray(clarification?.fields) && clarification.fields.length > 0
 
   const handleContinue = (e) => {
     e.preventDefault()
-    if (onSubmitClarification) {
-      onSubmitClarification(freeTextMode ? { freeText: freeTextValue } : fieldValues)
+    if (!onSubmitClarification) return
+    if (freeTextMode || !hasFields) {
+      if (!freeTextValue.trim()) return
+      onSubmitClarification({ freeText: freeTextValue.trim() })
+    } else {
+      onSubmitClarification(fieldValues)
     }
   }
 
@@ -36,12 +66,12 @@ export function ClarificationCard({ clarification, onSubmitClarification }) {
     >
       <form onSubmit={handleContinue} className="space-y-4">
         <p className="text-[15px] leading-[23px] text-[var(--text-1)] font-medium">
-          {formatText(pick(clarification.missing_sentence))}
+          {questionText}
         </p>
 
-        {!freeTextMode ? (
+        {!freeTextMode && hasFields ? (
           <div className="space-y-3">
-            {(clarification.fields || []).map((field) => (
+            {clarification.fields.map((field) => (
               <div key={field.id} className="space-y-1">
                 <label className="block text-[13px] font-medium text-[var(--text-2)]">
                   {formatText(pick(field.label))}
@@ -79,7 +109,7 @@ export function ClarificationCard({ clarification, onSubmitClarification }) {
                       onChange={(e) =>
                         setFieldValues((prev) => ({ ...prev, [field.id]: e.target.value }))
                       }
-                      placeholder={field.placeholder || '‹n›'}
+                      placeholder={field.placeholder || ''}
                       className="w-full bg-transparent text-[13.5px] text-[var(--text-1)] tabular-nums"
                     />
                   </div>
@@ -89,7 +119,7 @@ export function ClarificationCard({ clarification, onSubmitClarification }) {
                   <div className="input-shell w-48 rounded-[8px] bg-[var(--sunken)] px-3 py-1.5">
                     <input
                       type="date"
-                      value={fieldValues[field.id] || '2022-01-15'}
+                      value={fieldValues[field.id] || ''}
                       onChange={(e) =>
                         setFieldValues((prev) => ({ ...prev, [field.id]: e.target.value }))
                       }
@@ -110,7 +140,7 @@ export function ClarificationCard({ clarification, onSubmitClarification }) {
                 rows={2}
                 value={freeTextValue}
                 onChange={(e) => setFreeTextValue(e.target.value)}
-                placeholder={t('clarify.freeTextPlaceholder')}
+                placeholder={t('clarify.replyPlaceholder')}
                 className="w-full bg-transparent text-[13.5px] text-[var(--text-1)] resize-none"
               />
             </div>
@@ -118,17 +148,22 @@ export function ClarificationCard({ clarification, onSubmitClarification }) {
         )}
 
         <div className="flex items-center justify-between gap-3 pt-2">
-          <button
-            type="button"
-            onClick={() => setFreeTextMode((v) => !v)}
-            className="text-[12.5px] text-[var(--text-2)] hover:text-[var(--text-1)] underline cursor-pointer"
-          >
-            {freeTextMode ? t('clarify.switchToGuided') : t('clarify.switchToFree')}
-          </button>
+          {hasFields ? (
+            <button
+              type="button"
+              onClick={() => setFreeTextMode((v) => !v)}
+              className="text-[12.5px] text-[var(--text-2)] hover:text-[var(--text-1)] underline cursor-pointer"
+            >
+              {freeTextMode ? t('clarify.switchToGuided') : t('clarify.switchToFree')}
+            </button>
+          ) : (
+            <span />
+          )}
 
           <button
             type="submit"
-            className="btn-primary h-9 px-4 rounded-[8px] text-[13px] font-medium cursor-pointer"
+            disabled={(freeTextMode || !hasFields) && !freeTextValue.trim()}
+            className="btn-primary h-9 px-4 rounded-[8px] text-[13px] font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {t('clarify.continueBtn')}
           </button>
@@ -138,20 +173,36 @@ export function ClarificationCard({ clarification, onSubmitClarification }) {
   )
 }
 
-// @feature F5.6  RefusalCard - dignified neutral refusal card with reason chip, closest articles with score bars, and suggestions (UC10)
+// @feature F5.6  RefusalCard - dignified neutral refusal card with backend reason, closest articles, and suggestions (UC10)
 // @tests   frontend/tests/TurnOutcomes.test.jsx
 // @demo    npm run dev
 export function RefusalCard({
+  answer,
   refusal,
   onOpenCitation,
   onReformulate,
   onSpecifyDate,
 }) {
+  /**
+   * Render a verified abstention (UC10) with backend refusal reason and closest candidate articles.
+   *
+   * Example:
+   *   <RefusalCard answer={turn.rawAnswer} onOpenCitation={openCitation} />
+   */
   const { t, pick, formatText } = useLocale()
-  const reasonOptions = (refusal?.reason_options || []).map((r) => formatText(pick(r)))
-  const [selectedIdx, setSelectedIdx] = useState(0)
 
-  if (!refusal) return null
+  const reasonText =
+    answer?.refusal_reason ||
+    formatText(pick(refusal?.reason_options?.[0])) ||
+    null
+  const explanationText =
+    answer?.explanation ||
+    answer?.short_answer ||
+    ''
+  const closest = answer?.closest_articles || refusal?.closest_articles || []
+  const headlineText = answer?.short_answer || t('refusal.headline')
+
+  if (!answer && !refusal) return null
 
   return (
     <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-5 space-y-4">
@@ -162,110 +213,119 @@ export function RefusalCard({
             <span className="small-caps-label">{t('refusal.label')}</span>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {reasonOptions.map((r, idx) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => setSelectedIdx(idx)}
-                className={`px-2.5 py-0.5 rounded-full text-[11.5px] border cursor-pointer transition-colors ${
-                  selectedIdx === idx
-                    ? 'bg-[var(--selected)] text-[var(--text-1)] border-[var(--text-3)] font-medium'
-                    : 'bg-transparent text-[var(--text-3)] border-[var(--hairline)] hover:text-[var(--text-2)]'
-                }`}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
+          {reasonText && (
+            <span className="px-2.5 py-0.5 rounded-full text-[11.5px] border bg-[var(--selected)] text-[var(--text-1)] border-[var(--hairline)] font-medium">
+              {t('refusal.reasonBadge', { reason: reasonText })}
+            </span>
+          )}
         </div>
 
         <h3 className="font-serif-law text-[22px] leading-[30px] text-[var(--text-1)]">
-          {t('refusal.headline')}
+          {headlineText}
         </h3>
+
+        {explanationText && explanationText !== headlineText && (
+          <p className="text-[14px] leading-[22px] text-[var(--text-2)]">
+            {explanationText}
+          </p>
+        )}
       </div>
 
-      {/* Closest articles with score bars vs refusal threshold */}
+      {/* Closest examined articles returned by retrieval */}
       <div className="space-y-2.5 pt-2 border-t border-[var(--hairline)]">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <span className="small-caps-label">{t('refusal.closestTitle')}</span>
-          <span className="text-[11.5px] text-[var(--text-3)] tabular-nums font-mono-code">
-            {t('refusal.thresholdLabel')}
-          </span>
         </div>
 
-        <div className="space-y-2">
-          {(refusal.closest_articles || []).map((art, i) => {
-            const pct = Math.round((art.score || 0.25) * 100)
-            const thresholdPct = Math.round((art.threshold || 0.58) * 100)
-            return (
-              <div
-                key={i}
-                className="p-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <RankDot rank={art.rank} />
-                    <span className="font-medium text-[13px] text-[var(--text-1)]">
-                      {formatText(pick(art.text_name))}
-                    </span>
-                    <EntityChip
-                      variant="article"
-                      label={art.article_num}
-                      onClick={() => onOpenCitation && onOpenCitation(art.art_id)}
-                    />
-                    <span className="text-[11.5px] text-[var(--text-3)]">
-                      {formatText(pick(art.version_badge))}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-1.5 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)] text-[10.5px] text-[var(--text-3)]">
-                      {t('common.sourceTextFr')}
-                    </span>
-                    <span className="text-[11.5px] font-mono-code tabular-nums text-[var(--text-2)]">
-                      {art.score} &lt; 0.58
-                    </span>
-                  </div>
-                </div>
+        {closest.length === 0 ? (
+          <p className="text-[13px] text-[var(--text-3)] italic">
+            {t('refusal.noClosest')}
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {closest.map((art, i) => {
+              const parsed = formatArticleHeading(art.ref)
+              const textLabel = art.text_name
+                ? formatText(pick(art.text_name))
+                : parsed.textLabel
+              const articleNum = art.article_num || parsed.articleLabel || art.ref
+              const snippet = art.snippet || art.supporting_sentence || ''
+              const scoreVal = typeof art.score === 'number' ? art.score.toFixed(3) : art.score
+              const langBadge =
+                art.language === 'ar'
+                  ? 'AR'
+                  : t('common.sourceTextFr')
 
-                <div className="relative h-1.5 w-full rounded-full bg-[var(--raised)] border border-[var(--hairline)] overflow-hidden">
-                  <div
-                    className="h-full bg-[var(--text-3)] rounded-full"
-                    style={{ width: `${pct}%` }}
-                  />
-                  <div
-                    className="absolute inset-y-0 w-[1.5px] bg-[var(--ambre)]"
-                    style={{ insetInlineStart: `${thresholdPct}%` }}
-                  />
-                </div>
+              return (
+                <div
+                  key={`${art.ref || art.art_id || i}-${art.version_id || i}`}
+                  className="p-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <RankDot rank={art.norm_rank ?? art.rank ?? 2} />
+                      <span className="font-medium text-[13px] text-[var(--text-1)]">
+                        {textLabel}
+                      </span>
+                      <EntityChip
+                        variant="article"
+                        label={articleNum}
+                        onClick={() =>
+                          onOpenCitation && onOpenCitation(art.ref || art.art_id, art.version_id)
+                        }
+                      />
+                      {art.heading_path && (
+                        <span className="text-[11.5px] text-[var(--text-3)] truncate max-w-[260px]">
+                          {art.heading_path}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)] text-[10.5px] text-[var(--text-3)]">
+                        {langBadge}
+                      </span>
+                      {scoreVal !== undefined && scoreVal !== null && (
+                        <span className="text-[11.5px] font-mono-code tabular-nums text-[var(--text-2)]">
+                          {t('refusal.scoreValue', { score: scoreVal })}
+                        </span>
+                      )}
+                    </div>
+                  </div>
 
-                <p className="font-serif-law text-[14px] text-[var(--text-2)]">
-                  «&nbsp;{art.supporting_sentence}&nbsp;»
-                </p>
-              </div>
-            )
-          })}
-        </div>
+                  {snippet && (
+                    <p className="font-serif-law text-[14px] text-[var(--text-2)]">
+                      «&nbsp;{snippet}&nbsp;»
+                    </p>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       {/* Suggestion pills and closing honesty rule */}
       <div className="pt-3 border-t border-[var(--hairline)] flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onReformulate}
-            className="btn-secondary px-3 py-1.5 rounded-full text-[12.5px] cursor-pointer"
-          >
-            {t('refusal.reformulateBtn')}
-          </button>
-          <button
-            type="button"
-            onClick={onSpecifyDate}
-            className="btn-secondary px-3 py-1.5 rounded-full text-[12.5px] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Icon name="time-machine" size={13} />
-            <span>{t('refusal.specifyDateBtn')}</span>
-          </button>
+          {onReformulate && (
+            <button
+              type="button"
+              onClick={onReformulate}
+              className="btn-secondary px-3 py-1.5 rounded-full text-[12.5px] cursor-pointer"
+            >
+              {t('refusal.reformulateBtn')}
+            </button>
+          )}
+          {onSpecifyDate && (
+            <button
+              type="button"
+              onClick={onSpecifyDate}
+              className="btn-secondary px-3 py-1.5 rounded-full text-[12.5px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Icon name="time-machine" size={13} />
+              <span>{t('refusal.specifyDateBtn')}</span>
+            </button>
+          )}
         </div>
 
         <span className="text-[12.5px] text-[var(--text-3)] italic">
@@ -280,6 +340,12 @@ export function RefusalCard({
 // @tests   frontend/tests/TurnOutcomes.test.jsx
 // @demo    npm run dev
 export function RetrievalOnlyTurn({ articles = [], onOpenCitation, onRetry }) {
+  /**
+   * Display raw retrieved articles without generative drafting when the backend enters E12 retrieval-only mode.
+   *
+   * Example:
+   *   <RetrievalOnlyTurn articles={answer.retrieved} onOpenCitation={openCitation} onRetry={retryAsk} />
+   */
   const { t, pick, formatText } = useLocale()
 
   return (
@@ -300,49 +366,140 @@ export function RetrievalOnlyTurn({ articles = [], onOpenCitation, onRetry }) {
         )}
       </div>
 
-      <div className="space-y-2">
-        {articles.map((art) => {
-          const ver = art.versions?.[art.versions.length - 1]
-          return (
-            <div
-              key={art.id}
-              className="rounded-[10px] bg-[var(--raised)] border border-[var(--hairline)] p-3.5 space-y-1.5"
-            >
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <RankDot rank={art.rank} />
-                  <span className="font-medium text-[13.5px] text-[var(--text-1)]">
-                    {formatText(pick(art.text_short))}
-                  </span>
-                  <EntityChip
-                    variant="article"
-                    label={`art. ${art.number}`}
-                    onClick={() => onOpenCitation && onOpenCitation(art.id)}
-                  />
-                  {ver && (
-                    <span className="text-[11.5px] text-[var(--text-3)]">
-                      {formatText(pick(ver.valid_from_display))} ·{' '}
-                      {formatText(pick(ver.valid_to_display))}
+      {articles.length === 0 ? (
+        <div className="rounded-[10px] bg-[var(--raised)] border border-[var(--hairline)] p-4 text-[13.5px] text-[var(--text-3)]">
+          {t('retrievalOnly.empty')}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {articles.map((art, idx) => {
+            const parsed = formatArticleHeading(art.ref)
+            const textLabel = art.text_short
+              ? formatText(pick(art.text_short))
+              : parsed.textLabel
+            const chipLabel = parsed.articleLabel || `art. ${art.number || ''}`
+            const targetRef = art.ref || art.id
+            const snippet = art.snippet || art.versions?.[art.versions.length - 1]?.supporting_sentence || ''
+
+            return (
+              <div
+                key={`${targetRef || idx}-${art.version_id || idx}`}
+                className="rounded-[10px] bg-[var(--raised)] border border-[var(--hairline)] p-3.5 space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <RankDot rank={art.norm_rank ?? art.rank ?? 2} />
+                    <span className="font-medium text-[13.5px] text-[var(--text-1)]">
+                      {textLabel}
                     </span>
-                  )}
+                    <EntityChip
+                      variant="article"
+                      label={chipLabel}
+                      onClick={() => onOpenCitation && onOpenCitation(targetRef, art.version_id)}
+                    />
+                    {art.heading_path && (
+                      <span className="text-[11.5px] text-[var(--text-3)]">
+                        {art.heading_path}
+                      </span>
+                    )}
+                    {Array.isArray(art.found_by) && art.found_by.length > 0 && (
+                      <span className="text-[11px] font-mono-code text-[var(--text-3)]">
+                        {art.found_by.join(' + ')}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenCitation && onOpenCitation(targetRef, art.version_id)}
+                    className="text-[12.5px] text-[var(--accent)] hover:underline cursor-pointer"
+                  >
+                    {t('retrievalOnly.openArticle')}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onOpenCitation && onOpenCitation(art.id)}
-                  className="text-[12.5px] text-[var(--accent)] hover:underline cursor-pointer"
-                >
-                  {t('retrievalOnly.openArticle')}
-                </button>
+                {snippet && (
+                  <p className="font-serif-law text-[15px] leading-[24px] text-[var(--text-1)]">
+                    «&nbsp;{snippet}&nbsp;»
+                  </p>
+                )}
               </div>
-              {ver && (
-                <p className="font-serif-law text-[15px] leading-[24px] text-[var(--text-1)]">
-                  «&nbsp;{ver.supporting_sentence}&nbsp;»
-                </p>
-              )}
-            </div>
-          )
-        })}
-      </div>
+            )
+          })}
+        </div>
+      )}
     </div>
+  )
+}
+
+// @feature F6.1  UnsupportedLanguageCard - honest backend-driven E19 state card
+// @tests   frontend/tests/TurnOutcomes.test.jsx
+// @demo    npm run dev
+export function UnsupportedLanguageCard({ detail, onReformulate }) {
+  /**
+   * Render E19 unsupported-language notice only when explicitly reported by the backend.
+   *
+   * Example:
+   *   <UnsupportedLanguageCard detail={turn.errorMessage} onReformulate={focusComposer} />
+   */
+  const { t } = useLocale()
+  return (
+    <JuriCard
+      icon="warning"
+      label={t('state.unsupportedLangTitle')}
+      className="border-[var(--ambre-border)]"
+    >
+      <div className="space-y-3">
+        <p className="text-[14.5px] leading-[22px] text-[var(--text-1)]">
+          {t('state.unsupportedLangBody')}
+        </p>
+        {detail && (
+          <p className="text-[12.5px] text-[var(--text-2)] font-mono-code">{detail}</p>
+        )}
+        {onReformulate && (
+          <button
+            type="button"
+            onClick={onReformulate}
+            className="btn-secondary px-3 py-1.5 rounded-full text-[12.5px] cursor-pointer"
+          >
+            {t('refusal.reformulateBtn')}
+          </button>
+        )}
+      </div>
+    </JuriCard>
+  )
+}
+
+// @feature F6.1  TurnErrorCard - recoverable API or network failure card for an Ask turn
+// @tests   frontend/tests/TurnOutcomes.test.jsx
+// @demo    npm run dev
+export function TurnErrorCard({ message, onRetry }) {
+  /**
+   * Render a calm error state card with retry when POST /api/ask fails with 503 or network error.
+   *
+   * Example:
+   *   <TurnErrorCard message="Database locked" onRetry={retryTurn} />
+   */
+  const { t } = useLocale()
+  return (
+    <JuriCard
+      icon="warning"
+      label={t('state.turnErrorTitle')}
+      className="border-[var(--rouille-border)]"
+    >
+      <div className="space-y-3">
+        <p className="text-[14px] text-[var(--text-2)]">{t('state.turnErrorBody')}</p>
+        {message && (
+          <p className="text-[12.5px] font-mono-code text-[var(--rouille)]">{message}</p>
+        )}
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="btn-secondary px-3.5 py-1.5 rounded-[8px] text-[12.5px] font-medium cursor-pointer"
+          >
+            {t('state.retry')}
+          </button>
+        )}
+      </div>
+    </JuriCard>
   )
 }
