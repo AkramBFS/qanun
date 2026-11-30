@@ -1,0 +1,72 @@
+[
+  {
+    "subject": "loi-91-29",
+    "predicate": "modifies",
+    "object": "loi-90-11",
+    "evidence": "La loi n° 91-29 du 21 decembre 1991 modifie et complete la loi n° 90-11 du 21 avril 1990 relative aux relations de travail.",
+    "status": "validated"
+  },
+  {
+    "subject": "decret-legislatif-94-03",
+    "predicate": "modifies",
+    "object": "loi-90-11",
+    "evidence": "Le decret legislatif n° 94-03 du 11 avril 1994 modifie et complete certaines dispositions de la loi n° 90-11 relative aux relations de travail.",
+    "status": "validated"
+  },
+  {
+    "subject": "ordonnance-96-21",
+    "predicate": "modifies",
+    "object": "loi-90-11",
+    "evidence": "L'ordonnance n° 96-21 du 9 juillet 1996 modifie la loi n° 90-11 du 21 avril 1990 relative aux relations de travail.",
+    "status": "validated"
+  },
+  {
+    "subject": "ordonnance-97-02",
+    "predicate": "modifies",
+    "object": "loi-90-11",
+    "evidence": "L'ordonnance n° 97-02 du 11 janvier 1997 modifie et complete la loi n° 90-11 du 21 avril 1990 relative aux relations de travail.",
+    "status": "validated"
+  },
+  {
+    "subject": "ordonnance-97-03",
+    "predicate": "modifies",
+    "object": "loi-90-11",
+    "evidence": "L'ordonnance n° 97-03 du 11 janvier 1997 fixant la duree legale du travail modifie la loi n° 90-11.",
+    "status": "validated"
+  },
+  {
+    "subject": "decret-executif-91-05",
+    "predicate": "applies",
+    "object": "loi-90-11",
+    "evidence": "Decret executif n° 91-05 du 19 janvier 1991 pris pour l'application des prescriptions de securite et d'hygiene de la loi 90-11.",
+    "status": "validated"
+  },
+  {
+    "subject": "decret-executif-93-120",
+    "predicate": "applies",
+    "object": "loi-90-11",
+    "evidence": "Decret executif n° 93-120 du 15 mai 1993 relatif a l'organisation de la medecine du travail en application de la loi 90-11.",
+    "status": "validated"
+  },
+  {
+    "subject": "ordonnance-97-02",
+    "predicate": "completes",
+    "object": "loi-90-11",
+    "evidence": "L'ordonnance n° 97-02 complete les dispositions relatives au travail a temps partiel dans la loi 90-11.",
+    "status": "validated"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "constitution-1996-extract",
+    "evidence": "La loi 90-11 s'exerce dans le respect des droits fondamentaux garantis par la Constitution.",
+    "status": "validated"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "abrogates",
+    "object": "loi-78-12",
+    "evidence": "L'article 157 de la loi 90-11 abroge les dispositions de la loi n° 78-12 du 5 aout 1978 portant statut general du travailleur.",
+    "status": "validated"
+  }
+]

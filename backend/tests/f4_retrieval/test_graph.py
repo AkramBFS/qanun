@@ -1,0 +1,265 @@
+"""Unit tests for Feature F4.5 legal knowledge graph traversal and norm ranking."""
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from app.common.migrate import apply_migrations
+from app.common.models import RetrievedArticle
+from app.common.repository import (
+    insert_article,
+    insert_article_version,
+    insert_legal_text,
+    insert_text_relation,
+)
+from app.f4_retrieval.graph import GraphService
+
+
+def _init_test_corpus(db_path: Path) -> tuple[int, int, int, int, int]:
+    """Seed test corpus with loi, decret, circulaire and relation edges."""
+    migrations_dir = Path(__file__).resolve().parents[2] / "migrations"
+    conn = sqlite3.connect(db_path)
+    apply_migrations(conn, migrations_dir)
+
+    t_loi = insert_legal_text(conn, ref_key="loi-90-11", kind="loi", norm_rank=2)
+    t_mod = insert_legal_text(conn, ref_key="loi-91-29", kind="loi", norm_rank=2)
+    t_dec = insert_legal_text(
+        conn, ref_key="decret-executif-91-05", kind="decret_executif", norm_rank=3
+    )
+    t_circ = insert_legal_text(conn, ref_key="circulaire-1995-02", kind="circulaire", norm_rank=5)
+
+    # Articles
+    a_loi_12 = insert_article(
+        conn,
+        legal_text_id=t_loi,
+        unit_id=None,
+        number="12",
+        base_number=12,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    insert_article_version(
+        conn,
+        article_id=a_loi_12,
+        content="Le contrat de travail est conclu pour une duree indeterminee.",
+        paragraphs=["Le contrat de travail est conclu pour une duree indeterminee."],
+        valid_from="1990-04-21",
+        valid_to=None,
+    )
+
+    a_mod_1 = insert_article(
+        conn,
+        legal_text_id=t_mod,
+        unit_id=None,
+        number="1",
+        base_number=1,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    insert_article_version(
+        conn,
+        article_id=a_mod_1,
+        content="L'article 12 de la loi 90-11 est modifie.",
+        paragraphs=["L'article 12 de la loi 90-11 est modifie."],
+        valid_from="1991-12-21",
+        valid_to=None,
+    )
+
+    a_dec_2 = insert_article(
+        conn,
+        legal_text_id=t_dec,
+        unit_id=None,
+        number="2",
+        base_number=2,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    insert_article_version(
+        conn,
+        article_id=a_dec_2,
+        content="Prescriptions d'hygiene et de securite.",
+        paragraphs=["Prescriptions d'hygiene et de securite."],
+        valid_from="1991-01-19",
+        valid_to=None,
+    )
+
+    # Relations
+    # 1. loi-91-29 modifies loi-90-11#12
+    insert_text_relation(
+        conn,
+        from_text_id=t_mod,
+        to_text_id=t_loi,
+        to_article_id=a_loi_12,
+        relation_type="modifies",
+        effective_date="1991-12-21",
+        evidence_snippet="Art 1 modifie art 12",
+        status="validated",
+    )
+    # 2. decret-executif-91-05 applies loi-90-11 (text-wide)
+    insert_text_relation(
+        conn,
+        from_text_id=t_dec,
+        to_text_id=t_loi,
+        to_article_id=None,
+        relation_type="applies",
+        effective_date="1991-01-19",
+        evidence_snippet="Pris pour l'application de la loi 90-11",
+        status="validated",
+    )
+    # 3. Future relation (for as_of testing)
+    insert_text_relation(
+        conn,
+        from_text_id=t_dec,
+        to_text_id=t_loi,
+        to_article_id=a_loi_12,
+        relation_type="completes",
+        effective_date="2030-01-01",
+        evidence_snippet="Future modification",
+        status="validated",
+    )
+    conn.commit()
+    conn.close()
+    return t_loi, t_mod, t_dec, t_circ, a_loi_12
+
+
+def test_neighbors_traversal(tmp_path: Path) -> None:
+    """GraphService.neighbors finds incoming and outgoing relations touching article."""
+    db_file = tmp_path / "graph.sqlite"
+    _init_test_corpus(db_file)
+
+    service = GraphService(db_file)
+    rels = service.neighbors("loi-90-11#12")
+    assert len(rels) == 3
+    # Verify canonical ref keys and text-wide incoming relation
+    from_keys = {r.from_ref_key for r in rels}
+    assert "loi-91-29" in from_keys
+    assert "decret-executif-91-05" in from_keys
+    text_wide = [r for r in rels if r.to_article_ref is None]
+    assert len(text_wide) == 1
+    assert text_wide[0].from_ref_key == "decret-executif-91-05"
+
+    # Unknown article returns empty list
+    assert service.neighbors("loi-90-11#9999") == []
+
+    # Invalid ref raises ValueError
+    with pytest.raises(ValueError):
+        service.neighbors("invalid_ref_without_hash")
+
+
+def test_graph_expand_adds_related_texts_and_respects_as_of(tmp_path: Path) -> None:
+    """GraphService.expand retrieves applying/modifying texts and respects as_of cutoff."""
+    db_file = tmp_path / "graph.sqlite"
+    _init_test_corpus(db_file)
+
+    service = GraphService(db_file)
+    hit = RetrievedArticle(
+        version_id=1,
+        ref="loi-90-11#12",
+        language="fr",
+        rank=1,
+        score=0.9,
+        found_by=["bm25"],
+    )
+
+    # 1. Expansion as of 1995 includes 1991 texts but excludes future 2030 relation
+    added_1995 = service.expand([hit], as_of="1995-01-01")
+    added_refs = {a.ref for a in added_1995}
+    assert "loi-91-29#1" in added_refs
+    for a in added_1995:
+        assert a.found_by == ["graph"]
+        assert a.rank > hit.rank
+
+    # 2. Expansion before 1991 (1990-05-01) excludes 1991 modifications
+    added_1990 = service.expand([hit], as_of="1990-05-01")
+    assert len(added_1990) == 0
+
+
+def test_rank_by_norm_orders_hierarchy_and_records_conflicts(tmp_path: Path) -> None:
+    """Lex superior orders higher norms first and generates explicit ConflictNotes."""
+    db_file = tmp_path / "graph.sqlite"
+    _init_test_corpus(db_file)
+
+    service = GraphService(db_file)
+
+    # Retrieved set in inverted order: circulaire (5), decret (3), loi (2)
+    item_circ = RetrievedArticle(
+        version_id=4,
+        ref="circulaire-1995-02#1",
+        language="fr",
+        rank=1,
+        score=0.95,
+        found_by=["bm25"],
+    )
+    item_dec = RetrievedArticle(
+        version_id=3,
+        ref="decret-executif-91-05#2",
+        language="fr",
+        rank=2,
+        score=0.85,
+        found_by=["bm25"],
+    )
+    item_loi = RetrievedArticle(
+        version_id=1,
+        ref="loi-90-11#12",
+        language="fr",
+        rank=3,
+        score=0.75,
+        found_by=["bm25"],
+    )
+
+    ranked, conflicts = service.rank_by_norm([item_circ, item_dec, item_loi])
+
+    # 1. Ranks reordered: loi (rank 1), decret (rank 2), circulaire (rank 3)
+    assert [r.ref for r in ranked] == [
+        "loi-90-11#12",
+        "decret-executif-91-05#2",
+        "circulaire-1995-02#1",
+    ]
+    assert [r.rank for r in ranked] == [1, 2, 3]
+
+    # 2. Conflicts recorded
+    assert len(conflicts) >= 2
+    # Verify circulaire special reason
+    circ_conflicts = [c for c in conflicts if c.lower_ref == "circulaire-1995-02#1"]
+    assert len(circ_conflicts) >= 1
+    assert "administrative interpretation only" in circ_conflicts[0].reason
+
+
+def test_export_resolves_all_nodes_without_dangling_stubs(tmp_path: Path) -> None:
+    """GraphService.export guarantees all edge sources and targets exist in nodes list."""
+    db_file = tmp_path / "graph.sqlite"
+    _init_test_corpus(db_file)
+
+    service = GraphService(db_file)
+    graph_data = service.export()
+
+    node_ids = {n.id for n in graph_data.nodes}
+    for edge in graph_data.edges:
+        assert edge.source in node_ids, f"Dangling edge source {edge.source}"
+        assert edge.target in node_ids, f"Dangling edge target {edge.target}"
+
+
+def test_export_triples_returns_sourced_legal_sentences(tmp_path: Path) -> None:
+    """GraphService.export_triples produces triples with authentic legal citations."""
+    db_file = tmp_path / "graph.sqlite"
+    _init_test_corpus(db_file)
+
+    service = GraphService(db_file)
+    triples = service.export_triples()
+    assert len(triples) >= 2
+    for t in triples:
+        assert "subject" in t and "predicate" in t and "object" in t
+        assert t["status"] == "validated"
+
+    # Committed fixture fallback has 10 real sourced Algerian labour law triples
+    empty_service = GraphService(tmp_path / "nonexistent.sqlite")
+    fixture_triples = empty_service.export_triples()
+    assert len(fixture_triples) == 10
+    predicates = {t["predicate"] for t in fixture_triples}
+    assert predicates.issubset({"modifies", "abrogates", "completes", "applies", "cites"})
+    for t in fixture_triples:
+        assert t["evidence"], f"Missing evidence sentence in triple {t}"

@@ -243,6 +243,16 @@ Renumbered from D-007 (duplicate number).
   4. *Corpus traceability*: Every ontology concept and synonym is backed by a verified legal source citation (e.g., Loi 90-11 articles) and initialized in `draft` status.
 - **Consequences**: Query expansion increases recall for specific sub-categories and synonym variants while strictly preventing topical drift.
 
+### D-025: Lex superior norm hierarchy ranking and cross-text graph expansion
+- **Status**: Accepted
+- **Context**: Feature F4.5 resolves multi-text citation networks and statutory precedence in Algerian labour law. When multiple texts regulate a topic or when lower-tier texts contradict higher-tier texts, the retrieval and generation pipeline must resolve precedence deterministically and flag norm conflicts.
+- **Decision**:
+  1. *Lex superior ordering*: Texts are ranked by statutory norm level (1: Constitution, 2: Loi / Ordonnance / Decret legislatif, 3: Decret executif / presidentiel, 4: Arrete, 5: Circulaire). Items retrieved with higher norm levels precede lower-tier norms.
+  2. *Circulaire non-derogation*: Circulaires (norm rank 5) are administrative interpretations only; they never win over or modify statutory rules. Conflicting pairs with rank 5 generate dedicated conflict notes explaining administrative interpretation status.
+  3. *Cross-text graph expansion*: Retrieved articles are expanded with applying, completing, or modifying texts from `text_relation`. Relations with future `effective_date` relative to `as_of` or `rejected` status are excluded.
+  4. *Dangling stub prevention*: Graph export (`GraphService.export`) guarantees that every source and target endpoint present in exported edges resolves to a valid node in `GraphData.nodes`, synthesizing stub nodes for external references when needed.
+- **Consequences**: Complex legal queries with multi-text amendments or hierarchical conflicts produce deterministic norm-ranked citations with explicit conflict audit notes.
+
 ---
 
 ## Pending Decisions

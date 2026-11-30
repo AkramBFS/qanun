@@ -16,6 +16,12 @@ Performs hybrid search combining BM25 keyword matching via SQLite FTS5 and dense
 ## Key functions
 - `# @feature F4.4  OntologyService - expands queries with synonyms and concept hierarchy`
 - `# @feature F4.4  OntologyService.expand - returns deterministic expansion terms for query`
+- `# @feature F4.5  GraphService - legal relation graph expansion and norm conflict resolution`
+- `# @feature F4.5  GraphService.neighbors - returns outgoing/incoming relations for an article`
+- `# @feature F4.5  GraphService.expand - adds applying/modifying texts for retrieved hits`
+- `# @feature F4.5  GraphService.rank_by_norm - orders items and records norm conflicts`
+- `# @feature F4.5  GraphService.export - builds GraphData payload for UI visualization`
+- `# @feature F4.5  GraphService.export_triples - exports sourced relational triples`
 - `# @feature F4.6  Case - single retrieval evaluation case with expected and retrieved IDs`
 - `# @feature F4.6  first_rank - find 1-based rank of the first expected ID in retrieved results`
 - `# @feature F4.6  scorable - filter evaluation cases to keep only scorable ones`
@@ -34,6 +40,8 @@ Performs hybrid search combining BM25 keyword matching via SQLite FTS5 and dense
 ## Tests
 - `backend/tests/f4_retrieval/test_metrics.py`
 - `backend/tests/f4_retrieval/test_eval.py`
+- `backend/tests/f4_retrieval/test_ontology.py`
+- `backend/tests/f4_retrieval/test_graph.py`
 
 ## Demo
 `make demo F=F4.6` or `python -m app.f4_retrieval.f4_6_eval --help`
