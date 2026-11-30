@@ -366,3 +366,39 @@ def test_composer_compose_cannot_answer() -> None:
     assert ans.refusal_reason == "no_result"
     assert ans.explanation == "لا أجد قاعدة مطابقة في النصوص المتوفرة."
     assert "IGNORED" not in ans.model_dump_json()
+
+
+def test_confidence_calculation_used_and_circulaire_interpretation_notes() -> None:
+    """Verify calculation_used reason and FR/AR circulaire interpretation limitations."""
+    dec = ConfidenceScorer().score(_sig(calculation_used=True, n_sources=1, score_margin=0.4))
+    assert dec.level == "high"
+    assert dec.reasons == ["verified, single clear source", "deterministic calculation applied"]
+
+    for lang, expected_note in (
+        (
+            "fr",
+            "Une circulaire est une interprétation de l’administration, pas une règle de droit.",
+        ),
+        ("ar", "المنشور تفسير إداري وليس قاعدة قانونية ملزمة."),
+    ):
+        circ = _view(1, "fake-circ#1", language=lang).model_copy(
+            update={"is_interpretation": True, "norm_rank": 5}
+        )
+        gen = GeneratedAnswer(
+            short_answer="S",
+            explanation="E",
+            claims=[Claim(sentence="S1.", ref="fake-circ#1", quote="Fake clause wording alpha.")],
+        )
+        ans = AnswerComposer().compose(
+            question="Q?",
+            analysis=Analysis(question_language=lang, in_scope=True, difficulty="direct"),
+            generated=gen,
+            verification=VerificationReport(passed=True),
+            context=[circ],
+            retrieved=[_hit(1, "fake-circ#1")],
+            trace=None,
+            signals=_sig(interpretation_only=True, n_sources=1),
+            stages=[],
+        )
+        assert ans.confidence == "low"
+        assert expected_note in ans.limitations

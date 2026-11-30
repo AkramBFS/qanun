@@ -19,7 +19,8 @@ from app.common.repository import (
     insert_source_document,
 )
 from app.f4_retrieval import compare
-from app.f4_retrieval.dense import EmbeddingsMissing
+from app.f4_retrieval.dense import EmbedderUnavailable, EmbeddingsMissing
+from app.f4_retrieval.fusion import HybridRetriever
 from app.f4_retrieval.retriever import Retriever
 
 
@@ -218,3 +219,12 @@ def test_compare_missing_questions_file_returns_2(
     rc = compare.main(["--questions", str(missing), "--out", str(tmp_path / "r.md")])
     assert rc == 2
     assert f"no question file: {missing}" in capsys.readouterr().out
+
+
+def test_compare_hybrid_reports_embedder_unavailable() -> None:
+    """Verify _run_method classifies hybrid skip due to EmbedderUnavailable."""
+    bm25 = _MappingFakeRetriever("bm25", {"q1?": [1]})
+    dense = _MappingFakeRetriever("dense", error=EmbedderUnavailable("missing st"))
+    hybrid = HybridRetriever([bm25, dense])
+    run = compare._run_method("hybrid", hybrid, [_q(1, "q1?", "direct", [1])], k=5)
+    assert run.status == "unavailable (embedder unavailable)"

@@ -1,4 +1,4 @@
-.PHONY: setup dev-backend dev-frontend test lint format index where demo drill eval db-init db-load audit-gray llm-ping llm-stats llm-ask llm-baseline llm-cache-export llm-cache-import search export-articles embed dump-embeddings import-embeddings embed-stats retrieval-compare ask collect register-local ocr-eval ocr-pdf smoke
+.PHONY: setup dev-backend dev-frontend test lint format index where demo drill eval db-init db-load audit-gray llm-ping llm-stats llm-ask llm-baseline llm-cache-export llm-cache-import search export-articles embed dump-embeddings import-embeddings embed-stats retrieval-compare ask collect register-local ocr-eval ocr-pdf jo-index split-issue validate-law corpus-stats bm25-audit hybrid-depth-check testset-build smoke
 
 setup:
 	python tools/run.py setup
@@ -98,3 +98,24 @@ ocr-eval:
 
 ocr-pdf:
 	python tools/run.py ocr-pdf
+
+jo-index:
+	python tools/run.py jo-index
+
+split-issue:
+	python tools/run.py split-issue
+
+validate-law:
+	python tools/run.py validate-law
+
+corpus-stats:
+	python tools/run.py corpus-stats
+
+bm25-audit:
+	python tools/run.py bm25-audit
+
+hybrid-depth-check:
+	python tools/run.py hybrid-depth-check
+
+testset-build:
+	python tools/run.py testset-build

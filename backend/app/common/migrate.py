@@ -8,10 +8,12 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.common.app_logging import configure_logging, get_logger
 from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
 
 MIGRATION_PATTERN = re.compile(r"^(\d{4})_([a-z0-9_]+)\.sql$")
+_logger = get_logger("migrate")
 
 
 # @feature X2  MigrationError - base exception for database migration errors
@@ -300,9 +302,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])
 
+    configure_logging()
     settings = get_settings()
     db_p = args.db if args.db is not None else resolve_db_path(settings)
     applied = db_init(db_p)
+    _logger.info("db_init db=%s applied=%d", db_p.name, len(applied))
     if applied:
         for name in applied:
             print(f"Applied migration: {name}")

@@ -36,7 +36,7 @@ export function Sidebar({
   onSelectTurn,
   onRenameTurn,
   onDeleteTurn,
-  reviewPendingCount = 5,
+  reviewPendingCount = 0,
   palette = 'neutral',
   onSetPalette,
   themeMode = 'system',
@@ -587,10 +587,11 @@ export function TopBar({
   onTitleChange,
   onDeleteActiveTurn,
   canExport = false,
+  onExportAction,
   paneOpen,
   onTogglePane,
-  onSimStateChange,
-  simState,
+  healthStatus = 'loading',
+  onRefreshHealth,
   routeKey,
 }) {
   const { t, pick, formatText } = useLocale()
@@ -613,8 +614,9 @@ export function TopBar({
   const resolvedTitle = formatText(pick(questionTitle)) || t('nav.newQuestion')
   const resolvedGroup = breadcrumbGroup ? formatText(pick(breadcrumbGroup)) : ''
 
-  const handleExport = (label) => {
+  const handleExport = (kind, label) => {
     setShowMoreMenu(false)
+    onExportAction?.(kind)
     setExportNotice(t('topbar.exportedToast', { format: label }))
     setTimeout(() => setExportNotice(''), 2000)
   }
@@ -741,18 +743,18 @@ export function TopBar({
                 <div className="pb-1 border-b border-[var(--hairline)] space-y-0.5">
                   <div className="px-2.5 py-1 small-caps-label">{t('topbar.export')}</div>
                   {[
-                    t('topbar.exportPdf'),
-                    t('topbar.exportMd'),
-                    t('topbar.exportCopy'),
+                    { kind: 'pdf', label: t('topbar.exportPdf') },
+                    { kind: 'md', label: t('topbar.exportMd') },
+                    { kind: 'copy', label: t('topbar.exportCopy') },
                   ].map((opt) => (
                     <button
-                      key={opt}
+                      key={opt.kind}
                       type="button"
-                      onClick={() => handleExport(opt)}
+                      onClick={() => handleExport(opt.kind, opt.label)}
                       className="w-full text-start px-2.5 py-1.5 rounded-[6px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] flex items-center gap-2 cursor-pointer"
                     >
                       <Icon name="export" size={13} className="text-[var(--text-2)]" />
-                      <span>{opt}</span>
+                      <span>{opt.label}</span>
                     </button>
                   ))}
 
@@ -785,27 +787,38 @@ export function TopBar({
                 </div>
               )}
 
-              {/* Honest system state simulators */}
-              <div className="pt-0.5 space-y-0.5">
-                <div className="px-2.5 py-1 small-caps-label">{t('topbar.simulatorTitle')}</div>
-                {[
-                  { key: 'retrievalOnly', label: t('topbar.simRetrievalOnly') },
-                  { key: 'networkLost', label: t('topbar.simNetworkLost') },
-                  { key: 'maintenance', label: t('topbar.simMaintenance') },
-                  { key: 'corpusEmpty', label: t('topbar.simCorpusEmpty') },
-                ].map((st) => (
+              {/* Live Service Health Status */}
+              <div className="pt-0.5 space-y-1">
+                <div className="px-2.5 py-1 small-caps-label">{t('topbar.serviceStatusTitle')}</div>
+                <div className="px-2.5 py-1 flex items-center justify-between text-[12px]">
+                  <span className="text-[var(--text-2)]">{t('topbar.apiHealthLabel')}</span>
+                  <span
+                    className={`font-mono-code text-[11px] font-medium ${
+                      healthStatus === 'ok'
+                        ? 'text-[var(--accent)]'
+                        : healthStatus === 'degraded'
+                          ? 'text-[var(--ambre)]'
+                          : healthStatus === 'loading'
+                            ? 'text-[var(--text-3)]'
+                            : 'text-[var(--rouille)]'
+                    }`}
+                  >
+                    {t(`topbar.health.${healthStatus}`)}
+                  </span>
+                </div>
+                {onRefreshHealth && (
                   <button
-                    key={st.key}
                     type="button"
-                    onClick={() => onSimStateChange(st.key, !simState?.[st.key])}
+                    onClick={() => {
+                      onRefreshHealth()
+                      setShowMoreMenu(false)
+                    }}
                     className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[6px] hover:bg-[var(--hover-wash)] text-[var(--text-1)] cursor-pointer"
                   >
-                    <span className="truncate me-2">{st.label}</span>
-                    <span className="font-mono-code text-[11px] text-[var(--accent)] shrink-0">
-                      {simState?.[st.key] ? t('topbar.simActive') : t('topbar.simOff')}
-                    </span>
+                    <span>{t('topbar.refreshHealth')}</span>
+                    <Icon name="under-hood" size={13} className="text-[var(--text-3)]" />
                   </button>
-                ))}
+                )}
               </div>
             </div>
           )}
@@ -895,6 +908,8 @@ export function CommandPalette({
   articles = [],
   texts = [],
   onSelectTurn,
+  onSelectQuestion,
+  onOpenText,
   onOpenCitation,
   onSelectPage,
   onToggleTheme,
@@ -935,8 +950,8 @@ export function CommandPalette({
   })
 
   const matchedTexts = texts.filter((txt) => {
-    const titleStr = pick(txt.title).toLowerCase()
-    const shortStr = pick(txt.short_title).toLowerCase()
+    const titleStr = pick(txt.title || txt.ref_key).toLowerCase()
+    const shortStr = pick(txt.short_title || txt.ref_key).toLowerCase()
     return !q || titleStr.includes(q) || shortStr.includes(q)
   })
 
@@ -1005,62 +1020,68 @@ export function CommandPalette({
 
           {!historyOnly && (
             <>
-              {/* Articles */}
-              <div>
-                <div className="px-2.5 py-1 small-caps-label">{t('palette.articles')}</div>
-                {matchedArticles.map((art) => (
-                  <button
-                    key={art.id}
-                    type="button"
-                    onClick={() => {
-                      onOpenCitation(art.id)
-                      onClose()
-                    }}
-                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[7px] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <RankDot rank={art.rank} />
-                      <span className="font-medium text-[var(--text-1)] shrink-0">
-                        {formatText(pick(art.text_short))} · art. {art.number}
+              {/* Articles (shown only when article list provided) */}
+              {matchedArticles.length > 0 && (
+                <div>
+                  <div className="px-2.5 py-1 small-caps-label">{t('palette.articles')}</div>
+                  {matchedArticles.map((art) => (
+                    <button
+                      key={art.id}
+                      type="button"
+                      onClick={() => {
+                        onOpenCitation && onOpenCitation(art.id)
+                        onClose()
+                      }}
+                      className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[7px] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <RankDot rank={art.rank} />
+                        <span className="font-medium text-[var(--text-1)] shrink-0">
+                          {formatText(pick(art.text_short))} · art. {art.number}
+                        </span>
+                        <span className="text-[var(--text-2)] truncate max-w-[240px]">
+                          — {formatText(pick(art.title))}
+                        </span>
                       </span>
-                      <span className="text-[var(--text-2)] truncate max-w-[240px]">
-                        — {formatText(pick(art.title))}
+                      <span className="text-[11px] text-[var(--text-3)] shrink-0 ms-2">
+                        {t('palette.versionsCount', { count: (art.versions || []).length })}
                       </span>
-                    </span>
-                    <span className="text-[11px] text-[var(--text-3)] shrink-0 ms-2">
-                      {t('palette.versionsCount', { count: (art.versions || []).length })}
-                    </span>
-                  </button>
-                ))}
-              </div>
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Texts */}
               <div>
                 <div className="px-2.5 py-1 small-caps-label">{t('palette.texts')}</div>
-                {matchedTexts.slice(0, 4).map((txt) => (
+                {matchedTexts.slice(0, 6).map((txt) => (
                   <button
-                    key={txt.id}
+                    key={txt.ref_key || txt.id}
                     type="button"
                     onClick={() => {
-                      onSelectPage('bibliotheque')
+                      if (onOpenText && txt.ref_key) {
+                        onOpenText(txt.ref_key)
+                      } else {
+                        onSelectPage('bibliotheque')
+                      }
                       onClose()
                     }}
                     className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[7px] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
                   >
                     <span className="flex items-center gap-2 truncate min-w-0">
-                      <RankDot rank={txt.rank} />
+                      <RankDot rank={txt.norm_rank ?? txt.rank ?? 2} />
                       <span className="text-[var(--text-1)] truncate">
-                        {formatText(pick(txt.title))}
+                        {formatText(pick(txt.title || txt.ref_key))}
                       </span>
                     </span>
                     <span className="text-[11px] text-[var(--text-3)] shrink-0 ms-2">
-                      {formatText(pick(txt.rank_label))}
+                      {formatText(pick(txt.kind || txt.rank_label || ''))}
                     </span>
                   </button>
                 ))}
               </div>
 
-              {/* Demo Questions */}
+              {/* Starter Questions */}
               <div>
                 <div className="px-2.5 py-1 small-caps-label">{t('palette.demoQuestions')}</div>
                 {questions.map((dq) => (
@@ -1068,7 +1089,11 @@ export function CommandPalette({
                     key={dq.id}
                     type="button"
                     onClick={() => {
-                      onSelectTurn(dq.turn_id)
+                      if (onSelectQuestion) {
+                        onSelectQuestion(dq)
+                      } else {
+                        onSelectTurn(dq.turn_id)
+                      }
                       onClose()
                     }}
                     className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[7px] hover:bg-[var(--hover-wash)] text-start cursor-pointer"

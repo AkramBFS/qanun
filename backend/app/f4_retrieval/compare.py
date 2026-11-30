@@ -16,6 +16,7 @@ from app.common.db import connect
 from app.common.models import RetrievedArticle
 from app.common.repository import fetch_version_views
 from app.common.textutil import detect_language
+from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval.bm25 import Bm25Retriever
 from app.f4_retrieval.dense import (
     DenseRetriever,
@@ -48,8 +49,9 @@ class _MethodRun:
 
 def _build_retrievers(db_path: Path) -> dict[str, Retriever]:
     """Construct default bm25, dense and hybrid retrievers for db_path."""
-    bm25 = Bm25Retriever(db_path)
-    dense = DenseRetriever(db_path, make_embedder(), DEFAULT_VECTORS_PATH)
+    vm = VersionManager(db_path)
+    bm25 = Bm25Retriever(db_path, version_manager=vm)
+    dense = DenseRetriever(db_path, make_embedder(), DEFAULT_VECTORS_PATH, version_manager=vm)
     return {"bm25": bm25, "dense": dense, "hybrid": HybridRetriever([bm25, dense])}
 
 
@@ -98,7 +100,13 @@ def _run_method(
         except EmbedderUnavailable:
             return _MethodRun(name, "unavailable (embedder unavailable)", [], {})
         if name == "hybrid" and "dense" in getattr(retriever, "skipped", []):
-            return _MethodRun(name, "unavailable (embeddings missing)", [], {})
+            reason = getattr(retriever, "skip_reasons", {}).get("dense", "")
+            status = (
+                "unavailable (embedder unavailable)"
+                if "EmbedderUnavailable" in reason
+                else "unavailable (embeddings missing)"
+            )
+            return _MethodRun(name, status, [], {})
         qid = int(q["id"])
         hits_by_qid[qid] = hits
         cases.append(

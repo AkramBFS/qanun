@@ -21,19 +21,11 @@ def test_version_manager_signatures_and_stub_errors(tmp_path: Path) -> None:
     vm = VersionManager(tmp_path / "fake.sqlite")
     assert vm.db_path == tmp_path / "fake.sqlite"
 
-    for call in (
-        lambda: vm.as_of("fake-law#1"),
-        lambda: vm.list_versions("fake-law#1"),
-        lambda: vm.versions_in_force("2025-01-01"),
-        lambda: vm.diff(1, 2),
-        lambda: vm.apply_relation(1),
-    ):
-        with pytest.raises(NotImplementedError, match="Anas"):
-            call()
+    with pytest.raises(FileNotFoundError):
+        vm.apply_relation(1)
 
 
 def test_amendment_parser_signature_and_stub_error() -> None:
     """Verify parse_amendment_text parameter names and Anas NotImplementedError stub."""
     assert_params(parse_amendment_text, ["text", "target_ref_key", "default_effective_date"])
-    with pytest.raises(NotImplementedError, match="Anas"):
-        parse_amendment_text("fake text", target_ref_key="fake-law")
+    assert parse_amendment_text("fake text", target_ref_key="fake-law") == []
