@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Icon } from '../primitives/Icons'
 import { RankDot, EntityChip, JuriCard } from '../primitives/Primitives'
-import { useLocale } from '../../i18n'
+import { useLocale, textDirection } from '../../i18n'
 import { formatRefKeyLabel, parseArticleRef } from '../../api/client'
 
 function formatArticleHeading(ref) {
@@ -19,6 +19,7 @@ function formatArticleHeading(ref) {
 // @tests   frontend/tests/TurnOutcomes.test.jsx
 // @demo    npm run dev
 export function ClarificationCard({
+  language,
   clarification,
   clarificationQuestion,
   onSubmitClarification,
@@ -65,7 +66,11 @@ export function ClarificationCard({
       footer={<span>{t('clarify.footer')}</span>}
     >
       <form onSubmit={handleContinue} className="space-y-4">
-        <p className="text-[15px] leading-[23px] text-[var(--text-1)] font-medium">
+        <p
+          dir={language ? textDirection(language) : 'auto'}
+          lang={language || undefined}
+          className="text-[15px] leading-[23px] text-[var(--text-1)] font-medium"
+        >
           {questionText}
         </p>
 
@@ -138,6 +143,7 @@ export function ClarificationCard({
             <div className="input-shell rounded-[8px] bg-[var(--sunken)] p-2.5">
               <textarea
                 rows={2}
+                dir="auto"
                 value={freeTextValue}
                 onChange={(e) => setFreeTextValue(e.target.value)}
                 placeholder={t('clarify.replyPlaceholder')}
@@ -201,6 +207,8 @@ export function RefusalCard({
     ''
   const closest = answer?.closest_articles || refusal?.closest_articles || []
   const headlineText = answer?.short_answer || t('refusal.headline')
+  const answerLang = answer?.language || null
+  const answerDir = answerLang ? textDirection(answerLang) : 'ltr'
 
   if (!answer && !refusal) return null
 
@@ -220,12 +228,21 @@ export function RefusalCard({
           )}
         </div>
 
-        <h3 className="font-serif-law text-[22px] leading-[30px] text-[var(--text-1)]">
+        <h3
+          dir={answer?.short_answer ? answerDir : undefined}
+          lang={answer?.short_answer && answerLang ? answerLang : undefined}
+          className="font-serif-law text-[22px] leading-[30px] text-[var(--text-1)]"
+        >
           {headlineText}
         </h3>
 
         {explanationText && explanationText !== headlineText && (
-          <p className="text-[14px] leading-[22px] text-[var(--text-2)]">
+          <p
+            dir={answerDir}
+            lang={answerLang || undefined}
+            data-testid="refusal-explanation"
+            className="text-[14px] leading-[22px] text-[var(--text-2)]"
+          >
             {explanationText}
           </p>
         )}
@@ -255,6 +272,7 @@ export function RefusalCard({
                 art.language === 'ar'
                   ? 'AR'
                   : t('common.sourceTextFr')
+              const artDir = textDirection(art.language || 'fr')
 
               return (
                 <div
@@ -264,9 +282,9 @@ export function RefusalCard({
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2 flex-wrap">
                       <RankDot rank={art.norm_rank ?? art.rank ?? 2} />
-                      <span className="font-medium text-[13px] text-[var(--text-1)]">
+                      <bdi dir="ltr" className="font-medium text-[13px] text-[var(--text-1)]">
                         {textLabel}
-                      </span>
+                      </bdi>
                       <EntityChip
                         variant="article"
                         label={articleNum}
@@ -293,7 +311,11 @@ export function RefusalCard({
                   </div>
 
                   {snippet && (
-                    <p className="font-serif-law text-[14px] text-[var(--text-2)]">
+                    <p
+                      dir={artDir}
+                      lang={art.language || 'fr'}
+                      className="font-serif-law text-[14px] text-[var(--text-2)]"
+                    >
                       «&nbsp;{snippet}&nbsp;»
                     </p>
                   )}
@@ -339,7 +361,13 @@ export function RefusalCard({
 // @feature F4.3  RetrievalOnlyTurn - amber fallback listing retrieved articles when LLM quota is exhausted (E12)
 // @tests   frontend/tests/TurnOutcomes.test.jsx
 // @demo    npm run dev
-export function RetrievalOnlyTurn({ articles = [], onOpenCitation, onRetry }) {
+export function RetrievalOnlyTurn({
+  articles = [],
+  language,
+  explanation,
+  onOpenCitation,
+  onRetry,
+}) {
   /**
    * Display raw retrieved articles without generative drafting when the backend enters E12 retrieval-only mode.
    *
@@ -347,6 +375,7 @@ export function RetrievalOnlyTurn({ articles = [], onOpenCitation, onRetry }) {
    *   <RetrievalOnlyTurn articles={answer.retrieved} onOpenCitation={openCitation} onRetry={retryAsk} />
    */
   const { t, pick, formatText } = useLocale()
+  const noticeDir = language ? textDirection(language) : 'ltr'
 
   return (
     <div className="space-y-3">
@@ -366,6 +395,17 @@ export function RetrievalOnlyTurn({ articles = [], onOpenCitation, onRetry }) {
         )}
       </div>
 
+      {explanation && (
+        <p
+          dir={noticeDir}
+          lang={language || undefined}
+          data-testid="retrieval-only-explanation"
+          className="text-[14px] leading-[22px] text-[var(--text-2)]"
+        >
+          {explanation}
+        </p>
+      )}
+
       {articles.length === 0 ? (
         <div className="rounded-[10px] bg-[var(--raised)] border border-[var(--hairline)] p-4 text-[13.5px] text-[var(--text-3)]">
           {t('retrievalOnly.empty')}
@@ -380,6 +420,7 @@ export function RetrievalOnlyTurn({ articles = [], onOpenCitation, onRetry }) {
             const chipLabel = parsed.articleLabel || `art. ${art.number || ''}`
             const targetRef = art.ref || art.id
             const snippet = art.snippet || art.versions?.[art.versions.length - 1]?.supporting_sentence || ''
+            const artDir = textDirection(art.language || 'fr')
 
             return (
               <div
@@ -389,9 +430,9 @@ export function RetrievalOnlyTurn({ articles = [], onOpenCitation, onRetry }) {
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2 flex-wrap">
                     <RankDot rank={art.norm_rank ?? art.rank ?? 2} />
-                    <span className="font-medium text-[13.5px] text-[var(--text-1)]">
+                    <bdi dir="ltr" className="font-medium text-[13.5px] text-[var(--text-1)]">
                       {textLabel}
-                    </span>
+                    </bdi>
                     <EntityChip
                       variant="article"
                       label={chipLabel}
@@ -417,7 +458,11 @@ export function RetrievalOnlyTurn({ articles = [], onOpenCitation, onRetry }) {
                   </button>
                 </div>
                 {snippet && (
-                  <p className="font-serif-law text-[15px] leading-[24px] text-[var(--text-1)]">
+                  <p
+                    dir={artDir}
+                    lang={art.language || 'fr'}
+                    className="font-serif-law text-[15px] leading-[24px] text-[var(--text-1)]"
+                  >
                     «&nbsp;{snippet}&nbsp;»
                   </p>
                 )}

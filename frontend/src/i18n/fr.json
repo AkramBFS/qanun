@@ -849,5 +849,15 @@
   "eval.colRetrievedRefs": "Références retrouvées",
   "eval.colAnswerStatus": "Statut réponse",
   "eval.colScore": "Score",
-  "eval.llmCallsCount": "{count} appel(s) LLM"
+  "eval.llmCallsCount": "{count} appel(s) LLM",
+  "worklog.langSection": "LANGUE ET REQUÊTE DE RECHERCHE",
+  "worklog.schemaLanguage": "Langue de réponse",
+  "worklog.questionLanguage": "Langue de la question",
+  "worklog.searchQueryFr": "Requête de recherche française",
+  "worklog.queryTranslated": "Traduite",
+  "worklog.queryTranslatedYes": "Oui (requête française)",
+  "worklog.queryTranslatedNo": "Non (question d'origine)",
+  "worklog.queryCache": "Cache requête",
+  "worklog.queryFallback": "Repli",
+  "worklog.queryFallbackActive": "Question d'origine (repli hors-ligne)"
 }

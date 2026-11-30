@@ -112,4 +112,120 @@ describe('WorkLog & StageDetailInline (F6.5)', () => {
     fireEvent.click(screen.getAllByText(/#1 loi-90-11#39/)[0])
     expect(onOpenCitation).toHaveBeenCalledWith('loi-90-11#39')
   })
+
+  it('displays answer schema language, French search query, translation/cache flags, and fallback state', () => {
+    const multilingualAnswer = {
+      ...sampleAnswer,
+      language: 'en',
+      stages: [
+        {
+          stage: 'Q0',
+          name: 'Normalize',
+          feature: 'F5.1',
+          status: 'ok',
+          duration_ms: 1,
+          summary: 'ok',
+          data: { language: 'en' },
+        },
+        {
+          stage: 'Q1',
+          name: 'Query analysis',
+          feature: 'F5.1',
+          status: 'ok',
+          duration_ms: 95,
+          summary: 'analyzed',
+          llm_calls: 0,
+          cached_calls: 1,
+          data: {
+            question_language: 'en',
+            reply_language: 'en',
+            search_query_fr: 'conge annuel paye',
+            cache_hit: true,
+            model_name: 'openai/gpt-oss-120b',
+            prompt_file: 'query_analysis.v2.txt',
+          },
+        },
+        {
+          stage: 'Q3',
+          name: 'Hybrid search',
+          feature: 'F4.3',
+          status: 'ok',
+          duration_ms: 30,
+          summary: '1 candidate',
+          data: {
+            search_query: 'conge annuel paye',
+            translated: true,
+            translation_cached: true,
+            translation_fallback: false,
+          },
+        },
+      ],
+    }
+
+    const workLog = stagesToWorkLog(multilingualAnswer.stages, multilingualAnswer)
+    expect(workLog.language_info.answer_language).toBe('en')
+    expect(workLog.language_info.search_query).toBe('conge annuel paye')
+    expect(workLog.language_info.translated).toBe(true)
+    expect(workLog.language_info.translation_cached).toBe(true)
+
+    render(
+      <LocaleProvider defaultLocale="en">
+        <WorkLog
+          workLog={workLog}
+          expanded={true}
+          onToggleExpand={vi.fn()}
+          selectedStageId="Q1"
+          onSelectStage={vi.fn()}
+          onOpenCitation={vi.fn()}
+        />
+      </LocaleProvider>
+    )
+
+    const panel = screen.getByTestId('worklog-language-info')
+    expect(panel).toHaveTextContent('en')
+    expect(panel).toHaveTextContent('conge annuel paye')
+    expect(panel).toHaveTextContent('Yes (French query)')
+    expect(panel).toHaveTextContent('hit')
+  })
+
+  it('displays fallback reason when LLM translation is unavailable', () => {
+    const fallbackAnswer = {
+      ...sampleAnswer,
+      language: 'es',
+      stages: [
+        {
+          stage: 'Q3',
+          name: 'Hybrid search',
+          feature: 'F4.3',
+          status: 'ok',
+          duration_ms: 20,
+          summary: '1 candidate',
+          data: {
+            search_query: 'cuantos dias de vacaciones anuales',
+            translated: false,
+            translation_cached: false,
+            translation_fallback: true,
+            translation_fallback_reason: 'llm_unavailable',
+          },
+        },
+      ],
+    }
+    const workLog = stagesToWorkLog(fallbackAnswer.stages, fallbackAnswer)
+    render(
+      <LocaleProvider defaultLocale="en">
+        <WorkLog
+          workLog={workLog}
+          expanded={true}
+          onToggleExpand={vi.fn()}
+          selectedStageId={null}
+          onSelectStage={vi.fn()}
+          onOpenCitation={vi.fn()}
+        />
+      </LocaleProvider>
+    )
+    const panel = screen.getByTestId('worklog-language-info')
+    expect(panel).toHaveTextContent('es')
+    expect(panel).toHaveTextContent('No (original question)')
+    expect(panel).toHaveTextContent('llm_unavailable')
+  })
 })

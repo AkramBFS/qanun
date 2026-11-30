@@ -9,7 +9,7 @@ import {
   LoadingState,
   ErrorState,
 } from '../primitives/Primitives'
-import { useLocale } from '../../i18n'
+import { useLocale, textDirection } from '../../i18n'
 import {
   formatRefKeyLabel,
   getArticleDetail,
@@ -235,7 +235,11 @@ export function CitationTab({
       )}
 
       {/* Article Body */}
-      <div className="space-y-3 py-1">
+      <div
+        dir={textDirection(currentVersion.language)}
+        lang={currentVersion.language || 'fr'}
+        className="space-y-3 py-1"
+      >
         {paragraphs.map((para, idx) => {
           const hasHighlight =
             article.highlightQuote && para.includes(article.highlightQuote.trim())
@@ -701,7 +705,11 @@ export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
             )}
           </div>
 
-          <div className="space-y-2.5 pt-1">
+          <div
+            dir={textDirection(matchedVer.language)}
+            lang={matchedVer.language || 'fr'}
+            className="space-y-2.5 pt-1"
+          >
             {matchedParagraphs.map((p, i) => (
               <p key={i} className="font-serif-law text-[16px] leading-[26px] text-[var(--text-1)]">
                 {p}

@@ -968,6 +968,8 @@ function HomeWorkspace() {
                             {turn.outcome === 'retrieval_only' ? (
                               <RetrievalOnlyTurn
                                 articles={turn.rawAnswer?.retrieved || []}
+                                language={turn.rawAnswer?.language}
+                                explanation={turn.rawAnswer?.explanation}
                                 onOpenCitation={(ref, versionId) =>
                                   handleOpenPaneTab('citation', { ref, versionId })
                                 }
@@ -978,6 +980,7 @@ function HomeWorkspace() {
                             ) : turn.outcome === 'clarifying' ? (
                               /* Outcome 2: Clarifying question (E17) */
                               <ClarificationCard
+                                language={turn.rawAnswer?.language}
                                 clarificationQuestion={
                                   turn.rawAnswer?.clarification_question
                                 }

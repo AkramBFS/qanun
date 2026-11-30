@@ -439,6 +439,8 @@ export function ConfidenceMeter({
   capReason = '',
   signals = [],
   limits = [],
+  limitsDir = 'ltr',
+  limitsLang,
 }) {
   const { t, pick, formatText } = useLocale()
   const [openWhy, setOpenWhy] = useState(false)
@@ -528,11 +530,11 @@ export function ConfidenceMeter({
           <div className="text-[12px] font-medium text-[var(--text-2)]">
             {t('confidence.limitsHeading')}
           </div>
-          <ul className="space-y-1">
+          <ul dir={limitsDir} lang={limitsLang} className="space-y-1">
             {limits.map((lim, idx) => (
               <li key={idx} className="flex items-start gap-2 text-[13.5px] text-[var(--text-2)]">
                 <span className="text-[var(--text-3)] select-none">—</span>
-                <span>{formatText(pick(lim))}</span>
+                <span>{limitsLang === 'fr' ? formatText(pick(lim)) : pick(lim)}</span>
               </li>
             ))}
           </ul>

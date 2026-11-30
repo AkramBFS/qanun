@@ -292,6 +292,7 @@ export function Composer({
         <textarea
           ref={textareaRef}
           rows={2}
+          dir="auto"
           disabled={disabled}
           value={value}
           onChange={handleTextChange}
@@ -754,7 +755,10 @@ export function AskSurface({
             >
               {/* Plain heading-weight question block at top of run (Sec. 6.1) */}
               <header className="group/user pb-3 border-b border-[var(--hairline)] space-y-2">
-                <h2 className="font-serif-law text-[22px] sm:text-[24px] leading-[31px] font-medium text-[var(--text-1)]">
+                <h2
+                  dir="auto"
+                  className="font-serif-law text-[22px] sm:text-[24px] leading-[31px] font-medium text-[var(--text-1)]"
+                >
                   {promptText}
                 </h2>
 
@@ -802,7 +806,10 @@ export function AskSurface({
         {isRunning && pendingQuestion && (
           <article className="space-y-4 scroll-mt-6" aria-busy="true">
             <header className="pb-3 border-b border-[var(--hairline)] space-y-2">
-              <h2 className="font-serif-law text-[22px] sm:text-[24px] leading-[31px] font-medium text-[var(--text-1)]">
+              <h2
+                dir="auto"
+                className="font-serif-law text-[22px] sm:text-[24px] leading-[31px] font-medium text-[var(--text-1)]"
+              >
                 {pendingQuestion}
               </h2>
             </header>
