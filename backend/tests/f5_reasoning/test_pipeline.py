@@ -1059,12 +1059,12 @@ def test_pipeline_emits_b002_telemetry_on_q1_and_q6_and_aggregates_retry(
     q6 = next(t for t in first.stages if t.stage == "Q6")
     assert q1.data["model_name"] == FAKE_MODEL_NAME
     assert q1.data["cache_hit"] is False
-    assert q1.data["prompt_file"] == "prompts/query_analysis.v1.txt"
+    assert q1.data["prompt_file"] == "prompts/query_analysis.v2.txt"
     assert q1.data["schema_name"] == "Analysis"
     assert q1.data["repair_attempts"] == 0
     assert q6.data["model_name"] == FAKE_MODEL_NAME
     assert q6.data["cache_hit"] is False
-    assert q6.data["prompt_file"] == "prompts/answer_generation.v1.txt"
+    assert q6.data["prompt_file"] == "prompts/answer_generation.v2.txt"
     assert q6.data["schema_name"] == "GeneratedAnswer"
     assert q6.data["repair_attempts"] == 1
 
@@ -1078,3 +1078,179 @@ def test_pipeline_emits_b002_telemetry_on_q1_and_q6_and_aggregates_retry(
     assert merged.data["repair_attempts"] == 2
     assert merged.data["cache_hit"] is False
     assert merged.data["schema_name"] == "GeneratedAnswer"
+
+
+def test_pipeline_stateless_multilingual_turns_en_ar_fr_and_precedence(tmp_path: Path) -> None:
+    """Stateless EN -> AR -> FR turns, non-corpus translation, and reply-language precedence."""
+    db = tmp_path / "fr_only.sqlite"
+    db_init(db)
+    conn = connect(db)
+    try:
+        src = get_or_create_source(conn, name="fake-src")
+        doc = insert_source_document(
+            conn,
+            source_id=src,
+            kind="jo_issue",
+            title="FR doc",
+            language="fr",
+            url=None,
+            local_path=None,
+            sha256="a" * 64,
+            extraction_method="text_layer",
+            page_count=1,
+        )
+        tid = insert_legal_text(
+            conn, ref_key="fake-fr", source_document_id=doc, kind="loi", norm_rank=2
+        )
+        aid = insert_article(
+            conn,
+            legal_text_id=tid,
+            unit_id=None,
+            number="1",
+            base_number=1,
+            sub_number=None,
+            suffix=None,
+            order_idx=1,
+        )
+        insert_article_version(
+            conn,
+            article_id=aid,
+            content="Le travailleur bénéficie du zorbax légal.",
+            paragraphs=["Le travailleur bénéficie du zorbax légal."],
+            valid_from="2020-01-01",
+        )
+        rebuild_fts(conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+    class _DynamicAnalyzer(QueryAnalyzer):
+        def analyze(self, question: str, *, today: str) -> Analysis:
+            _ = today
+            low = question.lower()
+            if "answer in spanish" in low:
+                return Analysis(
+                    question_language="en",
+                    reply_language="es",
+                    search_query_fr="zorbax",
+                    in_scope=True,
+                    difficulty="direct",
+                )
+            if "what is" in low:
+                return Analysis(
+                    question_language="en",
+                    search_query_fr="zorbax",
+                    in_scope=True,
+                    difficulty="direct",
+                )
+            if "ما هي" in question or "wach" in low:
+                return Analysis(
+                    question_language="ar",
+                    search_query_fr="zorbax",
+                    in_scope=True,
+                    difficulty="direct",
+                )
+            return Analysis(
+                question_language="fr",
+                search_query_fr="autre terme",
+                in_scope=True,
+                difficulty="direct",
+            )
+
+    seen_gen_langs: list[tuple[str, str, str | None]] = []
+
+    class _EchoGenerator(AnswerGenerator):
+        def generate(self, question, analysis, articles, *, trace=None, failures=()):
+            _ = articles, trace, failures
+            seen_gen_langs.append((question, analysis.question_language, analysis.reply_language))
+            return GeneratedAnswer(
+                short_answer="S1.",
+                explanation="",
+                claims=[Claim(sentence="S1.", ref="fake-fr#1", quote="zorbax légal")],
+            )
+
+    gw = LLMGateway(FakeBackend(), db_path=db)
+    pipe = _make_pipe(
+        db,
+        gateway=gw,
+        retriever=Bm25Retriever(db),
+        analyzer=_DynamicAnalyzer(gw),
+        generator=_EchoGenerator(gw),
+        verifier=_FakeVerifier(db, [VerificationReport(passed=True)]),
+    )
+
+    # Turn 1: English -> translated to French 'zorbax' for retrieval, original question kept.
+    ans_en = pipe.run(AskRequest(question="What is the legal rule?"))
+    q3_en = next(s for s in ans_en.stages if s.stage == "Q3")
+    assert ans_en.status == "answered" and ans_en.language == "en"
+    assert ans_en.question == "What is the legal rule?"
+    assert q3_en.data["translated"] is True and q3_en.data["search_query"] == "zorbax"
+    assert "Information only, not legal advice." in ans_en.limitations
+
+    # Turn 2: Arabic on French-only corpus -> translated, reply in Arabic (no EN leakage).
+    ans_ar = pipe.run(AskRequest(question="ما هي قاعدة فترة التجربة؟"))
+    q3_ar = next(s for s in ans_ar.stages if s.stage == "Q3")
+    assert ans_ar.status == "answered" and ans_ar.language == "ar"
+    assert q3_ar.data["translated"] is True and q3_ar.data["search_query"] == "zorbax"
+    assert "هذه معلومات وليست استشارة قانونية." in ans_ar.limitations
+
+    # Turn 3: French always uses raw question (never translated).
+    ans_fr = pipe.run(AskRequest(question="Quelle règle sur le zorbax ?"))
+    q3_fr = next(s for s in ans_fr.stages if s.stage == "Q3")
+    assert ans_fr.status == "answered" and ans_fr.language == "fr"
+    assert q3_fr.data["translated"] is False
+    assert q3_fr.data["search_query"] == "Quelle règle sur le zorbax ?"
+
+    # Turn 4: Arabizi mixed message -> detected 'ar', translated.
+    ans_arabizi = pipe.run(AskRequest(question="wach 3andi 7a9 f zorbax?"))
+    assert ans_arabizi.status == "answered" and ans_arabizi.language == "ar"
+
+    # Turn 5: In-message reply language override ('en' question -> 'es' reply).
+    ans_es = pipe.run(AskRequest(question="What is the rule? Answer in Spanish."))
+    q1_es = next(s for s in ans_es.stages if s.stage == "Q1")
+    assert ans_es.language == "es" and q1_es.data["question_language"] == "en"
+    assert q1_es.data["reply_language"] == "es"
+
+    # Turn 6: Explicit request.language ('de') beats question_language and reply_language.
+    ans_de = pipe.run(AskRequest(question="What is the rule? Answer in Spanish.", language="de"))
+    q3_de = next(s for s in ans_de.stages if s.stage == "Q3")
+    assert ans_de.language == "de" and q3_de.data["translated"] is True
+    assert seen_gen_langs[-1] == ("What is the rule? Answer in Spanish.", "en", "de")
+
+
+def test_pipeline_multilingual_refusal_invariance_and_llm_unavailable_fallback(
+    fake_db: Path,
+) -> None:
+    """Out-of-scope stays refused after translation; LLM outage uses offline guess and raw query."""
+    gw = LLMGateway(FakeBackend(), db_path=fake_db)
+    oos_en = Analysis(
+        question_language="en",
+        search_query_fr="zorbax",
+        in_scope=False,
+        difficulty="out_of_scope",
+    )
+    pipe_oos = _make_pipe(fake_db, gateway=gw, analyzer=_FakeAnalyzer(gw, oos_en))
+    ref = pipe_oos.run(AskRequest(question="What is the tax rate in France?"))
+    assert ref.status == "refused" and ref.refusal_reason == "out_of_scope"
+    assert ref.language == "en"
+    assert "outside the scope" in ref.explanation.lower()
+
+    class _QuotaAnalyzer(QueryAnalyzer):
+        def analyze(self, question: str, *, today: str) -> Analysis:
+            _ = question, today
+            raise QuotaExhausted("quota reached")
+
+    pipe_down = _make_pipe(
+        fake_db,
+        gateway=gw,
+        analyzer=_QuotaAnalyzer(gw),
+        generator=_FakeGenerator(gw, [QuotaExhausted("quota reached")]),
+    )
+    fb = pipe_down.run(AskRequest(question="What is the maximum probation period under labor law?"))
+    q1 = next(s for s in fb.stages if s.stage == "Q1")
+    q3 = next(s for s in fb.stages if s.stage == "Q3")
+    assert fb.status in ("retrieval_only", "refused")
+    assert fb.language == "en"
+    assert q1.data["language_fallback"] is True
+    assert q3.data["translated"] is False and q3.data["translation_fallback"] is True
+    assert q3.data["search_query"] == "What is the maximum probation period under labor law?"

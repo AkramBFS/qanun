@@ -849,5 +849,15 @@
   "eval.colRetrievedRefs": "Retrieved refs",
   "eval.colAnswerStatus": "Answer status",
   "eval.colScore": "Score",
-  "eval.llmCallsCount": "{count} LLM call(s)"
+  "eval.llmCallsCount": "{count} LLM call(s)",
+  "worklog.langSection": "LANGUAGE & SEARCH QUERY",
+  "worklog.schemaLanguage": "Answer language",
+  "worklog.questionLanguage": "Question language",
+  "worklog.searchQueryFr": "French search query",
+  "worklog.queryTranslated": "Translated",
+  "worklog.queryTranslatedYes": "Yes (French query)",
+  "worklog.queryTranslatedNo": "No (original question)",
+  "worklog.queryCache": "Query cache",
+  "worklog.queryFallback": "Fallback",
+  "worklog.queryFallbackActive": "Original question (offline fallback)"
 }

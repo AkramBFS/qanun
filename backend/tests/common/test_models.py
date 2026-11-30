@@ -522,3 +522,69 @@ def test_answer_populated_lists_round_trip() -> None:
     )
     rebuilt = Answer.model_validate_json(answer.model_dump_json())
     assert rebuilt == answer
+
+
+def test_multilingual_language_codes_and_groq_schema_simplicity() -> None:
+    """User/QA models accept arbitrary normalized ISO codes while Analysis schema stays simple."""
+    from app.common.llm_backends import GroqBackend
+
+    for raw, norm in (
+        ("fr", "fr"),
+        ("ar", "ar"),
+        ("EN", "en"),
+        ("es", "es"),
+        ("he", "he"),
+        ("fa", "fa"),
+        ("ur", "ur"),
+        ("fr_DZ", "fr-dz"),
+        ("zh-hans", "zh-hans"),
+        ("kab", "kab"),
+    ):
+        an = Analysis(
+            question_language=raw,
+            reply_language=raw,
+            search_query_fr="duree periode essai",
+            in_scope=True,
+            difficulty="direct",
+        )
+        assert an.question_language == norm
+        assert an.reply_language == norm
+        assert an.search_query_fr == "duree periode essai"
+        assert AskRequest(question="Fake?", language=raw).language == norm
+        assert (
+            Answer(question="Fake?", language=raw, status="answered", confidence="high").language
+            == norm
+        )
+        assert (
+            EvalQuestion(external_id="Q1", question="Fake?", language=raw, level="direct").language
+            == norm
+        )
+
+    assert AskRequest(question="Fake?").language is None
+
+    for bad in ("", "   ", "123", "x", "english", "fr/ar", "not a lang"):
+        with pytest.raises(ValidationError):
+            Analysis(question_language=bad, in_scope=True, difficulty="direct")
+        with pytest.raises(ValidationError):
+            AskRequest(question="Fake?", language=bad)
+        with pytest.raises(ValidationError):
+            Answer(question="Fake?", language=bad, status="answered", confidence="high")
+        with pytest.raises(ValidationError):
+            EvalQuestion(external_id="Q1", question="Fake?", language=bad, level="direct")
+
+    # Corpus views still stay restricted to official JORADP editions ('fr' or 'ar').
+    base_view = dict(dict(MINIMAL_MODEL_CASES)[ArticleVersionView])
+    base_view["language"] = "en"
+    with pytest.raises(ValidationError):
+        ArticleVersionView(**base_view)
+
+    # Rule B: JSON Schema sent to Groq must stay compact and omit regex 'pattern' constraints.
+    schema = Analysis.model_json_schema()
+    compact = json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
+    assert len(compact) <= 2500
+    assert '"pattern"' not in compact
+    assert schema["properties"]["question_language"]["type"] == "string"
+    assert schema["properties"]["search_query_fr"]["type"] == "string"
+    fmt = GroqBackend("k", "m", http_post=lambda *a, **kw: None)._response_format(Analysis)
+    assert fmt["type"] == "json_schema"
+    assert fmt["json_schema"]["schema"] == schema

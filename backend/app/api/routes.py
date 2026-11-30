@@ -79,6 +79,14 @@ _PUBLIC_STAGE_DATA_KEYS = frozenset(
         "repair_attempts",
         "personal_data_warning",
         "personal_data_categories",
+        "question_language",
+        "reply_language",
+        "language_fallback",
+        "search_query",
+        "translated",
+        "translation_cached",
+        "translation_fallback",
+        "translation_fallback_reason",
     }
 )
 

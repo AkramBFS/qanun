@@ -2,7 +2,7 @@
 
 from typing import Protocol, runtime_checkable
 
-from app.common.models import Language, RetrievedArticle
+from app.common.models import CorpusLanguage, RetrievedArticle
 
 
 # @feature F4.1-F4.3  Retriever - protocol implemented by BM25, dense and hybrid retrievers
@@ -28,7 +28,7 @@ class Retriever(Protocol):
         *,
         as_of: str | None = None,
         k: int = 10,
-        languages: tuple[Language, ...] | None = None,
+        languages: tuple[CorpusLanguage, ...] | None = None,
     ) -> list[RetrievedArticle]:
         """Return ranked RetrievedArticle results matching query.
 

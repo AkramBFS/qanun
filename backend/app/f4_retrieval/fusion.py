@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from app.common.models import Language, RetrievedArticle
+from app.common.models import CorpusLanguage, RetrievedArticle
 from app.f4_retrieval.dense import EmbedderUnavailable, EmbeddingsMissing
 from app.f4_retrieval.retriever import Retriever
 
@@ -74,7 +74,7 @@ class HybridRetriever:
         *,
         as_of: str | None,
         k_each: int,
-        languages: tuple[Language, ...] | None,
+        languages: tuple[CorpusLanguage, ...] | None,
     ) -> list[tuple[str, list[RetrievedArticle]]]:
         """Run each child retriever, skipping EmbeddingsMissing and EmbedderUnavailable."""
         collected: list[tuple[str, list[RetrievedArticle]]] = []
@@ -132,7 +132,7 @@ class HybridRetriever:
         *,
         as_of: str | None = None,
         k: int = 10,
-        languages: tuple[Language, ...] | None = None,
+        languages: tuple[CorpusLanguage, ...] | None = None,
     ) -> list[RetrievedArticle]:
         """Search all child retrievers with min(100, k * 3) and merge via rrf_fuse.
 

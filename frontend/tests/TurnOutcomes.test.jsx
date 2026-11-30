@@ -101,4 +101,73 @@ describe('TurnOutcomes (F5.4, F5.6, F4.3, F6.1)', () => {
     fireEvent.click(screen.getByText('Retry'))
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
+
+  it('applies RTL direction to Arabic refusal, clarification, and retrieval-only prose while keeping French snippets LTR', () => {
+    const { container } = render(
+      <LocaleProvider defaultLocale="fr">
+        <div>
+          <RefusalCard
+            answer={{
+              language: 'ar',
+              short_answer: 'هذا السؤال خارج نطاق قانون العمل الجزائري.',
+              explanation: 'النصوص المتوفرة تغطي قانون 90-11 فقط.',
+              refusal_reason: 'out_of_scope_domain',
+              closest_articles: [
+                {
+                  ref: 'loi-90-11#1',
+                  version_id: 1,
+                  norm_rank: 2,
+                  score: 0.25,
+                  language: 'fr',
+                  snippet: 'La présente loi régit les relations de travail.',
+                },
+              ],
+            }}
+            onOpenCitation={vi.fn()}
+            onReformulate={vi.fn()}
+          />
+          <RetrievalOnlyTurn
+            language="ar"
+            explanation="خدمة التوليد غير متاحة حالياً."
+            articles={[
+              {
+                ref: 'loi-90-11#39',
+                version_id: 14,
+                norm_rank: 2,
+                language: 'fr',
+                found_by: ['bm25'],
+                snippet: 'Tout travailleur a droit à un congé annuel.',
+              },
+            ]}
+            onOpenCitation={vi.fn()}
+            onRetry={vi.fn()}
+          />
+          <ClarificationCard
+            language="he"
+            clarificationQuestion="מהי תקופת הוותק של העובד?"
+            onSubmitClarification={vi.fn()}
+          />
+        </div>
+      </LocaleProvider>
+    )
+
+    const refusalTitle = screen.getByText('هذا السؤال خارج نطاق قانون العمل الجزائري.')
+    expect(refusalTitle).toHaveAttribute('dir', 'rtl')
+    expect(refusalTitle).toHaveAttribute('lang', 'ar')
+
+    const refusalEl = screen.getByTestId('refusal-explanation')
+    expect(refusalEl).toHaveAttribute('dir', 'rtl')
+    expect(refusalEl).toHaveAttribute('lang', 'ar')
+
+    const retrievalEl = screen.getByTestId('retrieval-only-explanation')
+    expect(retrievalEl).toHaveAttribute('dir', 'rtl')
+    expect(retrievalEl).toHaveAttribute('lang', 'ar')
+
+    const clarificationP = screen.getByText('מהי תקופת הוותק של העובד?')
+    expect(clarificationP).toHaveAttribute('dir', 'rtl')
+    expect(clarificationP).toHaveAttribute('lang', 'he')
+
+    const frSnippets = container.querySelectorAll('p[dir="ltr"][lang="fr"]')
+    expect(frSnippets.length).toBeGreaterThanOrEqual(2)
+  })
 })

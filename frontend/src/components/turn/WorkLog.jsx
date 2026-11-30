@@ -94,6 +94,75 @@ export function WorkLog({
       {/* Expanded inline pipeline steps */}
       {(expanded || isRunning) && (
         <div className="mt-2 ps-3.5 border-s border-[var(--hairline)] space-y-3">
+          {/* Schema language, French search query, cache, and fallback trace */}
+          {workLog.language_info &&
+            (workLog.language_info.answer_language ||
+              workLog.language_info.search_query ||
+              workLog.language_info.translation_fallback) && (
+              <div
+                data-testid="worklog-language-info"
+                className="p-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] text-[12px] space-y-1.5"
+              >
+                <div className="small-caps-label">{t('worklog.langSection')}</div>
+                <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[var(--text-2)]">
+                  {workLog.language_info.answer_language && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)]">
+                      <span>{t('worklog.schemaLanguage')}:</span>
+                      <code className="font-mono-code text-[var(--text-1)]">
+                        {workLog.language_info.answer_language}
+                      </code>
+                    </span>
+                  )}
+                  {workLog.language_info.question_language &&
+                    workLog.language_info.question_language !==
+                      workLog.language_info.answer_language && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)]">
+                        <span>{t('worklog.questionLanguage')}:</span>
+                        <code className="font-mono-code text-[var(--text-1)]">
+                          {workLog.language_info.question_language}
+                        </code>
+                      </span>
+                    )}
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)]">
+                    <span>{t('worklog.queryTranslated')}:</span>
+                    <code className="font-mono-code text-[var(--text-1)]">
+                      {workLog.language_info.translated
+                        ? t('worklog.queryTranslatedYes')
+                        : t('worklog.queryTranslatedNo')}
+                    </code>
+                  </span>
+                  {workLog.language_info.translation_cached !== null &&
+                    workLog.language_info.translation_cached !== undefined && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)]">
+                        <span>{t('worklog.queryCache')}:</span>
+                        <code className="font-mono-code text-[var(--text-1)]">
+                          {workLog.language_info.translation_cached
+                            ? t('worklog.telemetryCacheHit')
+                            : t('worklog.telemetryCacheMiss')}
+                        </code>
+                      </span>
+                    )}
+                  {workLog.language_info.translation_fallback && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--ambre-wash)] border border-[var(--ambre-border)] text-[var(--ambre)]">
+                      <span>{t('worklog.queryFallback')}:</span>
+                      <span className="font-mono-code font-medium">
+                        {workLog.language_info.translation_fallback_reason ||
+                          t('worklog.queryFallbackActive')}
+                      </span>
+                    </span>
+                  )}
+                </div>
+                {workLog.language_info.search_query && (
+                  <div className="text-[12px] text-[var(--text-2)] flex items-baseline gap-1.5 flex-wrap">
+                    <span className="text-[var(--text-3)]">{t('worklog.searchQueryFr')}:</span>
+                    <bdi dir="ltr" className="font-mono-code text-[var(--text-1)]">
+                      {workLog.language_info.search_query}
+                    </bdi>
+                  </div>
+                )}
+              </div>
+            )}
+
           {/* Proportional latency distribution strip (Q0 -> Q8) */}
           {allStages.length > 0 && (
             <div className="space-y-1 pt-0.5">
@@ -369,8 +438,30 @@ export function StageDetailInline({ stage, onOpenCitation }) {
       )}
 
       {/* Q1 Query Analysis key-value grid from real stage data */}
-      {stage.id === 'Q1' && (data.question_type || data.concepts || data.keywords || data.in_scope !== undefined) && (
+      {stage.id === 'Q1' &&
+        (data.question_type ||
+          data.concepts ||
+          data.keywords ||
+          data.in_scope !== undefined ||
+          data.question_language ||
+          data.search_query_fr) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[var(--hairline)] text-[12px]">
+          {data.question_language && (
+            <div>
+              <span className="text-[var(--text-3)]">{t('worklog.questionLanguage')}: </span>
+              <code className="font-mono-code font-medium text-[var(--text-1)]">
+                {String(data.question_language)}
+              </code>
+            </div>
+          )}
+          {data.search_query_fr && (
+            <div>
+              <span className="text-[var(--text-3)]">{t('worklog.searchQueryFr')}: </span>
+              <bdi dir="ltr" className="font-mono-code font-medium text-[var(--text-1)]">
+                {String(data.search_query_fr)}
+              </bdi>
+            </div>
+          )}
           {data.in_scope !== undefined && (
             <div>
               <span className="text-[var(--text-3)]">{t('worklog.q1InScope')} </span>

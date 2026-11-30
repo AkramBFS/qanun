@@ -13,7 +13,8 @@ from app.f5_reasoning.query_analyzer import QueryAnalyzer
 def main() -> int:
     """Show how code corrects a model that invents a date and a fact."""
     model = {
-        "question_language": "ar",
+        "question_language": "fr",
+        "search_query_fr": "regle contrat CDD",
         "in_scope": True,
         "difficulty": "direct",
         "as_of_date": "1995-07-14",

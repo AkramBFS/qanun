@@ -5,6 +5,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.common.temporal import parse_iso_date
+from app.common.textutil import normalize_language_code
 
 
 # @feature F2.1 ArticleDraft - draft representation of an article extracted from text
@@ -59,7 +60,8 @@ class ArticleDraft(BaseModel):
     flags: list[str] = Field(default_factory=list)
 
 
-Language = Literal["fr", "ar"]
+CorpusLanguage = Literal["fr", "ar"]
+Language = str
 Difficulty = Literal["direct", "combined", "practical", "dated", "out_of_scope"]
 AnswerStatus = Literal["answered", "refused", "needs_clarification", "retrieval_only", "error"]
 Confidence = Literal["high", "medium", "low", "insufficient"]
@@ -78,6 +80,24 @@ def _validate_iso_date(cls: type[BaseModel], value: str | None) -> str | None:
 def _date_validator(*fields: str) -> Any:
     """Attach strict ISO date validation to the named fields on a model."""
     return field_validator(*fields)(classmethod(_validate_iso_date))
+
+
+def _validate_language(cls: type[BaseModel], value: str) -> str:
+    """Validate and normalize a required ISO-639 / BCP-47 language code after parsing."""
+    return normalize_language_code(value)
+
+
+def _validate_optional_language(cls: type[BaseModel], value: str | None) -> str | None:
+    """Validate and normalize an optional ISO-639 / BCP-47 language code after parsing."""
+    if value is None:
+        return None
+    return normalize_language_code(value)
+
+
+def _language_validator(*fields: str, allow_none: bool = False) -> Any:
+    """Attach post-parse ISO-639/BCP-47 language validation without bloating JSON Schema."""
+    fn = _validate_optional_language if allow_none else _validate_language
+    return field_validator(*fields)(classmethod(fn))
 
 
 # @feature X2  Fact - extracted key-value legal fact for LLM query analysis
@@ -112,6 +132,8 @@ class Analysis(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     question_language: Language
+    reply_language: Language | None = None
+    search_query_fr: str = ""
     in_scope: bool
     difficulty: Difficulty
     scope_reason: str = ""
@@ -124,6 +146,8 @@ class Analysis(BaseModel):
     clarification_question: str | None = None
 
     _check_dates = _date_validator("as_of_date")
+    _check_question_language = _language_validator("question_language")
+    _check_reply_language = _language_validator("reply_language", allow_none=True)
 
 
 # @feature X2  Claim - sentence linked to an article reference and verbatim quote
@@ -182,7 +206,7 @@ class ArticleVersionView(BaseModel):
     ref: str
     ref_key: str
     number: str
-    language: Language
+    language: CorpusLanguage
     content: str
     paragraphs: list[str]
     heading_path: list[str]
@@ -226,7 +250,7 @@ class LegalTextView(BaseModel):
     is_stub: bool
     is_consolidated: bool
     snapshot_not_before: str | None
-    language: Language
+    language: CorpusLanguage
 
     _check_dates = _date_validator("date_signed", "snapshot_not_before")
 
@@ -373,7 +397,7 @@ class RetrievedArticle(BaseModel):
 
     version_id: int
     ref: str
-    language: Language
+    language: CorpusLanguage
     rank: int
     score: float
     found_by: list[str]
@@ -422,7 +446,7 @@ class RetrievalResult(BaseModel):
     method: str
     items: list[RetrievedArticle]
     as_of_date: str | None = None
-    languages: list[Language] = Field(default_factory=list)
+    languages: list[CorpusLanguage] = Field(default_factory=list)
     expanded_terms: list[str] = Field(default_factory=list)
     graph_additions: list[RetrievedArticle] = Field(default_factory=list)
     conflicts: list[ConflictNote] = Field(default_factory=list)
@@ -547,7 +571,7 @@ class CitedArticle(BaseModel):
 
     ref: str
     version_id: int
-    language: Language
+    language: CorpusLanguage
     text: str
     valid_from: str | None
     valid_to: str | None
@@ -625,6 +649,7 @@ class AskRequest(BaseModel):
     debug: bool = False
 
     _check_dates = _date_validator("as_of_date")
+    _check_language = _language_validator("language", allow_none=True)
 
     @field_validator("question")
     @classmethod
@@ -672,6 +697,7 @@ class Answer(BaseModel):
     elapsed_ms: int = 0
 
     _check_dates = _date_validator("as_of_date")
+    _check_language = _language_validator("language")
 
 
 # @feature X2  Condition - single symbolic condition inside a RuleCard
@@ -967,6 +993,7 @@ class EvalQuestion(BaseModel):
     notes: str | None = None
 
     _check_dates = _date_validator("as_of_date")
+    _check_language = _language_validator("language")
 
 
 # @feature X2  MetricSummary - aggregate retrieval and answer evaluation metrics

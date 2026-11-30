@@ -34,9 +34,9 @@ from app.common.models import (
     StageTrace,
     VerificationReport,
 )
-from app.common.repository import fetch_version_views
+from app.common.repository import fetch_version_views, list_corpus_languages
 from app.common.temporal import parse_iso_date, today_iso
-from app.common.textutil import detect_language
+from app.common.textutil import detect_language_offline
 from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval.bm25 import Bm25Retriever
 from app.f4_retrieval.dense import DenseRetriever, make_embedder
@@ -46,8 +46,14 @@ from app.f4_retrieval.ontology import OntologyService
 from app.f4_retrieval.retriever import Retriever
 from app.f5_reasoning.composer import AnswerComposer
 from app.f5_reasoning.confidence import ConfidenceScorer
+from app.f5_reasoning.fixed_messages import (
+    FixedMessagesBundle,
+    active_fixed_messages,
+    resolve_fixed_messages,
+    using_fixed_messages,
+)
 from app.f5_reasoning.generator import AnswerGenerator
-from app.f5_reasoning.query_analyzer import QueryAnalyzer
+from app.f5_reasoning.query_analyzer import _DATE_QUESTIONS, QueryAnalyzer
 from app.f5_reasoning.rule_engine import RuleEngine, load_rule_cards
 from app.f5_reasoning.verifier import CitationVerifier
 
@@ -103,12 +109,22 @@ class _RunCtx:
 
     question: str
     language: Language
+    detected_language: Language
+    explicit_language: Language | None
     as_of: str | None
     today_str: str
     cfg: Settings
     run_t0: float
     traces: dict[str, StageTrace] = field(default_factory=dict)
     analysis: Analysis | None = None
+    search_query: str = ""
+    translated: bool = False
+    translation_cached: bool | None = None
+    language_fallback: bool = False
+    translation_fallback: bool = False
+    fallback_reason: str | None = None
+    loc_llm_calls: int = 0
+    loc_cached_calls: int = 0
     items: list[RetrievedArticle] = field(default_factory=list)
     q3_items: list[RetrievedArticle] = field(default_factory=list)
     conflicts: list[ConflictNote] = field(default_factory=list)
@@ -245,12 +261,39 @@ def _compute_signals(
 
 
 def _conflict_limitation(note: ConflictNote, language: Language) -> str:
-    """Format one norm-hierarchy conflict note in French or Arabic."""
-    if language == "ar":
-        return f"تعارض نصوص: {note.higher_ref} يعلو على {note.lower_ref} ({note.reason})."
-    return (
-        f"Hiérarchie des normes : {note.higher_ref} prévaut sur {note.lower_ref} ({note.reason})."
+    """Format one norm-hierarchy conflict note in the active localized bundle."""
+    bundle, _ = active_fixed_messages(language)
+    return bundle.conflict_note.format(
+        higher=note.higher_ref, lower=note.lower_ref, reason=note.reason
     )
+
+
+def _corpus_languages(db_path: Path) -> set[str]:
+    """Return indexed corpus languages in db_path, defaulting to {'fr'} on missing/empty DB."""
+    if not db_path.is_file():
+        return {"fr"}
+    conn = connect(db_path)
+    try:
+        langs = list_corpus_languages(conn)
+        return langs or {"fr"}
+    except Exception:
+        return {"fr"}
+    finally:
+        conn.close()
+
+
+def _localize_date_clarification(
+    analysis: Analysis, reply_language: Language, bundle: FixedMessagesBundle
+) -> Analysis:
+    """Replace English fallback date clarification with localized bundle wording when needed."""
+    q_text = analysis.clarification_question
+    if not q_text or reply_language.split("-", 1)[0].lower() in ("fr", "ar", "en"):
+        return analysis
+    if q_text == _DATE_QUESTIONS["invalid"]["en"]:
+        return analysis.model_copy(update={"clarification_question": bundle.date_invalid})
+    if q_text == _DATE_QUESTIONS["future"]["en"]:
+        return analysis.model_copy(update={"clarification_question": bundle.date_future})
+    return analysis
 
 
 # @feature F5.5  AnswerPipeline - orchestrates Q0..Q8 deterministic/LLM answer stages
@@ -271,6 +314,7 @@ class AnswerPipeline:
         """Store injected pipeline dependencies."""
         self.deps = deps
         self._settings: Settings | None = None
+        self.translate_arabic_when_unindexed: bool = True
 
     def _get_settings(self) -> Settings:
         """Return injected Settings when wired by build_pipeline, else global settings."""
@@ -327,6 +371,15 @@ class AnswerPipeline:
             return ans, f"status={ans.status}, confidence={ans.confidence}", {}
 
         ans, trace, err = self._stage("Q8", _do)
+        if ctx.loc_llm_calls or ctx.loc_cached_calls:
+            trace = trace.model_copy(
+                update={
+                    "llm_calls": trace.llm_calls + ctx.loc_llm_calls,
+                    "cached_calls": trace.cached_calls + ctx.loc_cached_calls,
+                }
+            )
+            ctx.loc_llm_calls = 0
+            ctx.loc_cached_calls = 0
         ctx.traces["Q8"] = trace
         if ans is not None:
             return ans
@@ -384,7 +437,7 @@ class AnswerPipeline:
     def _run_q0(
         self, request: AskRequest, traces: dict[str, StageTrace]
     ) -> tuple[str, Language, str | None]:
-        """Run Q0 normalization, language detection, and initial as_of resolution."""
+        """Run Q0 normalization, offline language guess, and initial as_of resolution."""
         fallback = (
             " ".join(request.question.split()),
             request.language or "fr",
@@ -393,9 +446,15 @@ class AnswerPipeline:
 
         def _norm() -> tuple[tuple[str, Language, str | None], str, dict[str, Any]]:
             q = " ".join(request.question.split())
-            lang = request.language or detect_language(q)
+            offline_lang = detect_language_offline(q)
             as_of = request.as_of_date
-            return (q, lang, as_of), f"lang={lang}", {"language": lang, "as_of": as_of}
+            data = {
+                "language": request.language or offline_lang,
+                "offline_language": offline_lang,
+                "explicit_language": request.language,
+                "as_of": as_of,
+            }
+            return (q, offline_lang, as_of), f"lang={offline_lang}", data
 
         res, trace, _ = self._stage("Q0", _norm)
         traces["Q0"] = trace
@@ -407,17 +466,104 @@ class AnswerPipeline:
         def _analyze() -> tuple[Analysis, str, dict[str, Any]]:
             an = self.deps.analyzer.analyze(ctx.question, today=ctx.today_str)
             summary = f"in_scope={an.in_scope}, difficulty={an.difficulty}"
-            return an, summary, {"in_scope": an.in_scope, "date_explicit": an.date_explicit}
+            data = {
+                "in_scope": an.in_scope,
+                "date_explicit": an.date_explicit,
+                "question_language": an.question_language,
+                "reply_language": an.reply_language,
+                "search_query_fr": an.search_query_fr,
+            }
+            return an, summary, data
 
         analysis, trace, _ = self._stage("Q1", _analyze)
         ctx.traces["Q1"] = trace
         return analysis
 
+    def _apply_language_resolution(self, ctx: _RunCtx) -> None:
+        """Set detected question language and effective reply language after Q1."""
+        q1 = ctx.traces["Q1"]
+        data = dict(q1.data)
+        if ctx.analysis is not None:
+            ctx.detected_language = ctx.analysis.question_language
+            ctx.language = (
+                ctx.explicit_language
+                or ctx.analysis.reply_language
+                or ctx.analysis.question_language
+            )
+            ctx.language_fallback = False
+        else:
+            ctx.language_fallback = True
+            ctx.fallback_reason = str(data.get("error_type") or q1.summary or "q1_unavailable")
+            ctx.language = ctx.explicit_language or ctx.detected_language
+        data["question_language"] = ctx.detected_language
+        data["reply_language"] = ctx.language
+        data["language_fallback"] = ctx.language_fallback
+        if ctx.language_fallback and ctx.fallback_reason:
+            data["translation_fallback_reason"] = ctx.fallback_reason
+        ctx.traces["Q1"] = q1.model_copy(update={"data": data})
+
+    def _prepare_fixed_messages(self, ctx: _RunCtx) -> tuple[FixedMessagesBundle, bool]:
+        """Resolve localized fixed notices for ctx.language, tracking any gateway delta."""
+        before = self.deps.gateway.stats()
+        gw = None if ctx.language_fallback else self.deps.gateway
+        bundle, english_fallback = resolve_fixed_messages(ctx.language, gateway=gw)
+        after = self.deps.gateway.stats()
+        ctx.loc_llm_calls += after["backend_calls"] - before["backend_calls"]
+        ctx.loc_cached_calls += after["cache_hits"] - before["cache_hits"]
+        return bundle, english_fallback
+
+    def _select_search_query(self, ctx: _RunCtx) -> str:
+        """Choose raw question or Q1 French search query based on indexed corpus languages."""
+        corpus_langs = _corpus_languages(self.deps.db_path)
+        q_base = ctx.detected_language.split("-", 1)[0].lower()
+        if q_base == "fr" or q_base in corpus_langs:
+            ctx.search_query = ctx.question
+            ctx.translated = False
+            ctx.translation_fallback = False
+            return ctx.search_query
+        if q_base == "ar" and not self.translate_arabic_when_unindexed:
+            ctx.search_query = ctx.question
+            ctx.translated = False
+            ctx.translation_fallback = False
+            return ctx.search_query
+        fr_q = (ctx.analysis.search_query_fr if ctx.analysis is not None else "").strip()
+        if fr_q:
+            ctx.search_query = fr_q
+            ctx.translated = True
+            q1_hit = ctx.traces["Q1"].data.get("cache_hit")
+            ctx.translation_cached = bool(q1_hit) if q1_hit is not None else None
+            ctx.translation_fallback = False
+            return ctx.search_query
+        ctx.search_query = ctx.question
+        ctx.translated = False
+        ctx.translation_fallback = True
+        ctx.fallback_reason = ctx.fallback_reason or "empty_search_query"
+        return ctx.search_query
+
+    def _effective_analysis(self, ctx: _RunCtx) -> Analysis:
+        """Return Analysis preserving true question_language and effective reply_language."""
+        reply_lang = None if ctx.language == ctx.detected_language else ctx.language
+        if ctx.analysis is not None:
+            return ctx.analysis.model_copy(
+                update={
+                    "question_language": ctx.detected_language,
+                    "reply_language": reply_lang,
+                }
+            )
+        return Analysis(
+            question_language=ctx.detected_language,
+            reply_language=reply_lang,
+            in_scope=True,
+            difficulty="direct",
+        )
+
     def _run_q2(self, ctx: _RunCtx) -> list[str]:
         """Run Q2 ontology expansion, returning extra terms or [] when skipped."""
 
         def _expand() -> tuple[list[str], str, dict[str, Any]]:
-            exp = self.deps.ontology.expand(ctx.question, language=ctx.language)
+            base = ctx.detected_language.split("-", 1)[0].lower()
+            ont_lang = "fr" if ctx.translated or base not in ("fr", "ar") else base
+            exp = self.deps.ontology.expand(ctx.search_query or ctx.question, language=ont_lang)
             terms = [t.term for t in exp.added_terms]
             return terms, f"{len(terms)} term(s)", {"added_terms": terms}
 
@@ -438,6 +584,12 @@ class AnswerPipeline:
             top = f"{hits[0].score:.3f}" if hits else "none"
             data = {
                 "query": query,
+                "search_query": ctx.search_query or query,
+                "question_language": ctx.detected_language,
+                "reply_language": ctx.language,
+                "translated": ctx.translated,
+                "translation_cached": ctx.translation_cached,
+                "translation_fallback": ctx.translation_fallback,
                 "method": method,
                 "effective_method": effective_method,
                 "fallback": fallback,
@@ -446,6 +598,8 @@ class AnswerPipeline:
                 "count": len(hits),
                 "top_refs": [h.ref for h in hits[:3]],
             }
+            if ctx.translation_fallback and ctx.fallback_reason:
+                data["translation_fallback_reason"] = ctx.fallback_reason
             if fallback:
                 reason = skip_reasons.get("dense", "dense unavailable")
                 summary = (
@@ -557,12 +711,9 @@ class AnswerPipeline:
         rtrace, ctx.traces["Q5"], _ = self._stage("Q5", _rules)
         ctx.rule_trace = rtrace
         if rtrace is not None and rtrace.missing_facts and not rtrace.fired:
-            base_an = ctx.analysis or Analysis(
-                question_language=ctx.language, in_scope=True, difficulty="practical"
-            )
-            eff = base_an.model_copy(
+            eff = self._effective_analysis(ctx).model_copy(
                 update={
-                    "question_language": ctx.language,
+                    "difficulty": "practical",
                     "needs_clarification": True,
                     "missing_facts": list(rtrace.missing_facts),
                 }
@@ -724,11 +875,7 @@ class AnswerPipeline:
         rtrace, clar_ans = self._run_q5(ctx, views)
         if clar_ans is not None:
             return self._finalize(clar_ans, ctx)
-        eff = (
-            ctx.analysis.model_copy(update={"question_language": ctx.language})
-            if ctx.analysis is not None
-            else Analysis(question_language=ctx.language, in_scope=True, difficulty="direct")
-        )
+        eff = self._effective_analysis(ctx)
         outcome = self._run_q6_q7(ctx, eff, views)
         if isinstance(outcome, Answer):
             return self._finalize(outcome, ctx)
@@ -773,6 +920,7 @@ class AnswerPipeline:
         """Run Q0..Q8 in order and return Answer without raising for model failures.
 
         Owner: Lead. Feature F5.5. Guarantees: every stage appends a StageTrace;
+        stateless per-message language detection via Q1 (offline guess on fallback);
         QuotaExhausted/DailyBudgetExceeded -> 'retrieval_only'; PromptTooLarge shortens
         context once; out_of_scope, low retrieval score, or two failed verifications ->
         'refused'; missing calculation facts -> 'needs_clarification'.
@@ -780,10 +928,12 @@ class AnswerPipeline:
         """
         run_t0 = self.clock()
         traces: dict[str, StageTrace] = {}
-        question, language, as_of = self._run_q0(request, traces)
+        question, offline_lang, as_of = self._run_q0(request, traces)
         ctx = _RunCtx(
             question=question,
-            language=language,
+            language=request.language or offline_lang,
+            detected_language=offline_lang,
+            explicit_language=request.language,
             as_of=as_of,
             today_str=today or today_iso(),
             cfg=self._get_settings(),
@@ -791,23 +941,33 @@ class AnswerPipeline:
             traces=traces,
         )
         ctx.analysis = self._run_q1(ctx)
-        if ctx.analysis is not None and ctx.analysis.in_scope and ctx.analysis.needs_clarification:
-            eff = ctx.analysis.model_copy(update={"question_language": ctx.language})
-            ans = self._compose_step(
-                ctx,
-                lambda: self.deps.composer.clarification(
-                    question=ctx.question, analysis=eff, stages=[]
-                ),
-            )
-            return self._finalize(ans, ctx)
-        if ctx.as_of is None and ctx.analysis is not None and ctx.analysis.date_explicit:
-            ctx.as_of = ctx.analysis.as_of_date
-        return self._run_after_analysis(ctx)
+        self._apply_language_resolution(ctx)
+        bundle, english_fallback = self._prepare_fixed_messages(ctx)
+        with using_fixed_messages(ctx.language, bundle, english_fallback=english_fallback):
+            if (
+                ctx.analysis is not None
+                and ctx.analysis.in_scope
+                and ctx.analysis.needs_clarification
+            ):
+                eff = _localize_date_clarification(
+                    self._effective_analysis(ctx), ctx.language, bundle
+                )
+                ans = self._compose_step(
+                    ctx,
+                    lambda: self.deps.composer.clarification(
+                        question=ctx.question, analysis=eff, stages=[]
+                    ),
+                )
+                return self._finalize(ans, ctx)
+            if ctx.as_of is None and ctx.analysis is not None and ctx.analysis.date_explicit:
+                ctx.as_of = ctx.analysis.as_of_date
+            return self._run_after_analysis(ctx)
 
     def _run_after_analysis(self, ctx: _RunCtx) -> Answer:
         """Continue pipeline execution from Q2 through Q8."""
+        base_query = self._select_search_query(ctx)
         terms = self._run_q2(ctx)
-        query = " ".join([ctx.question, *terms]) if terms else ctx.question
+        query = " ".join([base_query, *terms]) if terms else base_query
         items, err_summary = self._run_q3(query, ctx)
         if items is None:
             return self._error_answer(ctx, err_summary)
@@ -872,7 +1032,7 @@ def build_pipeline(settings: Settings | None = None) -> AnswerPipeline:
 def _parse_cli_args(argv: list[str] | None) -> argparse.Namespace:
     """Parse CLI arguments for the F5.5 question-answering command."""
     parser = argparse.ArgumentParser(prog="python -m app.f5_reasoning.pipeline")
-    parser.add_argument("question", help="User question in French or Arabic")
+    parser.add_argument("question", help="User question in any language")
     parser.add_argument("--as-of", dest="as_of", default=None, help="ISO date YYYY-MM-DD")
     parser.add_argument(
         "--retriever",

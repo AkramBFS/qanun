@@ -18,38 +18,10 @@ from app.common.models import (
     VerifiedClaim,
 )
 from app.f5_reasoning.confidence import ConfidenceScorer
-
-_MESSAGES: dict[Language, dict[str, str]] = {
-    "fr": {
-        "refusal_no_result": "Je ne trouve pas de règle correspondante dans le corpus.",
-        "refusal_threshold": (
-            "Les résultats sont trop éloignés de la question pour répondre avec fiabilité."
-        ),
-        "refusal_out_of_scope": (
-            "Cette question est hors du périmètre du corpus (droit du travail algérien)."
-        ),
-        "retrieval_only": (
-            "Le modèle n’est pas disponible : "
-            "voici les articles les plus proches de votre question."
-        ),
-        "disclaimer": "Information uniquement, ce n’est pas un conseil juridique.",
-        "snapshot_note": "Texte consolidé : la rédaction antérieure au {date} n’est pas connue.",
-        "interpretation_note": (
-            "Une circulaire est une interprétation de l’administration, pas une règle de droit."
-        ),
-        "unverified": "Le texte généré n’a pas pu être vérifié : il n’est pas affiché.",
-    },
-    "ar": {
-        "refusal_no_result": "لا أجد قاعدة مطابقة في النصوص المتوفرة.",
-        "refusal_threshold": "النتائج بعيدة جدا عن السؤال للإجابة بثقة.",
-        "refusal_out_of_scope": "هذا السؤال خارج نطاق النصوص المتوفرة (قانون العمل الجزائري).",
-        "retrieval_only": "النموذج غير متاح حاليا: هذه أقرب المواد إلى سؤالك.",
-        "disclaimer": "هذه معلومات وليست استشارة قانونية.",
-        "snapshot_note": "نص موحد: الصياغة قبل {date} غير معروفة.",
-        "interpretation_note": "المنشور تفسير إداري وليس قاعدة قانونية ملزمة.",
-        "unverified": "لم يتم التحقق من النص المولد، لذلك لا يُعرض.",
-    },
-}
+from app.f5_reasoning.fixed_messages import (
+    ENGLISH_FALLBACK_NOTE,
+    active_fixed_messages,
+)
 
 _REFUSAL_KEY_MAP: dict[str, str] = {
     "no_result": "refusal_no_result",
@@ -63,6 +35,16 @@ _STANDARD_REASON_KEYS = frozenset(
 )
 
 
+def _append_fallback_note(
+    notes: list[str], language: Language, english_fallback: bool
+) -> list[str]:
+    """Append explicit English-fallback note when fixed notices could not be localized."""
+    if not english_fallback:
+        return notes
+    note = ENGLISH_FALLBACK_NOTE.format(language=language)
+    return [*notes, note] if note not in notes else notes
+
+
 def _cited(
     views: Sequence[ArticleVersionView],
     language: Language | None = None,
@@ -71,8 +53,9 @@ def _cited(
     items: list[CitedArticle] = []
     for view in views:
         lang = language if language is not None else view.language
+        bundle, _ = active_fixed_messages(lang)
         note = (
-            _MESSAGES[lang]["snapshot_note"].format(date=view.snapshot_not_before)
+            bundle.snapshot_note.format(date=view.snapshot_not_before)
             if view.valid_from is None and view.snapshot_not_before is not None
             else None
         )
@@ -99,18 +82,19 @@ def _limitations(
     cited: Sequence[CitedArticle],
     views: Sequence[ArticleVersionView] = (),
 ) -> list[str]:
-    """Build disclaimer, snapshot notes, and circulaire interpretation note."""
-    notes = [_MESSAGES[language]["disclaimer"]]
+    """Build disclaimer, snapshot notes, circulaire interpretation note, and fallback note."""
+    bundle, fb = active_fixed_messages(language)
+    notes = [bundle.disclaimer]
     seen: set[str] = set()
     for item in cited:
         if item.snapshot_note and item.snapshot_note not in seen:
             seen.add(item.snapshot_note)
             notes.append(item.snapshot_note)
     if any(v.is_interpretation or v.norm_rank == 5 for v in views):
-        interp = _MESSAGES[language]["interpretation_note"]
+        interp = bundle.interpretation_note
         if interp not in notes:
             notes.append(interp)
-    return notes
+    return _append_fallback_note(notes, language, fb)
 
 
 def _build_verified_claims(
@@ -141,16 +125,12 @@ def _build_verified_claims(
 
 
 def _default_clarification(language: Language, missing_facts: Sequence[str]) -> str:
-    """Return a generic French or Arabic clarification question from missing facts."""
-    if language == "ar":
-        if missing_facts:
-            joined = "، ".join(missing_facts)
-            return f"هل يمكنك توضيح المعلومات التالية: {joined}؟"
-        return "هل يمكنك توضيح وضعيتك حتى أتمكن من الإجابة؟"
+    """Return a localized clarification question from missing facts."""
+    bundle, _ = active_fixed_messages(language)
     if missing_facts:
-        joined = ", ".join(missing_facts)
-        return f"Pouvez-vous préciser les informations suivantes : {joined} ?"
-    return "Pouvez-vous préciser votre situation pour que je puisse répondre ?"
+        sep = "، " if language.split("-", 1)[0].lower() == "ar" else ", "
+        return bundle.clarification_with_facts.format(facts=sep.join(missing_facts))
+    return bundle.clarification_default
 
 
 # @feature F5.5-F5.6  AnswerComposer - assembles final Answer models for all outcomes
@@ -186,7 +166,7 @@ class AnswerComposer:
         Owner: Lead. Feature F5.5. Ensures confidence, citations and trace align.
         Example: composer.compose(question=..., ...)
         """
-        lang = analysis.question_language
+        lang = analysis.reply_language or analysis.question_language
         if generated.cannot_answer:
             reason = generated.cannot_answer_reason or "no_result"
             return self._refuse_compose(question, reason, lang, retrieved, verification, stages)
@@ -272,8 +252,9 @@ class AnswerComposer:
         Owner: Lead. Feature F5.6. Preserves question language and closest retrieved articles.
         Example: composer.refuse(question="...", reason="out_of_scope", ...)
         """
+        bundle, fb = active_fixed_messages(language)
         msg_key = _REFUSAL_KEY_MAP.get(reason)
-        explanation = _MESSAGES[language][msg_key] if msg_key is not None else reason
+        explanation = getattr(bundle, msg_key) if msg_key is not None else reason
         return Answer(
             question=question,
             language=language,
@@ -284,7 +265,7 @@ class AnswerComposer:
             explanation=explanation,
             refusal_reason=reason,
             closest_articles=list(closest),
-            limitations=[_MESSAGES[language]["disclaimer"]],
+            limitations=_append_fallback_note([bundle.disclaimer], language, fb),
             stages=list(stages),
             llm_calls=0,
         )
@@ -301,10 +282,11 @@ class AnswerComposer:
     ) -> Answer:
         """Assemble a needs_clarification Answer asking for missing calculation facts.
 
-        Owner: Lead. Feature F5.5. Preserves question language and analysis question.
+        Owner: Lead. Feature F5.5. Preserves reply language and analysis question.
         Example: composer.clarification(question="...", analysis=analysis, stages=[])
         """
-        lang = analysis.question_language
+        lang = analysis.reply_language or analysis.question_language
+        bundle, fb = active_fixed_messages(lang)
         q_text = (analysis.clarification_question or "").strip() or _default_clarification(
             lang, analysis.missing_facts
         )
@@ -317,7 +299,7 @@ class AnswerComposer:
             short_answer="",
             explanation=q_text,
             clarification_question=q_text,
-            limitations=[_MESSAGES[lang]["disclaimer"]],
+            limitations=_append_fallback_note([bundle.disclaimer], lang, fb),
             stages=list(stages),
             llm_calls=0,
         )
@@ -339,7 +321,8 @@ class AnswerComposer:
         Owner: Lead. Feature F5.6. Never guesses unverified legal conclusions.
         Example: composer.retrieval_only(question="...", language="fr", ...)
         """
-        base = _MESSAGES[language]["retrieval_only"]
+        bundle, fb = active_fixed_messages(language)
+        base = bundle.retrieval_only
         if reason and reason not in _STANDARD_REASON_KEYS:
             explanation = f"{base} {reason}"
         else:
@@ -356,7 +339,7 @@ class AnswerComposer:
             closest_articles=list(retrieved),
             cited_articles=[],
             retrieved=list(retrieved),
-            limitations=[_MESSAGES[language]["disclaimer"]],
+            limitations=_append_fallback_note([bundle.disclaimer], language, fb),
             stages=list(stages),
             llm_calls=0,
         )

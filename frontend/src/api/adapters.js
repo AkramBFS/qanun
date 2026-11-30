@@ -143,6 +143,24 @@ export function stagesToWorkLog(stages = [], answer = null) {
   const cachedCalls =
     answer?.cached_calls ?? list.reduce((acc, s) => acc + (s.cached_calls || 0), 0)
   const repairRetries = answer?.verification?.attempt > 1 ? answer.verification.attempt - 1 : 0
+  const q1Data = byStage.Q1?.data || {}
+  const q3Data = byStage.Q3?.data || {}
+  const schemaLanguage = answer?.language || null
+  const languageInfo = {
+    answer_language: schemaLanguage,
+    question_language: q1Data.question_language || q3Data.question_language || null,
+    search_query: q3Data.search_query || q3Data.query || q1Data.search_query_fr || null,
+    translated: Boolean(q3Data.translated),
+    translation_cached:
+      q3Data.translation_cached !== undefined && q3Data.translation_cached !== null
+        ? Boolean(q3Data.translation_cached)
+        : q1Data.cache_hit !== undefined && q1Data.cache_hit !== null
+          ? Boolean(q1Data.cache_hit)
+          : null,
+    translation_fallback: Boolean(q3Data.translation_fallback || q1Data.language_fallback),
+    translation_fallback_reason:
+      q3Data.translation_fallback_reason || q1Data.translation_fallback_reason || null,
+  }
 
   return {
     total_ms: totalMs,
@@ -153,6 +171,7 @@ export function stagesToWorkLog(stages = [], answer = null) {
     cached_calls: cachedCalls,
     code_steps: list.filter((s) => s.status === 'ok' && s.stage !== 'Q1' && s.stage !== 'Q6').length,
     regenerations: repairRetries,
+    language_info: languageInfo,
     groups,
   }
 }

@@ -391,3 +391,66 @@ def test_openapi_lists_all_14_paths_methods_and_schemas() -> None:
     for (path, method), schema_name in expected_schemas.items():
         assert _expected_response_schema(openapi, path, method) == schema_name
         assert schema_name in openapi["components"]["schemas"]
+
+
+def test_ask_accepts_any_language_and_exposes_public_multilingual_trace_keys() -> None:
+    """POST /api/ask accepts arbitrary ISO codes and keeps public multilingual trace keys."""
+
+    class _MultiPipeline:
+        def run(self, request: AskRequest, *, today: str | None = None) -> Answer:
+            _ = today
+            return Answer(
+                question=request.question,
+                language=request.language or "en",
+                status="answered",
+                confidence="high",
+                short_answer="Rule applies.",
+                stages=[
+                    StageTrace(
+                        stage="Q1",
+                        name="query_analysis",
+                        feature="F5.1",
+                        status="ok",
+                        data={
+                            "question_language": "en",
+                            "reply_language": request.language or "en",
+                            "language_fallback": False,
+                            "cache_hit": True,
+                            "private_secret_key": "strip_me",
+                        },
+                    ),
+                    StageTrace(
+                        stage="Q3",
+                        name="retrieve",
+                        feature="F4.3",
+                        status="ok",
+                        data={
+                            "search_query": "duree conge annuel",
+                            "translated": True,
+                            "translation_cached": True,
+                            "translation_fallback": False,
+                            "internal_only": "strip_me",
+                        },
+                    ),
+                ],
+            )
+
+    app = create_app()
+    app.dependency_overrides[get_pipeline] = lambda: _MultiPipeline()
+    with TestClient(app) as tc:
+        resp = tc.post(
+            "/api/ask",
+            json={"question": "What is the annual leave?", "language": "es", "debug": False},
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["language"] == "es"
+    q1 = next(s for s in body["stages"] if s["stage"] == "Q1")
+    q3 = next(s for s in body["stages"] if s["stage"] == "Q3")
+    assert q1["data"]["question_language"] == "en"
+    assert q1["data"]["reply_language"] == "es"
+    assert "private_secret_key" not in q1["data"]
+    assert q3["data"]["search_query"] == "duree conge annuel"
+    assert q3["data"]["translated"] is True
+    assert q3["data"]["translation_cached"] is True
+    assert "internal_only" not in q3["data"]
