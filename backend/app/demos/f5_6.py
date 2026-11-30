@@ -32,6 +32,7 @@ from app.common.repository import (
     insert_structural_unit,
     rebuild_fts,
 )
+from app.common.textutil import detect_language
 from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval.bm25 import Bm25Retriever
 from app.f4_retrieval.graph import GraphService
@@ -51,6 +52,16 @@ class _OutOfScopeAnalyzer(QueryAnalyzer):
     def analyze(self, question: str, *, today: str) -> Analysis:
         _ = question, today
         return Analysis(question_language="fr", in_scope=False, difficulty="out_of_scope")
+
+
+class _InScopeAnalyzer(QueryAnalyzer):
+    """Fake analyzer marking demo queries in-scope so downstream refusals and E12 run."""
+
+    def analyze(self, question: str, *, today: str) -> Analysis:
+        _ = today
+        return Analysis(
+            question_language=detect_language(question), in_scope=True, difficulty="direct"
+        )
 
 
 class _ScriptedGenerator(AnswerGenerator):
@@ -160,7 +171,7 @@ def _make_pipe(
             version_manager=VersionManager(db_path),
             ontology=OntologyService(db_path),
             graph=GraphService(db_path),
-            analyzer=analyzer or QueryAnalyzer(gw),
+            analyzer=analyzer or _InScopeAnalyzer(gw),
             generator=generator or AnswerGenerator(gw),
             verifier=verifier or CitationVerifier(db_path),
             composer=AnswerComposer(),

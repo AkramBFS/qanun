@@ -12,6 +12,7 @@ from app.common.config import Settings
 from app.common.db import connect
 from app.common.llm_backends import FakeBackend
 from app.common.llm_gateway import LLMGateway
+from app.common.llm_types import QuotaExhausted
 from app.common.migrate import db_init
 from app.common.models import (
     Analysis,
@@ -79,6 +80,22 @@ class _DemoGenerator(AnswerGenerator):
             explanation=f"Explication factice fondée sur {self._ref}.",
             claims=[Claim(sentence="S1.", ref=self._ref, quote=self._quote)],
         )
+
+
+class _QuotaGenerator(AnswerGenerator):
+    """Fake generator raising QuotaExhausted to demonstrate E12 retrieval-only fallback."""
+
+    def generate(
+        self,
+        question: str,
+        analysis: Analysis,
+        articles: Sequence[ArticleVersionView],
+        *,
+        trace: RuleTrace | None = None,
+        failures: Sequence[str] = (),
+    ) -> GeneratedAnswer:
+        _ = question, analysis, articles, trace, failures
+        raise QuotaExhausted("demo daily quota reached")
 
 
 class _DemoVerifier(CitationVerifier):
@@ -271,13 +288,29 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         default_pipe = build_pipeline(Settings(db_path=str(db_path)))
+        fallback_pipe = AnswerPipeline(
+            PipelineDeps(
+                db_path=default_pipe.deps.db_path,
+                gateway=default_pipe.deps.gateway,
+                retriever=default_pipe.deps.retriever,
+                version_manager=default_pipe.deps.version_manager,
+                ontology=default_pipe.deps.ontology,
+                graph=default_pipe.deps.graph,
+                analyzer=_DemoAnalyzer(default_pipe.deps.gateway),
+                generator=_QuotaGenerator(default_pipe.deps.gateway),
+                verifier=default_pipe.deps.verifier,
+                composer=default_pipe.deps.composer,
+                scorer=default_pipe.deps.scorer,
+                rule_engine=default_pipe.deps.rule_engine,
+            )
+        )
         _print_case(
-            "4. Default hybrid fallback to BM25 + retrieval-only (stub Q6)",
-            default_pipe.run(AskRequest(question="quelmite")),
+            "4. Default hybrid fallback to BM25 + E12 retrieval-only",
+            fallback_pipe.run(AskRequest(question="quelmite")),
         )
         _print_case(
             "5. Refused (no result)",
-            default_pipe.run(AskRequest(question="introuvablexyz")),
+            fallback_pipe.run(AskRequest(question="introuvablexyz")),
         )
     print("F5.5 demo finished")
     return 0
