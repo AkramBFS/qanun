@@ -109,6 +109,16 @@ class OntologyService:
                 visited.add(curr)
                 curr = nodes[curr].parent_id
 
+        # Validate status and provenance guard: validated concepts require verified source
+        for cid, node in nodes.items():
+            if node.status == "validated":
+                if not node.source or "UNVERIFIED" in node.source.upper():
+                    msg = (
+                        f"Concept {cid} ({node.label_fr}) marked 'validated' "
+                        f"but lacks verified source: {node.source!r}"
+                    )
+                    raise ValueError(msg)
+
         self.nodes = nodes
         self.children = children
 

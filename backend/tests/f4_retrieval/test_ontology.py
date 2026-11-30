@@ -24,12 +24,25 @@ def test_real_csv_loads_cleanly_and_without_cycles() -> None:
         assert row["id"].strip(), "Missing id"
         assert row["label_fr"].strip(), f"Missing label_fr in row {row['id']}"
         assert row["source"].strip(), f"Missing legal source in row {row['id']}"
-        assert row["status"].strip() == "draft"
+        assert row["status"].strip() in ("draft", "draft-unverified")
 
     # Service loads without cycle or unknown parent errors
     service = OntologyService(Path("fake.sqlite"))
     service.load_csv(csv_path)
     assert len(service.nodes) == len(rows)
+
+
+def test_validated_concept_requires_verified_source(tmp_path: Path) -> None:
+    """A concept marked validated without verified source raises ValueError."""
+    bad_csv = tmp_path / "bad_validated.csv"
+    bad_csv.write_text(
+        "id,parent_id,label_fr,synonyms,source,status\n"
+        "1,,contrat de travail,,UNVERIFIED,validated\n",
+        encoding="utf-8",
+    )
+    service = OntologyService(tmp_path / "db.sqlite")
+    with pytest.raises(ValueError, match="lacks verified source"):
+        service.load_csv(bad_csv)
 
 
 def test_tree_validation_unknown_parent_rejected(tmp_path: Path) -> None:
