@@ -4,8 +4,6 @@ from dataclasses import fields
 from pathlib import Path
 from typing import get_args
 
-import pytest
-
 from app.common.llm_backends import FakeBackend
 from app.common.llm_gateway import LLMGateway
 from app.common.models import (
