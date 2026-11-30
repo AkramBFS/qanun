@@ -1,7 +1,8 @@
-"""Number and date extraction from French and Arabic prose, used by verifier check 4 (F5.3).
+"""Number and date extraction from multilingual prose, used by verifier check 4 (F5.3).
 
-Two texts agree when they give the same tokens: "quinze jours", "15 jours" and the Arabic
-wording all give "15". A date gives "date:YYYY-MM-DD", or "date:MM-DD" without a year.
+Two texts agree when they give the same tokens: "quinze jours", "15 jours", "fifteen days",
+"quince días" and the Arabic wording all give "15". A date gives "date:YYYY-MM-DD", or
+"date:MM-DD" without a year.
 """
 
 import re
@@ -57,6 +58,11 @@ _QUANTITY_WORDS = {
     "triples": "triple", "quadruple": "quadruple", "ثلث": "tiers", "ثلثان": "tiers",
     "ثلثي": "tiers", "ثلثين": "tiers", "ربع": "quart", "نصف": "moitié", "ضعف": "double",
     "ضعفي": "double", "ضعفين": "double",
+    "third": "tiers", "thirds": "tiers", "quarter": "quart", "quarters": "quart",
+    "half": "moitié", "halves": "moitié", "quadruples": "quadruple",
+    "tercio": "tiers", "tercios": "tiers", "cuarto": "quart", "cuartos": "quart",
+    "mitad": "moitié", "mitades": "moitié", "doble": "double", "dobles": "double",
+    "cuádruple": "quadruple", "cuadruple": "quadruple",
 }  # fmt: skip
 _MONTHS = {
     "janvier": 1, "février": 2, "mars": 3, "avril": 4, "mai": 5, "juin": 6, "juillet": 7,
@@ -64,13 +70,22 @@ _MONTHS = {
     "جانفي": 1, "يناير": 1, "فيفري": 2, "فبراير": 2, "مارس": 3, "افريل": 4, "ابريل": 4,
     "ماي": 5, "مايو": 5, "جوان": 6, "يونيو": 6, "جويلية": 7, "يوليو": 7, "اوت": 8,
     "اغسطس": 8, "سبتمبر": 9, "اكتوبر": 10, "نوفمبر": 11, "ديسمبر": 12,
+    "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
+    "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
+    "enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6,
+    "julio": 7, "agosto": 8, "septiembre": 9, "setiembre": 9, "octubre": 10,
+    "noviembre": 11, "diciembre": 12,
 }  # fmt: skip
 
 _MONTH_NAMES = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _REWRITE_RE = re.compile(rf"\b({'|'.join(sorted(_FRENCH_REWRITES, key=len, reverse=True))})s?\b")
-_TIME_UNITS = r"(?:jours?|journées?|mois|ans?|années?|semaines?|heures?|minutes?)\b"
+_TIME_UNITS = (
+    r"(?:jours?|journées?|mois|ans?|années?|semaines?|heures?|minutes?"
+    r"|days?|months?|years?|weeks?|hours?|días?|dias?|mes(?:es)?|años?|anos?|semanas?|horas?)\b"
+)
 _FIRST_RE = re.compile(
-    rf"\b(?:premiers?|premières?)(?=\s+{_TIME_UNITS})|(?<=\barticle )premier\b"
+    rf"\b(?:premiers?|premières?|first|primer[oa]?)(?=\s+{_TIME_UNITS})"
+    r"|(?<=\barticle )(?:premier|first)\b|(?<=\bart[ií]culo )primer[oa]?\b"
     r"|(?<=شهر )الاول\b|(?<=يوم )الاول\b|(?<=عام )الاول\b|(?<=اسبوع )الاول\b"
     r"|(?<=سنة )الاولي?ى?\b|(?<=مادة )الاولى\b"
 )
@@ -83,8 +98,14 @@ _FRENCH_WORDS = "|".join(sorted(_FRENCH_VALUES, key=len, reverse=True))
 
 _ISO_DATE_RE = re.compile(r"(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)")
 _SLASH_DATE_RE = re.compile(r"(?<!\d)(\d{1,2})[/.](\d{1,2})[/.](\d{4})(?!\d)")
-_NAMED_DATE_RE = re.compile(rf"(?<!\d)(\d{{1,2}})(?:er)?\s+({_MONTH_NAMES})\b(?:\s+(\d{{4}})\b)?")
-_MONTH_YEAR_RE = re.compile(rf"\b({_MONTH_NAMES})\s+(\d{{4}})\b")
+_NAMED_DATE_RE = re.compile(
+    rf"(?<!\d)(\d{{1,2}})(?:er|st|nd|rd|th)?\s+(?:de\s+)?({_MONTH_NAMES})\b"
+    r"(?:\s+(?:de\s+)?(\d{4})\b)?"
+)
+_US_NAMED_DATE_RE = re.compile(
+    rf"\b({_MONTH_NAMES})\s+(\d{{1,2}})(?:st|nd|rd|th)?(?:,?\s+(\d{{4}}))?(?!\d)"
+)
+_MONTH_YEAR_RE = re.compile(rf"\b({_MONTH_NAMES})\s+(?:de\s+)?(\d{{4}})\b")
 _SHORT_DATE_RE = re.compile(r"(?<!\d)\d{1,2}/\d{1,2}/\d{2}(?!\d)")
 _FRACTION_RE = re.compile(r"(?<![\d/])(\d+)/(\d+)(?![\d/])")
 _DIGITS_RE = re.compile(r"\d+(?:-\d+)+|\d{1,3}(?:[ .]\d{3})+(?!\d)(?:,\d+)?|\d+(?:[.,]\d+)?")
@@ -93,13 +114,67 @@ _FRENCH_RE = re.compile(
 )
 # What makes a lone "un" a number: a unit of time, or a range such as "un à trois".
 _ONE_UNIT_RE = re.compile(
-    rf"\s+(?:seule?\s+)?{_TIME_UNITS}|\s+(?:à|ou|et)\s+(?:\||(?:{_FRENCH_WORDS})\b)"
+    rf"\s+(?:seule?\s+)?{_TIME_UNITS}|\s+(?:à|ou|et|a|o|y)\s+(?:\||(?:{_FRENCH_WORDS})\b)"
 )
 _SCALE_WORDS = {word: value for word, value in _FRENCH_VALUES.items() if value >= 1000}
-_SCALE_WORDS |= {"الف": 1000, "الاف": 1000, "مليون": 10**6, "ملايين": 10**6, "مليار": 10**9}
+_SCALE_WORDS |= {
+    "الف": 1000, "الاف": 1000, "مليون": 10**6, "ملايين": 10**6, "مليار": 10**9,
+    "thousand": 1000, "thousands": 1000, "billion": 10**9, "billions": 10**9,
+    "mil": 1000, "millón": 10**6, "millon": 10**6, "millones": 10**6,
+    "billón": 10**9, "billon": 10**9, "billones": 10**9,
+}  # fmt: skip
 _SCALE_AFTER_RE = re.compile(rf"\s+({'|'.join(sorted(_SCALE_WORDS, key=len, reverse=True))})\b")
-_FRENCH_HALF_RE = re.compile(r"\s*\)?\s*(?:[^\W\d_]+\s+)?et\s+demie?\b")
-_HALF_UNIT_RE = re.compile(r"\bdemi(?:e)?-[^\W\d_]+")
+_FRENCH_HALF_RE = re.compile(
+    r"\s*\)?\s*(?:[^\W\d_]+\s+)?(?:et\s+demie?|and\s+a\s+half|y\s+medi[oa])\b"
+)
+_HALF_UNIT_RE = re.compile(r"\b(?:demi(?:e)?|half|medi[oa])-[^\W\d_]+")
+_ENGLISH_VALUES = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+    "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+    "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40,
+    "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+    "hundred": 100, "thousand": 1000, "million": 10**6, "millions": 10**6,
+    "billion": 10**9, "billions": 10**9,
+    "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9,
+    "tenth": 10, "eleventh": 11, "twelfth": 12, "thirteenth": 13, "fourteenth": 14,
+    "fifteenth": 15, "sixteenth": 16, "seventeenth": 17, "eighteenth": 18,
+    "nineteenth": 19, "twentieth": 20, "thirtieth": 30,
+}  # fmt: skip
+_ENGLISH_EXCLUSIVE = frozenset(_ENGLISH_VALUES) - {"six", "million", "millions"}
+_ENGLISH_WORDS = "|".join(sorted(_ENGLISH_VALUES, key=len, reverse=True))
+_ENGLISH_RE = re.compile(
+    rf"\b(?:{_ENGLISH_WORDS})\b(?:(?:-|\s+)(?:and(?:-|\s+))?(?:{_ENGLISH_WORDS})\b)*"
+)
+_EN_PRONOUN_ONE_RE = re.compile(r"\b(?:no|any|every|some|this|that|which)\s+$")
+_SPANISH_VALUES = {
+    "cero": 0, "uno": 1, "un": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5,
+    "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12,
+    "trece": 13, "catorce": 14, "quince": 15, "dieciséis": 16, "dieciseis": 16,
+    "diecisiete": 17, "dieciocho": 18, "diecinueve": 19, "veinte": 20, "veintiuno": 21,
+    "veintiún": 21, "veintiun": 21, "veintidós": 22, "veintidos": 22, "veintitrés": 23,
+    "veintitres": 23, "veinticuatro": 24, "veinticinco": 25, "veintiséis": 26,
+    "veintiseis": 26, "veintisiete": 27, "veintiocho": 28, "veintinueve": 29,
+    "treinta": 30, "cuarenta": 40, "cincuenta": 50, "sesenta": 60, "setenta": 70,
+    "ochenta": 80, "noventa": 90, "cien": 100, "ciento": 100, "doscientos": 200,
+    "doscientas": 200, "trescientos": 300, "trescientas": 300, "cuatrocientos": 400,
+    "cuatrocientas": 400, "quinientos": 500, "quinientas": 500, "seiscientos": 600,
+    "seiscientas": 600, "setecientos": 700, "setecientas": 700, "ochocientos": 800,
+    "ochocientas": 800, "novecientos": 900, "novecientas": 900, "mil": 1000,
+    "millón": 10**6, "millon": 10**6, "millones": 10**6, "billón": 10**9,
+    "billon": 10**9, "billones": 10**9,
+    "segundo": 2, "segunda": 2, "tercero": 3, "tercera": 3, "quinto": 5, "quinta": 5,
+    "sexto": 6, "sexta": 6, "séptimo": 7, "septimo": 7, "séptima": 7, "septima": 7,
+    "octavo": 8, "octava": 8, "noveno": 9, "novena": 9, "décimo": 10, "decimo": 10,
+    "décima": 10, "decima": 10,
+}  # fmt: skip
+_SPANISH_EXCLUSIVE = frozenset(_SPANISH_VALUES) - {"un", "una"}
+_SPANISH_WORDS = "|".join(sorted(_SPANISH_VALUES, key=len, reverse=True))
+_SPANISH_RE = re.compile(
+    rf"\b(?:{_SPANISH_WORDS})\b(?:(?:-|\s+)(?:y(?:-|\s+))?(?:{_SPANISH_WORDS})\b)*"
+)
+_EN_ONCE_BEFORE_RE = re.compile(r"\bat\s+$")
+_EN_ONCE_AFTER_RE = re.compile(r"\s+(?:a|an|the|per|more|again|upon|in)\b")
 _ARABIC_WORD_RE = re.compile(r"[ء-ي]+")
 _ARABIC_PREFIXES = ("", "ال", "ب", "ل", "ك", "ف", "بال", "لل", "كال", "فال")
 
@@ -163,6 +238,7 @@ def _take_dates(text: str, tokens: list[str]) -> str:
     tokens.extend(_SHORT_DATE_RE.findall(text))
     text = _SHORT_DATE_RE.sub(" | ", text)
     text = _NAMED_DATE_RE.sub(lambda m: add(m[3], _MONTHS[m[2]], m[1]), text)
+    text = _US_NAMED_DATE_RE.sub(lambda m: add(m[3], _MONTHS[m[1]], m[2]), text)
     return _MONTH_YEAR_RE.sub(lambda m: add(m[2], _MONTHS[m[1]], None), text)
 
 
@@ -180,7 +256,12 @@ def _take_fractions(text: str, tokens: list[str]) -> str:
     Inputs: folded text, list to extend. Outputs: remaining text.
     Example: "1/3 ou le double" adds "1/3" and "word:double"
     """
-    for word in re.findall(r"[^\W\d_]+", text):
+    tokens.extend("0.5" for _ in _HALF_UNIT_RE.finditer(text))
+    text = _HALF_UNIT_RE.sub(" | ", text)
+    for match in re.finditer(r"[^\W\d_]+", text):
+        word = match.group()
+        if word == "half" and re.search(r"\band\s+a\s+$", text[: match.start()]):
+            continue
         stems = [
             word.removeprefix(prefix) for prefix in _ARABIC_PREFIXES if word.startswith(prefix)
         ]
@@ -271,7 +352,6 @@ def _take_french_words(text: str, tokens: list[str]) -> None:
     A lone "un" or "une" is an indefinite article, unless a unit of time follows it.
     Inputs: folded text, list to extend. Example: "vingt et un jours" adds "21"
     """
-    tokens.extend("0.5" for _ in _HALF_UNIT_RE.finditer(text))
     for match in _FRENCH_RE.finditer(text):
         words = [word for word in re.split(r"[-\s]+", match.group()) if word != "et"]
         if words in (["un"], ["une"]) and not _ONE_UNIT_RE.match(text, match.end()):
@@ -363,20 +443,89 @@ def _flush_arabic(current: int | None, wording: str, tokens: list[str]) -> None:
         tokens.append(_canonical(Decimal(current)))
 
 
+def _parse_scale_numbers(words: list[str], values: dict[str, int]) -> list[int]:
+    """Convert a run of English or Spanish number words into one or more integers."""
+    found: list[int] = []
+    total, current, last_scale, started = 0, 0, 10**12, False
+    for word in words:
+        value = values[word]
+        if value >= 1000 and value < last_scale:
+            total, current, last_scale = total + max(current, 1) * value, 0, value
+        elif value == 100 and 0 < current < 10:
+            current *= 100
+        elif not started or (current == 0 and total and value < 1000):
+            current = value
+        elif (current % 100 == 0 and 0 < value < 100) or (
+            20 <= current % 100 <= 90 and current % 10 == 0 and 0 < value < 10
+        ):
+            current += value
+        else:
+            found.append(total + current)
+            total, current, last_scale = (value, 0, value) if value >= 1000 else (0, value, 10**12)
+        started = True
+    return [*found, total + current]
+
+
+def _take_english_words(text: str, tokens: list[str]) -> str:
+    """Append tokens for English number words and mask matched spans from text."""
+    rest: list[str] = []
+    end = 0
+    for match in _ENGLISH_RE.finditer(text):
+        words = [w for w in re.split(r"[-\s]+", match.group()) if w != "and"]
+        if not any(w in _ENGLISH_EXCLUSIVE for w in words):
+            continue
+        if words == ["one"] and _EN_PRONOUN_ONE_RE.search(text[: match.start()]):
+            continue
+        values = [Decimal(v) for v in _parse_scale_numbers(words, _ENGLISH_VALUES)]
+        values[-1] += _half_after(text, match.end())
+        tokens.extend(_canonical(v) for v in values)
+        rest += [text[end : match.start()], " | "]
+        end = match.end()
+    return "".join([*rest, text[end:]])
+
+
+def _take_spanish_words(text: str, tokens: list[str]) -> str:
+    """Append tokens for Spanish number words and mask matched spans from text."""
+    rest: list[str] = []
+    end = 0
+    for match in _SPANISH_RE.finditer(text):
+        words = [w for w in re.split(r"[-\s]+", match.group()) if w != "y"]
+        if not any(w in _SPANISH_EXCLUSIVE for w in words):
+            continue
+        if words == ["once"] and (
+            _EN_ONCE_BEFORE_RE.search(text[: match.start()])
+            or _EN_ONCE_AFTER_RE.match(text, match.end())
+        ):
+            continue
+        if words in (["un"], ["una"]) and not _ONE_UNIT_RE.match(text, match.end()):
+            continue
+        if words[0] in ("un", "una") and len(words) > 1 and _SPANISH_VALUES[words[1]] < 1000:
+            words = words[1:]
+        values = [Decimal(v) for v in _parse_scale_numbers(words, _SPANISH_VALUES)]
+        values[-1] += _half_after(text, match.end())
+        tokens.extend(_canonical(v) for v in values)
+        rest += [text[end : match.start()], " | "]
+        end = match.end()
+    return "".join([*rest, text[end:]])
+
+
 # @feature F5.3  extract_numbers - lists numbers and dates of a text as comparable tokens
 # @tests   backend/tests/f5_reasoning/test_number_extraction.py
 # @demo    make demo F=F5.3
 def extract_numbers(text: str) -> list[str]:
-    """List every number and date of a French or Arabic text, in canonical form.
+    """List every number and date of a multilingual text (FR, AR, EN, ES), in canonical form.
 
-    Digits, French and Arabic words, ordinals and Roman numerals below 40 give plain values.
-    Other quantities give a token of their own: "1/3", or "word:tiers" for "un tiers".
+    Digits (all scripts), FR/AR/EN/ES words, ordinals and Roman numerals below 40 give plain
+    values. Other quantities give a token of their own: "1/3", or "word:tiers" for "un tiers".
+    Known limit: spelled-out number words in languages beyond FR/AR/EN/ES are not parsed.
     Inputs: any text. Outputs: list of tokens, with duplicates.
     Example: extract_numbers("quinze (15) jours") -> ["15", "15"]
     """
     tokens: list[str] = []
     rest = _take_dates(_fold(text), tokens)
     rest = _take_digits(_take_fractions(rest, tokens), tokens)
+    rest = _take_english_words(rest, tokens)
+    rest = _take_spanish_words(rest, tokens)
     _take_french_words(rest, tokens)
     _take_arabic_words(rest, tokens)
     return tokens

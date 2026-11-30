@@ -206,3 +206,43 @@ def test_french_digits_and_arabic_wordings_agree() -> None:
 )
 def test_forms_missed_by_the_first_version(text: str, expected: list[str]) -> None:
     assert sorted(extract_numbers(text)) == sorted(expected)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("fifteen days", ["15"]),
+        ("thirty-two days", ["32"]),
+        ("two hundred and fifty dinars", ["250"]),
+        ("six hundred days", ["600"]),
+        ("two million dinars", ["2000000"]),
+        ("two days and a half", ["2.5"]),
+        ("a half-day leave", ["0.5"]),
+        ("half the salary", ["word:moitié"]),
+        ("one third of wages", ["1", "word:tiers"]),
+        ("a quarter of the wage", ["word:quart"]),
+        ("first month", ["1"]),
+        ("fifth day", ["5"]),
+        ("no one is exempt", []),
+        ("once a year", []),
+        ("June 15, 1995", ["date:1995-06-15"]),
+        ("15th August 1995", ["date:1995-08-15"]),
+        ("June 1995", ["date:1995-06"]),
+        ("quince días", ["15"]),
+        ("treinta días", ["30"]),
+        ("treinta y un días", ["31"]),
+        ("doscientos cincuenta dinares", ["250"]),
+        ("un millón de dinares", ["1000000"]),
+        ("dos días y medio", ["2.5"]),
+        ("la mitad del salario", ["word:moitié"]),
+        ("un tercio del salario", ["word:tiers"]),
+        ("un cuarto del salario", ["word:quart"]),
+        ("el doble", ["word:double"]),
+        ("once días", ["11"]),
+        ("un trabajador", []),
+        ("15 de junio de 1995", ["date:1995-06-15"]),
+        ("junio de 1995", ["date:1995-06"]),
+    ],
+)
+def test_english_and_spanish_numbers_and_dates(text: str, expected: list[str]) -> None:
+    assert sorted(extract_numbers(text)) == sorted(expected)

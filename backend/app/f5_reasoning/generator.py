@@ -21,12 +21,47 @@ from app.common.prompts import load_prompt, prompt_label, render_prompt
 from app.f5_reasoning.verifier import NEWER_VERSION_NOTICES
 
 TASK = "answer_generation"
-PROMPT_VERSION = 1
+PROMPT_VERSION = 2
 MAX_FAILURES = 8
 # A key of AnswerComposer: the user sees its fixed message, never a sentence of the model.
 NO_ANSWER_REASON = "no_result"
-_LANGUAGE_NAMES: dict[Language, str] = {"fr": "French", "ar": "Arabic"}
+_LANGUAGE_NAMES: dict[str, str] = {
+    "fr": "French",
+    "ar": "Arabic",
+    "en": "English",
+    "es": "Spanish",
+    "de": "German",
+    "it": "Italian",
+    "pt": "Portuguese",
+    "nl": "Dutch",
+    "tr": "Turkish",
+    "ru": "Russian",
+    "zh": "Chinese",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "he": "Hebrew",
+    "fa": "Persian",
+    "ur": "Urdu",
+    "hi": "Hindi",
+    "el": "Greek",
+    "pl": "Polish",
+    "ro": "Romanian",
+    "sv": "Swedish",
+    "ber": "Tamazight",
+    "kab": "Kabyle",
+    "tzm": "Central Atlas Tamazight",
+}
 _TAG_RE = re.compile(r"</?\s*(?:question|article|calculation|failure)\b", re.I)
+
+
+def _language_label(code: Language) -> str:
+    """Resolve an ISO-639/BCP-47 language code to a readable prompt label without KeyError.
+
+    Inputs: ISO language code. Outputs: language label string.
+    Example: _language_label("es") -> "Spanish"; _language_label("zu") -> "zu"
+    """
+    base = code.split("-", 1)[0].lower()
+    return _LANGUAGE_NAMES.get(code.lower()) or _LANGUAGE_NAMES.get(base) or code
 
 
 def _as_data(text: str) -> str:
@@ -94,7 +129,7 @@ def _as_sentence(text: str) -> str:
     Example: _as_sentence(" Il a droit\\nau repos ") -> "Il a droit au repos."
     """
     line = " ".join(text.split())
-    return line if not line or line[-1] in ".!?؟…" else f"{line}."
+    return line if not line or line[-1] in ".!?؟…\u3002\uff01\uff1f\u0964" else f"{line}."
 
 
 def _needs_notice(failures: Sequence[str]) -> bool:
@@ -103,7 +138,18 @@ def _needs_notice(failures: Sequence[str]) -> bool:
     Inputs: verifier messages. Outputs: bool. Example: a message quoting the notice -> True
     """
     notices = NEWER_VERSION_NOTICES.values()
-    return any(notice in message for message in failures for notice in notices)
+    return any(
+        "newer version of " in message or any(notice in message for notice in notices)
+        for message in failures
+    )
+
+
+def _notice_for_language(language: Language) -> str:
+    """Return the hand-written newer-version notice for language, falling back to English."""
+    base = language.split("-", 1)[0].lower()
+    return NEWER_VERSION_NOTICES.get(language.lower()) or NEWER_VERSION_NOTICES.get(
+        base, NEWER_VERSION_NOTICES["en"]
+    )
 
 
 def _built_answer(
@@ -127,7 +173,7 @@ def _built_answer(
             unique.setdefault((clean.sentence, clean.ref, clean.quote), clean)
     kept = list(unique.values())
     sentences = list(dict.fromkeys(claim.sentence for claim in kept))
-    notice = [NEWER_VERSION_NOTICES[language]] if _needs_notice(failures) else []
+    notice = [_notice_for_language(language)] if _needs_notice(failures) else []
     return GeneratedAnswer(
         short_answer=sentences[0] if sentences else "",
         explanation="\n".join([*sentences[1:], *notice]),
@@ -165,19 +211,20 @@ class AnswerGenerator:
     ) -> GeneratedAnswer:
         """Generate a claim-structured answer grounded strictly in articles and trace.
 
-        Owner: Anas. Feature F5.2. Uses prompts/answer_generation.v1.txt; cites by ref
-        (Claim.ref) and quotes verbatim; failures hold verifier messages from prior retry.
-        The short answer and the explanation are rebuilt from the claims by code. Without
+        Owner: Anas. Feature F5.2. Uses prompts/answer_generation.v2.txt; writes prose in
+        analysis.reply_language or analysis.question_language; cites by ref (Claim.ref) and
+        quotes verbatim in the original legal text; failures hold verifier messages from
+        prior retry. Short answer and explanation are rebuilt from claims by code. Without
         article, the model is not called. Raises the gateway errors (LLMError).
         Example: generator.generate("?", analysis, articles)
         """
         if not articles:
             return _cannot_answer()
-        language = analysis.question_language
+        language = analysis.reply_language or analysis.question_language
         prompt = render_prompt(
             load_prompt(TASK, PROMPT_VERSION),
             question=_as_data(question),
-            language=_LANGUAGE_NAMES[language],
+            language=_language_label(language),
             as_of=analysis.as_of_date or "today",
             articles="\n".join(_article_block(view) for view in articles),
             calculations=_calculation_block(trace),

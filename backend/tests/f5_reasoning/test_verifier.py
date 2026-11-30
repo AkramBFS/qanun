@@ -557,3 +557,71 @@ def test_invented_quantity_in_any_form_fails(quantity: str) -> None:
 def test_empty_quote_fails_even_against_an_article_without_words() -> None:
     report = _verify([_claim(quote=".")], [_view(content=".")])
     assert "claim 0: empty quote for fake-law#1" in report.failures
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "The employee receives 4 blue tokens.",
+        "The employee receives four blue tokens.",
+        "The probation period lasts thirty days.",
+        "Since June 1995, the rule applies.",
+        "The worker receives half of the bonus.",
+        "El trabajador recibe 4 fichas azules.",
+        "El trabajador recibe cuatro fichas azules.",
+        "El período de prueba dura treinta días.",
+        "Desde junio de 1995, la norma se aplica.",
+        "El trabajador recibe la mitad del bono.",
+    ],
+)
+def test_invented_numbers_in_english_and_spanish_are_caught(sentence: str) -> None:
+    report = _say(sentence, TEXT)
+    assert not _check(report, "numbers_grounded")
+    assert not report.passed
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Under articles 1 and 2 of law 90-11, the rule applies.",
+        "Under article first, the rule applies.",
+        "Según los artículos 1 y 2 de la ley 90-11, la norma se aplica.",
+        "Según el artículo primero, la norma se aplica.",
+    ],
+)
+def test_multilingual_article_citations_are_allowed(sentence: str) -> None:
+    views = [
+        _view("fake-law-90-11#1", "Le salarié reçoit trois jetons bleus."),
+        _view("fake-law-90-11#2", "Texte beta fictif complet.", version_id=3, article_id=2),
+    ]
+    claims = [Claim(sentence=sentence, ref=view.ref, quote=view.content) for view in views]
+    assert _verify(claims, views, short_answer=sentence).passed
+
+
+def test_cjk_sentence_splitting_and_cached_localized_newer_notice(fake_db: Path) -> None:
+    from contextlib import closing
+
+    from app.common.db import connect
+    from app.common.repository import llm_cache_put
+
+    claim = Claim(sentence="规则适用。条款有效。", ref="fake-law#1", quote=QUOTE)
+    assert _verify([claim], [_view()], short_answer="规则适用。", explanation="条款有效。").passed
+    bad = _verify([claim], [_view()], short_answer="规则适用。", explanation="未映射句子。")
+    assert not _check(bad, "sentences_mapped")
+
+    _set_dates(fake_db, 2, "2025-01-02")
+    spanish_notice = "Existe una versión más reciente de un artículo citado."
+    with closing(connect(fake_db)) as conn:
+        llm_cache_put(
+            conn,
+            cache_key="fake-es-fixed-key",
+            model="fake-model",
+            prompt_hash="h",
+            response=f'{{"newer_version_notice": "{spanish_notice}"}}',
+            tokens_in=1,
+            tokens_out=1,
+        )
+    assert _verify([_claim()], [_view()], explanation=spanish_notice).passed
+    _set_dates(fake_db, 2, "1990-01-01")
+    false_notice = _verify([_claim()], [_view()], explanation=spanish_notice)
+    assert false_notice.failures == ["the answer states a newer version but none exists"]
