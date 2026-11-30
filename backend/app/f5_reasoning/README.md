@@ -15,10 +15,11 @@ Orchestrates the end-to-end Q0–Q8 legal question-answering pipeline: determini
 - `F5.5` — `ConfidenceScorer`, `ConfidenceScorer.score` in [confidence.py](confidence.py): deterministic rule table mapping `ConfidenceSignals` to `ConfidenceDecision` (never LLM self-reported).
 - `F5.5` — `AnswerComposer.compose`, `AnswerComposer.clarification` in [composer.py](composer.py): verified answer assembly, citation filtering, snapshot/circulaire limitation notes, and clarification responses.
 - `F5.6` — `AnswerComposer.refuse`, `AnswerComposer.retrieval_only` in [composer.py](composer.py): bilingual (`fr`/`ar`) refusal builders (`out_of_scope`, `no_result`, `threshold`, `unverified`) with closest articles + scores and E12 `retrieval_only` fallback.
-- Waiting on teammates (`NotImplementedError` stubs, gracefully skipped in pipeline traces):
-  - `F5.1` (`QueryAnalyzer` in [query_analyzer.py](query_analyzer.py), Owner: Anas)
+- Implemented teammate stages (wired automatically into `AnswerPipeline`):
+  - `F5.1` (`QueryAnalyzer` in [query_analyzer.py](query_analyzer.py), `find_date_mentions` in [date_mentions.py](date_mentions.py), Owner: Anas)
   - `F5.2` (`AnswerGenerator` in [generator.py](generator.py), Owner: Anas)
-  - `F5.3` (`CitationVerifier`, `normalize_for_match` in [verifier.py](verifier.py), Owner: Anas)
+  - `F5.3` (`CitationVerifier`, `normalize_for_match` in [verifier.py](verifier.py), `extract_numbers` in [number_extraction.py](number_extraction.py), Owner: Anas)
+- Waiting on teammates (`NotImplementedError` stubs, gracefully skipped in pipeline traces):
   - `F5.4` (`RuleEngine`, `load_rule_cards` in [rule_engine.py](rule_engine.py), and `elapsed`, `add_period`, `seniority_months` in [calculator.py](calculator.py), Owner: Moundji)
 
 ## Tests
@@ -31,7 +32,7 @@ Orchestrates the end-to-end Q0–Q8 legal question-answering pipeline: determini
 - `python tools/run.py demo F=F5.6` (all four refusal cases and E12 `retrieval_only` in FR/AR)
 
 ## Known limits
-- Until `F5.1`–`F5.3` (Anas) and `F5.4` (Moundji) land on `dev`, real runs emit `status="skipped"` on Q1/Q5/Q6/Q7 and degrade safely to `retrieval_only` (or `refused` when `no_result` / `threshold` triggers).
+- Until `F5.4` (Moundji) lands on `dev`, real runs emit `status="skipped"` on Q5 (`rules_and_calculator`) and `calculation_used` stays `False`.
 - `PIPELINE_MIN_TOP_SCORE` remains `0.0` by default (see `D-023` in `docs/DECISIONS.md`): the `dev` set currently contains only 2 refusal questions, both in-vocabulary (`Q020`, `Q022`), which cannot justify a non-zero retrieval score cutoff across BM25 and RRF scales.
 - `AnswerPipeline` uses `Q3`'s pre-Q4 retrieved hits (`ctx.q3_items`) for `score_margin` so Q4 graph additions do not distort retrieval separation.
 
@@ -42,7 +43,6 @@ Orchestrates the end-to-end Q0–Q8 legal question-answering pipeline: determini
 
 ## Buddy
 - Anas / Moundji / Lead (per `.github/CODEOWNERS`)
-TODO
 
 ## F5.3 Verifier (owner: Anas)
 - **Input**: `GeneratedAnswer`, the article versions given to the generator, and a date.

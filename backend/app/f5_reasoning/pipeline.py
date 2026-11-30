@@ -14,6 +14,7 @@ from typing import Any, TypeVar
 
 from pydantic import ValidationError
 
+from app.common.app_logging import configure_logging, get_logger
 from app.common.config import Settings, get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.llm_gateway import LLMGateway, make_gateway
@@ -66,6 +67,7 @@ _STAGE_META: dict[str, tuple[str, str, str]] = {entry[0]: entry for entry in STA
 _T = TypeVar("_T")
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _DEFAULT_VECTORS_PATH = _REPO_ROOT / "data" / "embeddings" / "bge-m3.npz"
+_pipeline_logger = get_logger("pipeline")
 
 
 # @feature F5.5  PipelineDeps - immutable dependency bundle injected into AnswerPipeline
@@ -337,12 +339,12 @@ class AnswerPipeline:
         )
 
     def _finalize(self, answer: Answer, ctx: _RunCtx) -> Answer:
-        """Pad all 9 traces in order and set final timing and call-count fields."""
+        """Pad all 9 traces in order, set final timing/call counts, and emit safe summary log."""
         ordered = [
             ctx.traces.get(sid) or self._skip_trace(sid, "not reached") for sid, _, _ in STAGES
         ]
         elapsed_ms = max(0, int(round((self.clock() - ctx.run_t0) * 1000)))
-        return answer.model_copy(
+        final = answer.model_copy(
             update={
                 "question": ctx.question,
                 "language": ctx.language,
@@ -354,6 +356,19 @@ class AnswerPipeline:
                 "elapsed_ms": elapsed_ms,
             }
         )
+        _pipeline_logger.info(
+            "pipeline status=%s confidence=%s language=%s as_of=%s refusal=%s "
+            "llm_calls=%d cached_calls=%d elapsed_ms=%d",
+            final.status,
+            final.confidence,
+            final.language,
+            final.as_of_date or "today",
+            final.refusal_reason or "none",
+            final.llm_calls,
+            final.cached_calls,
+            final.elapsed_ms,
+        )
+        return final
 
     def _error_answer(self, ctx: _RunCtx, reason: str) -> Answer:
         """Build a finalized error Answer when retrieval or context loading fails."""
@@ -917,6 +932,7 @@ def main(argv: list[str] | None = None) -> int:
     """
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    configure_logging()
     ns = _parse_cli_args(argv)
     try:
         req = AskRequest(question=ns.question, as_of_date=ns.as_of, debug=ns.debug)

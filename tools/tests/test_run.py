@@ -46,3 +46,15 @@ def test_cmd_eval_forwards_args(monkeypatch: pytest.MonkeyPatch) -> None:
     assert rc == 0
     assert len(recorded) == 1
     assert recorded[0][-5:] == ["-m", "app.f7_eval.runner", "--list", "--split", "dev"]
+
+
+def test_makefile_covers_all_run_commands() -> None:
+    """Every command registered in tools/run.py COMMANDS has a matching Makefile target."""
+    makefile = (run_mod.REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    targets = {
+        line.split(":", 1)[0].strip()
+        for line in makefile.splitlines()
+        if ":" in line and not line.startswith(("\t", " ", "#", ".PHONY"))
+    }
+    missing = set(run_mod.COMMANDS.keys()) - targets
+    assert missing == set(), f"Makefile is missing targets: {sorted(missing)}"
