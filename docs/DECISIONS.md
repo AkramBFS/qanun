@@ -205,6 +205,15 @@ Renumbered from D-007 (duplicate number).
   2. When a download proceeds after an absent `robots.txt`, `download_issue` appends `"robots.txt absent (HTTP <code>) at <url>"` to the result message so `collect_log.jsonl` records it; `joradp.dz`'s 404 observation is also recorded in `docs/results/source_terms.md`.
 - **Consequences**: Collector runs proceed politely against sites with no `robots.txt` per standard RFC 9309 while still failing safely on server errors or timeouts.
 
+### D-021: Unified evaluation metric and comparison table contracts delegation
+- **Status**: Accepted
+- **Context**: CONTRACTS.md defines frozen contracts for evaluation metrics (F7.3 `metrics.py`: `hit_at_k`, `recall_at_k`, `reciprocal_rank`, `rank_of_first_expected`, `summarize`) and benchmark reporting (F7.4 `tables.py`: `comparison_table`). To maintain single-source-of-truth semantics without logic duplication across F4.6/F7.3 and F7.4, the contract stubs must be implemented as clean, thin adapters over domain models.
+- **Decision**:
+  1. `metrics.py` implements pure-string reference metric calculations (`hit_at_k`, `recall_at_k`, `reciprocal_rank`, `rank_of_first_expected`) with explicit parameter validation (k >= 1).
+  2. `summarize()` partitions questions into scorable vs refusal vs skipped: skipped items are excluded from all averages; refusal questions are evaluated exclusively in `refusal_accuracy`; scorable items compute `hit_at_1/3/5`, `mrr`, and optional `citation_validity`.
+  3. `tables.py:comparison_table()` accepts sequences of `RunReport` domain models and renders aligned Markdown or RFC 4180 CSV tables with formatted metric columns.
+- **Consequences**: `EvalRunner` and CI interact directly with canonical `CONTRACTS.md` interfaces; metric calculation is deterministic and tested with verified toy cases.
+
 ---
 
 ## Pending Decisions
