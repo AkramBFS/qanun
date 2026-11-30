@@ -1,5 +1,6 @@
 """Unit tests for Feature F4.5 legal knowledge graph traversal and norm ranking."""
 
+import json
 import sqlite3
 from pathlib import Path
 
@@ -263,3 +264,24 @@ def test_export_triples_returns_sourced_legal_sentences(tmp_path: Path) -> None:
     assert predicates.issubset({"modifies", "abrogates", "completes", "applies", "cites"})
     for t in fixture_triples:
         assert t["evidence"], f"Missing evidence sentence in triple {t}"
+
+
+def test_validated_triples_require_verified_corpus_provenance() -> None:
+    """Every triple marked validated in the fixtures must reference an existing file and line."""
+    repo_root = Path(__file__).resolve().parents[3]
+    fixture_path = repo_root / "data" / "fixtures" / "legal_graph_triples.json"
+    assert fixture_path.is_file()
+
+    triples = json.loads(fixture_path.read_text(encoding="utf-8"))
+    for t in triples:
+        if t.get("status") == "validated":
+            source = t.get("source", "")
+            assert source, f"Validated triple {t['subject']} -> {t['object']} lacks source"
+            assert "UNVERIFIED" not in source, f"Validated triple marked with UNVERIFIED: {t}"
+            parts = source.split(":line ")
+            assert len(parts) == 2, f"Expected '<file>:line <num>', got {source}"
+            fpath = repo_root / parts[0]
+            assert fpath.is_file(), f"Referenced source file does not exist: {fpath}"
+            line_no = int(parts[1])
+            lines = fpath.read_text(encoding="utf-8").splitlines()
+            assert 1 <= line_no <= len(lines), f"Line {line_no} out of bounds for {fpath}"

@@ -253,6 +253,15 @@ Renumbered from D-007 (duplicate number).
   4. *Dangling stub prevention*: Graph export (`GraphService.export`) guarantees that every source and target endpoint present in exported edges resolves to a valid node in `GraphData.nodes`, synthesizing stub nodes for external references when needed.
 - **Consequences**: Complex legal queries with multi-text amendments or hierarchical conflicts produce deterministic norm-ranked citations with explicit conflict audit notes.
 
+### D-026: Strict repository provenance and quarantine for legal knowledge data
+- **Status**: Accepted
+- **Context**: In legal question-answering systems, ungrounded legal assertions or triples authored from model memory violate AGENTS.md rule 10 ("Never write legal facts from memory"). When legal concepts or relational triples lack verbatim textual backing in the committed repository corpus or manifests, they present a risk of hallucinations or ungrounded reasoning.
+- **Decision**:
+  1. *Mandatory provenance requirement*: Every legal concept, synonym, or relational triple marked as validated must point to a verified file path and line number within committed repository corpus files (e.g., `data/manifests/loi90-11.manifest.json` or OCR reference files in `data/ocr_reference/`).
+  2. *Explicit quarantine status*: Any entry derived solely from heuristic questions, draft test sets, or external uncommitted statutes must be marked with status `draft-unverified` and explicitly tagged as `UNVERIFIED` in its source provenance field.
+  3. *Validation guardrails*: Runtime loaders (`OntologyService.load_csv`) and test suites must enforce that entries with status `validated` reject unverified or empty provenance. Fixture triples that lack statutory corpus text are quarantined until authentic JORADP issues are indexed.
+- **Consequences**: Guarantees zero unverified legal claims enter the RAG expansion and graph traversal pipeline, maintaining strict auditability for oral defense.
+
 ---
 
 ## Pending Decisions
