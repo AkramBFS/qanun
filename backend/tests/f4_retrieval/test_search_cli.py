@@ -18,8 +18,9 @@ from app.common.repository import (
     insert_source_document,
     upsert_article_embedding,
 )
+from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval import search_cli
-from app.f4_retrieval.dense import BgeM3Embedder, EmbeddingsMissing
+from app.f4_retrieval.dense import BgeM3Embedder, EmbedderUnavailable, EmbeddingsMissing
 from app.f4_retrieval.fusion import HybridRetriever
 from app.f4_retrieval.retriever import Retriever
 
@@ -218,5 +219,42 @@ def test_search_cli_missing_db_and_bad_args(
     try:
         assert search_cli.main(["zorbax"]) == 2
         assert "database not found" in capsys.readouterr().out
+    finally:
+        get_settings.cache_clear()
+
+
+def test_search_cli_auto_hybrid_embedder_unavailable_fallback_and_vm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Verify auto-picked hybrid falls back to BM25 on EmbedderUnavailable and injects VM."""
+    db_file, vid = _seed_cli_db(tmp_path)
+    built = search_cli._build_retrievers(db_file)
+    assert isinstance(getattr(built["bm25"], "version_manager", None), VersionManager)
+    assert isinstance(getattr(built["dense"], "version_manager", None), VersionManager)
+
+    conn = connect(db_file)
+    try:
+        upsert_article_embedding(
+            conn, version_id=vid, model=BgeM3Embedder.name, dim=2, vector=b"\x00" * 8
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    def _factory_unavailable(_db: Path) -> dict[str, Retriever]:
+        bm25 = _FakeCliRetriever("bm25", [_hit("bm25", vid, 1.25)])
+        dense = _FakeCliRetriever("dense", error=EmbedderUnavailable("missing st"))
+        return {"bm25": bm25, "dense": dense, "hybrid": HybridRetriever([bm25, dense])}
+
+    monkeypatch.setattr(search_cli, "_build_retrievers", _factory_unavailable)
+    monkeypatch.setenv("DB_PATH", str(db_file))
+    get_settings.cache_clear()
+    try:
+        assert search_cli.main(["zorbax"]) == 0
+        cap = capsys.readouterr()
+        assert "EmbedderUnavailable" in cap.err and "using bm25" in cap.err
+        assert "0.016 | fake-law#1" in cap.out and "| bm25" in cap.out
+        assert search_cli.main(["zorbax", "--method", "hybrid"]) == 2
+        assert "EmbedderUnavailable" in capsys.readouterr().out
     finally:
         get_settings.cache_clear()

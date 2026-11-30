@@ -5,6 +5,7 @@ import json
 import re
 import sys
 from enum import Enum
+from pathlib import Path
 from typing import Literal, Optional
 
 import pytest
@@ -12,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from app.common.llm_backends import (
     FAKE_MODEL_NAME,
+    CacheOnlyBackend,
     FakeBackend,
     FlakyBackend,
     GroqBackend,
@@ -20,7 +22,15 @@ from app.common.llm_backends import (
     _parse_wait_seconds,
     example_from_schema,
 )
-from app.common.llm_types import BackendError, FakeResponseMissing, LLMConfigError, LLMRequest
+from app.common.llm_gateway import LLMGateway
+from app.common.llm_types import (
+    BackendError,
+    DailyBudgetExceeded,
+    FakeResponseMissing,
+    LLMConfigError,
+    LLMRequest,
+)
+from app.common.migrate import db_init
 
 
 class Simple(BaseModel):
@@ -574,3 +584,34 @@ def test_groq_cache_options() -> None:
     )
     assert off.cache_options()["native_schema"] is False
     assert off.cache_options()["include_reasoning"] is True
+
+
+def test_cache_only_backend_replays_cache_and_fails_on_miss(tmp_path: Path) -> None:
+    """Verify CacheOnlyBackend replays llm_cache entries offline and rejects misses."""
+    db_file = tmp_path / "cache_only.sqlite"
+    db_init(db_file)
+    opts = {"reasoning_effort": "low", "native_schema": True, "include_reasoning": False}
+    req = LLMRequest(task="ping", prompt="Hello")
+
+    fake_real = FakeBackend({"ping": "cached reply"}, mode="real")
+    fake_real.model = "openai/gpt-oss-120b"
+    fake_real.cache_options = lambda: dict(opts)  # type: ignore[method-assign]
+    seed_gw = LLMGateway(fake_real, db_path=db_file)
+    seeded = seed_gw.generate_text(req)
+    assert seeded.text == "cached reply"
+
+    offline_backend = CacheOnlyBackend("openai/gpt-oss-120b", cache_options=opts, mode="real")
+    assert offline_backend.model == "openai/gpt-oss-120b"
+    assert offline_backend.mode == "real"
+    assert offline_backend.cache_options() == opts
+    with pytest.raises(BackendError) as exc_info:
+        offline_backend.complete(req, json_schema=None)
+    assert exc_info.value.kind == "quota_daily"
+
+    replay_gw = LLMGateway(offline_backend, db_path=db_file, daily_requests=0)
+    hit = replay_gw.generate_text(req)
+    assert hit.cached is True and hit.backend_calls == 0 and hit.text == "cached reply"
+
+    with pytest.raises(DailyBudgetExceeded) as miss_exc:
+        replay_gw.generate_text(LLMRequest(task="ping", prompt="Uncached prompt"))
+    assert miss_exc.value.backend_calls == 0

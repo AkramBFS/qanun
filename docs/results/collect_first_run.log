@@ -1,0 +1,3 @@
+# lines copied verbatim from data/interim/collect_log.jsonl on 2026-11-25
+{"attempts": 1, "edition": "fr", "http_status": 200, "message": "downloaded", "number": 68, "sha256": "15c9472c1acfdd3bfbf7c8fc4ad3d9f4c89e4a48cbe5b6d97e9e1cc15a04de92", "size": 2507010, "status": "downloaded", "url": "https://www.joradp.dz/FTP/jo-francais/1991/F1991068.pdf", "year": 1991}
+{"attempts": 1, "edition": "fr", "http_status": 200, "message": "downloaded", "number": 20, "sha256": "dd42ae5f66c4c7a4b2ce2ed621cad2f363f3e129d107f343fe3eae8062431eea", "size": 1156146, "status": "downloaded", "url": "https://www.joradp.dz/FTP/jo-francais/1994/F1994020.pdf", "year": 1994}

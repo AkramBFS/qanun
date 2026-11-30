@@ -92,11 +92,15 @@ def test_no_scorable_case_raises_value_error() -> None:
 
 
 def test_k_less_than_one_raises_value_error(base_cases: list[Case]) -> None:
-    """Verify that recall_at_k raises ValueError when k < 1."""
+    """Verify that recall_at_k raises ValueError when k < 1 or when k is not an int."""
     with pytest.raises(ValueError, match="at least 1"):
         recall_at_k(base_cases, 0)
     with pytest.raises(ValueError, match="at least 1"):
         recall_at_k(base_cases, -2)
+    with pytest.raises(ValueError, match="at least 1"):
+        recall_at_k(base_cases, True)
+    with pytest.raises(ValueError, match="at least 1"):
+        recall_at_k(base_cases, 2.5)  # type: ignore[arg-type]
 
 
 def test_metrics_report_keys_and_values(base_cases: list[Case]) -> None:
