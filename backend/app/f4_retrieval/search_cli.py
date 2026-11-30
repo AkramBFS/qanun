@@ -6,10 +6,12 @@ import argparse
 import sys
 from pathlib import Path
 
+from app.common.app_logging import configure_logging
 from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.models import Language
 from app.common.repository import count_article_embeddings
+from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval.bm25 import Bm25Retriever
 from app.f4_retrieval.common import format_result_line, validate_search_args
 from app.f4_retrieval.dense import (
@@ -28,8 +30,9 @@ DEFAULT_VECTORS_PATH = REPO_ROOT / "data" / "embeddings" / "bge-m3.npz"
 
 def _build_retrievers(db_path: Path) -> dict[str, Retriever]:
     """Build default bm25, dense and hybrid retrievers for db_path."""
-    bm25 = Bm25Retriever(db_path)
-    dense = DenseRetriever(db_path, make_embedder(), DEFAULT_VECTORS_PATH)
+    vm = VersionManager(db_path)
+    bm25 = Bm25Retriever(db_path, version_manager=vm)
+    dense = DenseRetriever(db_path, make_embedder(), DEFAULT_VECTORS_PATH, version_manager=vm)
     return {"bm25": bm25, "dense": dense, "hybrid": HybridRetriever([bm25, dense])}
 
 
@@ -86,6 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     """
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    configure_logging()
     query, req_method, k, as_of, languages = _parse_cli_args(argv)
     try:
         validate_search_args(as_of, k, languages)
@@ -103,13 +107,19 @@ def main(argv: list[str] | None = None) -> int:
     except (EmbeddingsMissing, EmbedderUnavailable) as exc:
         print(str(exc))
         return 2
-    if method == "hybrid" and req_method == "hybrid":
-        if "dense" in getattr(retrievers[method], "skipped", []):
-            print(
-                "dense embeddings not found: "
-                "run 'python tools/run.py embed' or 'python tools/run.py import-embeddings'"
-            )
+    if method == "hybrid" and "dense" in getattr(retrievers[method], "skipped", []):
+        reasons = getattr(retrievers[method], "skip_reasons", {})
+        reason = reasons.get("dense", "embeddings missing")
+        if req_method == "hybrid":
+            if "EmbedderUnavailable" in reason:
+                print(reason)
+            else:
+                print(
+                    "dense embeddings not found: "
+                    "run 'python tools/run.py embed' or 'python tools/run.py import-embeddings'"
+                )
             return 2
+        print(f"dense unavailable ({reason}): using bm25", file=sys.stderr)
     if not results:
         print("no result")
         return 0

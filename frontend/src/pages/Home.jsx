@@ -1,8 +1,14 @@
-import { useState, useEffect, useCallback } from 'react'
-import { getHealth } from '../api/client'
-import fakeCorpus from '../../../data/fixtures/fake_ui_corpus.json'
-import fakeTurnsData from '../../../data/fixtures/fake_ui_turns.json'
-import fakeAtelierData from '../../../data/fixtures/fake_ui_atelier.json'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import {
+  ApiError,
+  askQuestion,
+  getArticleDetail,
+  getHealth,
+  getTextDetail,
+  listTexts,
+  parseArticleRef,
+} from '../api/client'
+import { answerToTurn, buildCitationView } from '../api/adapters'
 
 import { LocaleProvider } from '../i18n/LocaleProvider'
 import { useLocale } from '../i18n'
@@ -21,6 +27,8 @@ import {
   ClarificationCard,
   RefusalCard,
   RetrievalOnlyTurn,
+  UnsupportedLanguageCard,
+  TurnErrorCard,
 } from '../components/turn/TurnOutcomes'
 import { WorkbenchPane } from '../components/pane/WorkbenchPane'
 import { BibliothequePage } from '../components/pages/BibliothequePage'
@@ -147,6 +155,7 @@ function HomeWorkspace() {
   const [activePage, setActivePage] = useState(
     validPages.includes(initialPage) ? initialPage : 'ask'
   )
+  const [libraryInitialTextRefKey, setLibraryInitialTextRefKey] = useState(null)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
 
   useEffect(() => {
@@ -160,35 +169,126 @@ function HomeWorkspace() {
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  /* Honest System State Simulators & Health Banner */
-  const [simState, setSimState] = useState({
-    retrievalOnly: false,
-    networkLost: false,
-    maintenance: false,
-    corpusEmpty: false,
-  })
+  /* Live Service Health & System States (E24) */
+  const [health, setHealth] = useState(null)
+  const [healthLoading, setHealthLoading] = useState(true)
+  const [healthError, setHealthError] = useState(null)
   const [healthBannerDismissed, setHealthBannerDismissed] = useState(false)
 
+  const refreshHealth = useCallback(async (signal) => {
+    setHealthLoading(true)
+    try {
+      const data = await getHealth({ signal })
+      setHealth(data)
+      setHealthError(null)
+    } catch (err) {
+      if (err?.name === 'AbortError') return
+      setHealthError(err)
+    } finally {
+      setHealthLoading(false)
+    }
+  }, [])
+
   useEffect(() => {
-    if (import.meta.env.VITE_API_ONLINE !== '1') return
-    getHealth().catch(() => {
-      /* Offline fixture fallback stays quiet unless simulated or explicitly failing */
+    const controller = new AbortController()
+    getHealth({ signal: controller.signal })
+      .then((data) => {
+        setHealth(data)
+        setHealthError(null)
+        setHealthLoading(false)
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return
+        setHealthError(err)
+        setHealthLoading(false)
+      })
+    return () => controller.abort()
+  }, [])
+
+  const healthStatus = healthLoading && !health && !healthError
+    ? 'loading'
+    : healthError
+      ? 'unreachable'
+      : health?.status || 'ok'
+
+  const maintenanceMode = Boolean(
+    health &&
+      (health.status === 'unavailable' ||
+        (health.db_exists && !health.keyword_index_ok))
+  )
+  const corpusEmptyMode = Boolean(
+    health &&
+      health.status !== 'unavailable' &&
+      (!health.db_exists ||
+        (health.legal_texts === 0 && health.article_versions === 0))
+  )
+  const hasHealthBanner = Boolean(
+    healthError || (health && health.status === 'degraded' && !corpusEmptyMode)
+  )
+
+  /* Live Corpus Texts for @ mentions & CommandPalette */
+  const [liveTexts, setLiveTexts] = useState([])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    listTexts({ limit: 50, signal: controller.signal })
+      .then((res) => {
+        setLiveTexts(res?.items || [])
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
+
+  /* Conversation & Composer state persisted per browser session in localStorage */
+  const [sessionData, setSessionData] = useState(() => {
+    try {
+      const raw = localStorage.getItem('juri_session_turns_v1')
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed && typeof parsed === 'object') {
+          return {
+            recents: Array.isArray(parsed.recents) ? parsed.recents : [],
+            turnsMap:
+              parsed.turnsMap && typeof parsed.turnsMap === 'object'
+                ? parsed.turnsMap
+                : {},
+          }
+        }
+      }
+    } catch {
+      /* ignore corrupted local storage */
+    }
+    return { recents: [], turnsMap: {} }
+  })
+
+  const recents = sessionData.recents
+  const turnsMap = sessionData.turnsMap
+
+  const updateSessionData = useCallback((updater) => {
+    setSessionData((prev) => {
+      const next = updater(prev)
+      try {
+        localStorage.setItem('juri_session_turns_v1', JSON.stringify(next))
+      } catch {
+        setStorageErrorToast(true)
+      }
+      return next
     })
   }, [])
 
-  /* Conversation & Composer state */
-  const [recents, setRecents] = useState(fakeTurnsData.recents || [])
-  const [turnsMap, setTurnsMap] = useState(fakeTurnsData.turns || {})
   const [activeTurnIds, setActiveTurnIds] = useState(
     initialTurn ? [initialTurn] : []
   )
   const [composerValue, setComposerValue] = useState('')
-  const [retainedDate, setRetainedDate] = useState("aujourd'hui")
+  const [retainedDate, setRetainedDate] = useState('today')
   const [scopeText, setScopeText] = useState(null)
   const [isRunning, setIsRunning] = useState(false)
+  const [pendingQuestion, setPendingQuestion] = useState(null)
+  const [validationError, setValidationError] = useState(null)
   const [expandedLogs, setExpandedLogs] = useState({})
   const [selectedStages, setSelectedStages] = useState({})
   const [activeClaimMarker, setActiveClaimMarker] = useState(null)
+  const askAbortRef = useRef(null)
 
   /* Right Panel (WorkbenchPane) state (Sec. 4.2) */
   const [paneOpen, setPaneOpen] = useState(Boolean(initialPane))
@@ -199,14 +299,60 @@ function HomeWorkspace() {
     'preuve',
   ])
   const [activeTabId, setActiveTabId] = useState(initialPane || 'citation')
-  const [selectedArtId, setSelectedArtId] = useState('fake-art-1')
-  const [selectedVersionId, setSelectedVersionId] = useState('fake-ver-1-v3')
+  const [selectedArticleRef, setSelectedArticleRef] = useState(null)
+  const [selectedVersionId, setSelectedVersionId] = useState(null)
+  const [highlightQuote, setHighlightQuote] = useState('')
+  const [comparePreset, setComparePreset] = useState(null)
+  const [articleDetail, setArticleDetail] = useState(null)
+  const [articleTextDetail, setArticleTextDetail] = useState(null)
+  const [articleLoading, setArticleLoading] = useState(false)
+  const [articleError, setArticleError] = useState(null)
+  const [articleFetchNonce, setArticleFetchNonce] = useState(0)
+  const textDetailCacheRef = useRef({})
+
+  useEffect(() => {
+    const parsed = parseArticleRef(selectedArticleRef)
+    if (!parsed) return
+    const controller = new AbortController()
+    const { refKey, number } = parsed
+    const cachedText = textDetailCacheRef.current[refKey]
+
+    Promise.all([
+      getArticleDetail(refKey, number, { signal: controller.signal }),
+      cachedText
+        ? Promise.resolve(cachedText)
+        : getTextDetail(refKey, { signal: controller.signal }).catch(() => null),
+    ])
+      .then(([detail, txtDetail]) => {
+        if (txtDetail) {
+          textDetailCacheRef.current[refKey] = txtDetail
+        }
+        setArticleDetail(detail)
+        setArticleTextDetail(txtDetail)
+        setArticleError(null)
+        setArticleLoading(false)
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError') return
+        setArticleError(err)
+        setArticleLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [selectedArticleRef, articleFetchNonce])
 
   const handleNewQuestion = useCallback(() => {
+    if (askAbortRef.current) {
+      askAbortRef.current.abort()
+      askAbortRef.current = null
+    }
+    setIsRunning(false)
+    setPendingQuestion(null)
+    setValidationError(null)
     setActivePage('ask')
     setActiveTurnIds([])
     setComposerValue('')
-    setRetainedDate("aujourd'hui")
+    setRetainedDate('today')
   }, [])
 
   /* Global keyboard shortcuts: Cmd/Ctrl+K (Search Palette), Cmd/Ctrl+Shift+O (New Question), Alt+Up/Down (Prompt Rail) */
@@ -245,52 +391,220 @@ function HomeWorkspace() {
     })
   }
 
+  const normalizeAsOfDate = (rawDate) => {
+    if (!rawDate || rawDate === 'today' || rawDate === "aujourd'hui") return null
+    const trimmed = String(rawDate).trim()
+    if (/^\d{4}$/.test(trimmed)) return `${trimmed}-01-01`
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed
+    return null
+  }
+
+  const starterQuestions = [
+    {
+      id: 'starter-1',
+      label: t('starter.q1.label'),
+      prompt: t('starter.q1.prompt'),
+      asOf: null,
+      primary: true,
+    },
+    {
+      id: 'starter-2',
+      label: t('starter.q2.label'),
+      prompt: t('starter.q2.prompt'),
+      asOf: null,
+      primary: true,
+    },
+    {
+      id: 'starter-3',
+      label: t('starter.q3.label'),
+      prompt: t('starter.q3.prompt'),
+      asOf: '1993-03-12',
+      primary: true,
+    },
+    {
+      id: 'starter-4',
+      label: t('starter.q4.label'),
+      prompt: t('starter.q4.prompt'),
+      asOf: null,
+      primary: true,
+    },
+  ]
+
   const handleSelectTurn = (turnId) => {
     setActivePage('ask')
-    if (turnId === 'turn-direct') {
-      setActiveTurnIds(['turn-direct', 'turn-dated'])
-    } else {
+    setValidationError(null)
+    if (turnsMap[turnId]) {
       setActiveTurnIds([turnId])
     }
   }
 
+  const submitPrompt = useCallback(
+    async (rawQuestion, overrideDate = null) => {
+      const trimmed = (rawQuestion || '').trim()
+      if (!trimmed) return
+
+      if (askAbortRef.current) {
+        askAbortRef.current.abort()
+      }
+      const controller = new AbortController()
+      askAbortRef.current = controller
+
+      const effectiveDateStr = overrideDate ?? retainedDate
+      const asOfDate = normalizeAsOfDate(effectiveDateStr)
+      if (overrideDate) {
+        setRetainedDate(overrideDate)
+      }
+
+      setValidationError(null)
+      setIsRunning(true)
+      setPendingQuestion(trimmed)
+      setComposerValue('')
+
+      try {
+        const { answer, personalDataWarning, personalDataCategories } =
+          await askQuestion(
+            {
+              question: trimmed,
+              as_of_date: asOfDate,
+              language: null,
+              debug: true,
+            },
+            { signal: controller.signal }
+          )
+
+        const refusalLow = (answer?.refusal_reason || '').toLowerCase()
+        const isUnsupportedLangRefusal =
+          answer?.status === 'refused' &&
+          (refusalLow.includes('unsupported_language') ||
+            refusalLow.includes('unsupported language') ||
+            refusalLow.includes('langue non support'))
+
+        const turn = answerToTurn(answer, {
+          personalDataWarning,
+          personalDataCategories,
+        })
+        if (isUnsupportedLangRefusal) {
+          turn.outcome = 'unsupported_language'
+          turn.errorMessage = answer.refusal_reason
+        }
+
+        updateSessionData((prev) => ({
+          recents: [
+            { id: turn.id, title: turn.title, created_at: turn.created_at },
+            ...prev.recents.filter((r) => r.id !== turn.id),
+          ].slice(0, 30),
+          turnsMap: {
+            ...prev.turnsMap,
+            [turn.id]: turn,
+          },
+        }))
+        setActiveTurnIds((prev) => [...prev, turn.id])
+        setExpandedLogs((prev) => ({ ...prev, [turn.id]: false }))
+      } catch (err) {
+        if (err?.name === 'AbortError') {
+          setComposerValue(trimmed)
+          return
+        }
+        const msg = err?.message || ''
+        const msgLow = msg.toLowerCase()
+        const isLangError =
+          err instanceof ApiError &&
+          err.isValidation &&
+          (msgLow.includes('language') ||
+            msgLow.includes('langue') ||
+            msgLow.includes('unsupported'))
+
+        if (isLangError) {
+          const langTurn = {
+            id: `turn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            title:
+              trimmed.length > 64 ? `${trimmed.slice(0, 61)}...` : trimmed,
+            user_prompt: trimmed,
+            retained_date: asOfDate,
+            created_at: new Date().toISOString(),
+            status: 'error',
+            outcome: 'unsupported_language',
+            errorMessage: msg,
+          }
+          updateSessionData((prev) => ({
+            recents: [
+              {
+                id: langTurn.id,
+                title: langTurn.title,
+                created_at: langTurn.created_at,
+              },
+              ...prev.recents,
+            ].slice(0, 30),
+            turnsMap: { ...prev.turnsMap, [langTurn.id]: langTurn },
+          }))
+          setActiveTurnIds((prev) => [...prev, langTurn.id])
+        } else if (err instanceof ApiError && err.isValidation) {
+          setComposerValue(trimmed)
+          setValidationError(msg || t('composer.validationErrorTitle'))
+        } else {
+          const errTurn = {
+            id: `turn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            title:
+              trimmed.length > 64 ? `${trimmed.slice(0, 61)}...` : trimmed,
+            user_prompt: trimmed,
+            retained_date: asOfDate,
+            created_at: new Date().toISOString(),
+            status: 'error',
+            outcome: 'error',
+            errorMessage: msg || t('state.turnErrorBody'),
+          }
+          updateSessionData((prev) => ({
+            recents: [
+              {
+                id: errTurn.id,
+                title: errTurn.title,
+                created_at: errTurn.created_at,
+              },
+              ...prev.recents,
+            ].slice(0, 30),
+            turnsMap: { ...prev.turnsMap, [errTurn.id]: errTurn },
+          }))
+          setActiveTurnIds((prev) => [...prev, errTurn.id])
+          refreshHealth()
+        }
+      } finally {
+        setIsRunning(false)
+        setPendingQuestion(null)
+        if (askAbortRef.current === controller) {
+          askAbortRef.current = null
+        }
+      }
+    },
+    [retainedDate, updateSessionData, t, refreshHealth]
+  )
+
   const handleSubmitQuestion = () => {
-    if (!composerValue.trim()) return
-    const q = composerValue.toLowerCase()
-    let targetTurnId = 'turn-direct'
-    if (q.includes('1993')) targetTurnId = 'turn-dated'
-    else if (
-      q.includes('calcul') ||
-      q.includes('contrat') ||
-      q.includes('ancienneté') ||
-      q.includes('seniority')
-    )
-      targetTurnId = 'turn-practical'
-    else if (q.includes('circulaire') || q.includes('instruction') || q.includes('circular'))
-      targetTurnId = 'turn-circulaire'
-    else if (q.includes('étrangère') || q.includes('france') || q.includes('foreign'))
-      targetTurnId = 'turn-refusal'
-    else if (q.includes('situation') || q.includes('precisely'))
-      targetTurnId = 'turn-clarify'
+    submitPrompt(composerValue)
+  }
 
-    setIsRunning(true)
-    setExpandedLogs((prev) => ({ ...prev, [targetTurnId]: true }))
-    setActiveTurnIds((prev) =>
-      prev.includes(targetTurnId) ? prev : [...prev, targetTurnId]
-    )
-    setComposerValue('')
-
-    setTimeout(() => {
-      setIsRunning(false)
-      setTimeout(() => {
-        setExpandedLogs((prev) => ({ ...prev, [targetTurnId]: false }))
-      }, 600)
-    }, 550)
+  const handleStopRunning = () => {
+    if (askAbortRef.current) {
+      askAbortRef.current.abort()
+      askAbortRef.current = null
+    }
+    setIsRunning(false)
+    setPendingQuestion(null)
   }
 
   const handleOpenPaneTab = (tabId, opts = {}) => {
-    if (opts.artId) setSelectedArtId(opts.artId)
-    if (opts.versionId) setSelectedVersionId(opts.versionId)
+    const nextRef = opts.ref || opts.artId || null
+    if (nextRef && parseArticleRef(nextRef)) {
+      if (nextRef !== selectedArticleRef) {
+        setSelectedArticleRef(nextRef)
+        setArticleLoading(true)
+        setArticleError(null)
+      }
+      setSelectedVersionId(opts.versionId ?? null)
+      setHighlightQuote(opts.highlightQuote || '')
+    } else if (opts.versionId !== undefined) {
+      setSelectedVersionId(opts.versionId)
+    }
+    if (opts.claimMarker !== undefined) setActiveClaimMarker(opts.claimMarker)
     if (!openTabs.includes(tabId)) {
       setOpenTabs((prev) => [...prev, tabId])
     }
@@ -312,11 +626,57 @@ function HomeWorkspace() {
   const activeTurns = activeTurnIds
     .map((id) => turnsMap[id])
     .filter(Boolean)
-  const currentPrimaryTurn =
-    activeTurns[activeTurns.length - 1] || turnsMap['turn-direct']
-  const currentArticle =
-    (fakeCorpus.articles || []).find((a) => a.id === selectedArtId) ||
-    fakeCorpus.articles[0]
+  const currentPrimaryTurn = activeTurns[activeTurns.length - 1] || null
+  const currentArticle = buildCitationView(
+    articleDetail,
+    articleTextDetail,
+    selectedVersionId,
+    highlightQuote
+  )
+
+  const handleExportAction = (kind) => {
+    if (kind === 'pdf') {
+      if (typeof window !== 'undefined' && window.print) {
+        window.print()
+      }
+      return
+    }
+    const mdLines = activeTurns.map((tr) => {
+      const a = tr.rawAnswer
+      if (!a) return `# ${tr.user_prompt}\n`
+      const refs = (a.cited_articles || [])
+        .map((c, idx) => `- [${idx + 1}] ${c.ref} (${c.valid_from || '—'} -> ${c.valid_to || 'in force'})`)
+        .join('\n')
+      return [
+        `# ${a.question}`,
+        '',
+        a.short_answer || '',
+        '',
+        a.explanation || '',
+        refs ? `\n## Citations\n${refs}` : '',
+      ].join('\n')
+    })
+    const content = mdLines.join('\n\n---\n\n')
+    if (kind === 'copy') {
+      if (navigator?.clipboard?.writeText) {
+        navigator.clipboard.writeText(content)
+      }
+      return
+    }
+    if (kind === 'md' || kind === 'markdown') {
+      try {
+        const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = 'jurideazor-answer.md'
+        a.click()
+        URL.revokeObjectURL(url)
+      } catch {
+        /* ignore in headless non-DOM tests */
+      }
+    }
+  }
 
   const conversationTicks = activeTurns.map((turn, idx) => ({
     id: `tick-${idx}`,
@@ -351,9 +711,6 @@ function HomeWorkspace() {
     if (activePage === 'evaluation') return t('topbar.pageEvaluation')
     return t('topbar.newQuestionTitle')
   }
-
-  const hasHealthIssue =
-    simState.networkLost || simState.maintenance || simState.retrievalOnly
 
   return (
     <div className="min-h-screen h-screen w-full overflow-hidden flex flex-col bg-[var(--canvas)] text-[var(--text-1)]">
@@ -391,26 +748,43 @@ function HomeWorkspace() {
           activeTurnId={activeTurnIds[0]}
           onSelectTurn={handleSelectTurn}
           onRenameTurn={(id, newTitle) => {
-            setRecents((prev) =>
-              prev.map((r) => (r.id === id ? { ...r, title: newTitle } : r))
-            )
-            if (turnsMap[id]) {
-              setTurnsMap((prev) => ({
-                ...prev,
-                [id]: { ...prev[id], title: newTitle },
-              }))
-            }
+            updateSessionData((prev) => ({
+              recents: prev.recents.map((r) =>
+                r.id === id ? { ...r, title: newTitle } : r
+              ),
+              turnsMap: prev.turnsMap[id]
+                ? {
+                    ...prev.turnsMap,
+                    [id]: { ...prev.turnsMap[id], title: newTitle },
+                  }
+                : prev.turnsMap,
+            }))
           }}
           onDeleteTurn={(id) => {
-            setRecents((prev) => prev.filter((r) => r.id !== id))
+            updateSessionData((prev) => {
+              const nextTurns = { ...prev.turnsMap }
+              delete nextTurns[id]
+              return {
+                recents: prev.recents.filter((r) => r.id !== id),
+                turnsMap: nextTurns,
+              }
+            })
             setActiveTurnIds((prev) => prev.filter((tid) => tid !== id))
           }}
-          reviewPendingCount={(fakeAtelierData.revue?.items || []).length}
+          reviewPendingCount={0}
           palette={palette}
           onSetPalette={handleSetPalette}
           themeMode={themeMode}
           onSetThemeMode={handleSetThemeMode}
-          onClearLocalHistory={() => setActiveTurnIds([])}
+          onClearLocalHistory={() => {
+            setActiveTurnIds([])
+            setSessionData({ recents: [], turnsMap: {} })
+            try {
+              localStorage.removeItem('juri_session_turns_v1')
+            } catch {
+              setStorageErrorToast(true)
+            }
+          }}
           routeKey={routeKey}
         />
 
@@ -424,30 +798,38 @@ function HomeWorkspace() {
             questionTitle={getQuestionTitle()}
             onTitleChange={(newTitle) => {
               if (currentPrimaryTurn) {
-                setTurnsMap((prev) => ({
-                  ...prev,
-                  [currentPrimaryTurn.id]: {
-                    ...prev[currentPrimaryTurn.id],
-                    title: newTitle,
-                  },
+                const targetId = currentPrimaryTurn.id
+                updateSessionData((prev) => ({
+                  recents: prev.recents.map((r) =>
+                    r.id === targetId ? { ...r, title: newTitle } : r
+                  ),
+                  turnsMap: prev.turnsMap[targetId]
+                    ? {
+                        ...prev.turnsMap,
+                        [targetId]: {
+                          ...prev.turnsMap[targetId],
+                          title: newTitle,
+                        },
+                      }
+                    : prev.turnsMap,
                 }))
-                setRecents((prev) =>
-                  prev.map((r) =>
-                    r.id === currentPrimaryTurn.id
-                      ? { ...r, title: newTitle }
-                      : r
-                  )
-                )
               }
             }}
             canExport={activePage === 'ask' && activeTurns.length > 0}
+            onExportAction={handleExportAction}
             onDeleteActiveTurn={() => {
               if (currentPrimaryTurn) {
-                setRecents((prev) =>
-                  prev.filter((r) => r.id !== currentPrimaryTurn.id)
-                )
+                const targetId = currentPrimaryTurn.id
+                updateSessionData((prev) => {
+                  const nextTurns = { ...prev.turnsMap }
+                  delete nextTurns[targetId]
+                  return {
+                    recents: prev.recents.filter((r) => r.id !== targetId),
+                    turnsMap: nextTurns,
+                  }
+                })
                 setActiveTurnIds((prev) =>
-                  prev.filter((tid) => tid !== currentPrimaryTurn.id)
+                  prev.filter((tid) => tid !== targetId)
                 )
               }
             }}
@@ -455,33 +837,48 @@ function HomeWorkspace() {
             onToggleSoutenance={handleToggleSoutenance}
             paneOpen={paneOpen}
             onTogglePane={() => setPaneOpen((v) => !v)}
-            simState={simState}
-            onSimStateChange={(key, val) => {
+            healthStatus={healthStatus}
+            onRefreshHealth={() => {
               setHealthBannerDismissed(false)
-              setSimState((prev) => ({ ...prev, [key]: val }))
+              setHealthLoading(true)
+              refreshHealth()
             }}
-            onClearHistory={() => setActiveTurnIds([])}
             routeKey={routeKey}
           />
 
-          {/* Dismissible Health Banner at top of main area ONLY when unhealthy (Sec. 1.2) */}
-          {hasHealthIssue && !healthBannerDismissed && (
+          {/* Dismissible Health Banner at top of main area ONLY when degraded or unreachable (Sec. 1.2, E24) */}
+          {hasHealthBanner && !healthBannerDismissed && (
             <div className="bg-[var(--ambre-wash)] border-b border-[var(--ambre-border)] px-4 py-2 flex items-center justify-between gap-3 text-[12.5px] text-[var(--ambre)] font-medium shrink-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <Icon name="warning" size={15} />
-                <span>
-                  {simState.networkLost
-                    ? t('banners.networkLost')
-                    : t('banners.healthProblem')}
+                <span className="truncate">
+                  {healthError
+                    ? t('banners.apiUnreachable')
+                    : health?.warnings?.includes('missing_meaning_index')
+                      ? t('banners.degradedMeaningIndex')
+                      : t('banners.healthDegraded')}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setHealthBannerDismissed(true)}
-                className="text-[12px] underline cursor-pointer shrink-0"
-              >
-                {t('banners.dismiss')}
-              </button>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHealthBannerDismissed(false)
+                    setHealthLoading(true)
+                    refreshHealth()
+                  }}
+                  className="text-[12px] underline cursor-pointer"
+                >
+                  {t('state.retry')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHealthBannerDismissed(true)}
+                  className="text-[12px] underline cursor-pointer"
+                >
+                  {t('banners.dismiss')}
+                </button>
+              </div>
             </div>
           )}
 
@@ -517,88 +914,125 @@ function HomeWorkspace() {
                       onComposerChange={setComposerValue}
                       onSubmitQuestion={handleSubmitQuestion}
                       isRunning={isRunning}
-                      onStopRunning={() => setIsRunning(false)}
+                      pendingQuestion={pendingQuestion}
+                      onStopRunning={handleStopRunning}
                       retainedDate={retainedDate}
                       onDateChange={setRetainedDate}
                       scopeText={scopeText}
                       onScopeChange={setScopeText}
-                      retrievalOnly={simState.retrievalOnly}
-                      maintenanceMode={simState.maintenance}
-                      corpusEmptyMode={simState.corpusEmpty}
-                      corpusTexts={fakeCorpus.texts}
-                      demoQuestions={fakeTurnsData.demo_questions}
-                      onSelectDemoTurn={handleSelectTurn}
+                      retrievalOnly={false}
+                      maintenanceMode={maintenanceMode}
+                      corpusEmptyMode={corpusEmptyMode}
+                      validationError={validationError}
+                      onClearValidationError={() => setValidationError(null)}
+                      corpusTexts={liveTexts}
+                      demoQuestions={starterQuestions}
+                      onSelectDemoQuestion={(dq) =>
+                        submitPrompt(dq.prompt, dq.asOf || null)
+                      }
                       onOpenPage={(p) => setActivePage(p)}
+                      onEditUserPrompt={(txt) => setComposerValue(txt)}
                       routeKey={routeKey}
                       renderTurn={(turn) => {
                         const isExpanded = expandedLogs[turn.id] ?? false
                         return (
                           <div className="space-y-4">
-                            <WorkLog
-                              workLog={turn.work_log}
-                              questionType={turn.question_type}
-                              retainedDate={turn.retained_date}
-                              isRunning={isRunning}
-                              soutenanceMode={soutenanceMode}
-                              expanded={isExpanded}
-                              onToggleExpand={() =>
-                                setExpandedLogs((prev) => ({
-                                  ...prev,
-                                  [turn.id]: !isExpanded,
-                                }))
-                              }
-                              selectedStageId={selectedStages[turn.id]}
-                              onSelectStage={(stId) =>
-                                setSelectedStages((prev) => ({
-                                  ...prev,
-                                  [turn.id]: stId,
-                                }))
-                              }
-                            />
+                            {turn.work_log && (
+                              <WorkLog
+                                workLog={turn.work_log}
+                                questionType={turn.question_type}
+                                retainedDate={turn.retained_date}
+                                isRunning={isRunning}
+                                soutenanceMode={soutenanceMode}
+                                expanded={isExpanded}
+                                onToggleExpand={() =>
+                                  setExpandedLogs((prev) => ({
+                                    ...prev,
+                                    [turn.id]: !isExpanded,
+                                  }))
+                                }
+                                selectedStageId={selectedStages[turn.id]}
+                                onSelectStage={(stId) =>
+                                  setSelectedStages((prev) => ({
+                                    ...prev,
+                                    [turn.id]: stId,
+                                  }))
+                                }
+                                onOpenCitation={(ref) =>
+                                  handleOpenPaneTab('citation', { ref })
+                                }
+                              />
+                            )}
 
-                            {/* Outcome 1: Retrieval-only mode */}
-                            {simState.retrievalOnly ? (
+                            {/* Outcome 1: Retrieval-only mode (E12) */}
+                            {turn.outcome === 'retrieval_only' ? (
                               <RetrievalOnlyTurn
-                                articles={fakeCorpus.articles}
-                                onOpenCitation={(artId) =>
-                                  handleOpenPaneTab('citation', { artId })
+                                articles={turn.rawAnswer?.retrieved || []}
+                                onOpenCitation={(ref, versionId) =>
+                                  handleOpenPaneTab('citation', { ref, versionId })
                                 }
                                 onRetry={() =>
-                                  setSimState((prev) => ({
-                                    ...prev,
-                                    retrievalOnly: false,
-                                  }))
+                                  submitPrompt(turn.user_prompt, turn.retained_date)
                                 }
                               />
                             ) : turn.outcome === 'clarifying' ? (
-                              /* Outcome 2: Clarifying question */
+                              /* Outcome 2: Clarifying question (E17) */
                               <ClarificationCard
-                                clarification={turn.clarification}
-                                onSubmitClarification={() =>
-                                  handleSelectTurn('turn-practical')
+                                clarificationQuestion={
+                                  turn.rawAnswer?.clarification_question
+                                }
+                                onSubmitClarification={(vals) => {
+                                  const detail =
+                                    vals.freeText ||
+                                    Object.entries(vals)
+                                      .map(([k, v]) => `${k}: ${v}`)
+                                      .join(', ')
+                                  submitPrompt(
+                                    `${turn.user_prompt} (${detail})`,
+                                    turn.retained_date
+                                  )
+                                }}
+                              />
+                            ) : turn.outcome === 'unsupported_language' ? (
+                              /* Outcome 3: Unsupported language from backend (E19) */
+                              <UnsupportedLanguageCard
+                                detail={
+                                  turn.errorMessage ||
+                                  turn.rawAnswer?.refusal_reason
+                                }
+                                onReformulate={() =>
+                                  setComposerValue(turn.user_prompt)
+                                }
+                              />
+                            ) : turn.outcome === 'error' ? (
+                              /* Outcome 4: Network / 503 error */
+                              <TurnErrorCard
+                                message={turn.errorMessage}
+                                onRetry={() =>
+                                  submitPrompt(turn.user_prompt, turn.retained_date)
                                 }
                               />
                             ) : turn.outcome === 'refusal' ? (
-                              /* Outcome 3: Dignified Refusal */
+                              /* Outcome 5: Dignified Refusal (UC10) */
                               <RefusalCard
-                                refusal={turn.refusal}
-                                onOpenCitation={(artId) =>
-                                  handleOpenPaneTab('citation', { artId })
+                                answer={turn.rawAnswer}
+                                onOpenCitation={(ref, versionId) =>
+                                  handleOpenPaneTab('citation', { ref, versionId })
                                 }
                                 onReformulate={() =>
-                                  setComposerValue(
-                                    'What does ‹the statute› provide regarding ‹concept›?'
-                                  )
+                                  setComposerValue(turn.user_prompt)
                                 }
-                                onSpecifyDate={() => setRetainedDate('12 mars 1993')}
+                                onSpecifyDate={() => {
+                                  setComposerValue(turn.user_prompt)
+                                  setRetainedDate('1993-03-12')
+                                }}
                               />
                             ) : (
-                              /* Outcome 4: Unboxed Verified Answer Document (Sec. 6.2) */
+                              /* Outcome 6: Unboxed Verified Answer Document */
                               <AnswerSheet
                                 turn={turn}
                                 activeClaimMarker={activeClaimMarker}
                                 onOpenPaneTab={handleOpenPaneTab}
-                                onReplayTurn={(tid) => handleSelectTurn(tid)}
                               />
                             )}
                           </div>
@@ -611,43 +1045,39 @@ function HomeWorkspace() {
 
               {activePage === 'bibliotheque' && (
                 <BibliothequePage
-                  corpusTexts={fakeCorpus.texts}
-                  articles={fakeCorpus.articles}
+                  key={libraryInitialTextRefKey || 'index'}
+                  initialTextRefKey={libraryInitialTextRefKey}
                   onOpenPaneTab={handleOpenPaneTab}
+                  onCompareVersions={({ fromVersionId, toVersionId }, ref) => {
+                    setComparePreset({ fromVersionId, toVersionId })
+                    handleOpenPaneTab('comparatif', ref ? { ref } : {})
+                  }}
                 />
               )}
 
               {activePage === 'graphe' && (
                 <GraphePage
-                  graphData={fakeCorpus.graph}
-                  onOpenBibliotheque={() => setActivePage('bibliotheque')}
+                  onOpenBibliotheque={(refKey) => {
+                    setLibraryInitialTextRefKey(refKey || null)
+                    setActivePage('bibliotheque')
+                  }}
                   routeKey={routeKey}
                 />
               )}
 
               {activePage === 'collecte' && (
                 <CollectePage
-                  collecteData={fakeAtelierData.collecte}
                   onOpenRevue={() => setActivePage('revue')}
                 />
               )}
 
               {activePage === 'revue' && (
                 <RevuePage
-                  revueData={fakeAtelierData.revue}
                   paneOpen={paneOpen}
                 />
               )}
 
-              {activePage === 'evaluation' && (
-                <EvaluationPage
-                  evalData={fakeAtelierData.evaluation}
-                  onInspectTurn={(tid) => {
-                    handleSelectTurn(tid)
-                    handleOpenPaneTab('preuve', { turnId: tid })
-                  }}
-                />
-              )}
+              {activePage === 'evaluation' && <EvaluationPage />}
             </main>
           </ErrorBoundary>
         </div>
@@ -661,8 +1091,25 @@ function HomeWorkspace() {
           onSelectTab={setActiveTabId}
           onCloseTab={handleCloseTab}
           article={currentArticle}
+          articleLoading={articleLoading}
+          articleError={articleError}
+          onRetryArticle={() => {
+            if (selectedArticleRef) {
+              setArticleLoading(true)
+              setArticleError(null)
+              setArticleFetchNonce((n) => n + 1)
+            }
+          }}
           selectedVersionId={selectedVersionId}
           onSelectVersion={setSelectedVersionId}
+          onOpenArticleRef={(ref, opts = {}) =>
+            handleOpenPaneTab('citation', { ref, ...opts })
+          }
+          onCompareVersions={({ fromVersionId, toVersionId }) => {
+            setComparePreset({ fromVersionId, toVersionId })
+            handleOpenPaneTab('comparatif')
+          }}
+          comparePreset={comparePreset}
           turn={currentPrimaryTurn}
           activeClaimMarker={activeClaimMarker}
           onSelectClaimMarker={setActiveClaimMarker}
@@ -674,13 +1121,19 @@ function HomeWorkspace() {
       <CommandPalette
         open={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
-        questions={fakeTurnsData.demo_questions}
+        questions={starterQuestions}
         recents={recents}
-        articles={fakeCorpus.articles}
-        texts={fakeCorpus.texts}
+        texts={liveTexts}
         onSelectTurn={handleSelectTurn}
-        onOpenCitation={(artId) => handleOpenPaneTab('citation', { artId })}
-        onSelectPage={(p) => setActivePage(p)}
+        onSelectQuestion={(dq) => submitPrompt(dq.prompt, dq.asOf || null)}
+        onOpenText={(refKey) => {
+          setLibraryInitialTextRefKey(refKey)
+          setActivePage('bibliotheque')
+        }}
+        onSelectPage={(p) => {
+          if (p === 'bibliotheque') setLibraryInitialTextRefKey(null)
+          setActivePage(p)
+        }}
         onToggleTheme={() =>
           handleSetThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark')
         }

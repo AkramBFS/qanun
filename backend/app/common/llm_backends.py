@@ -288,6 +288,56 @@ class FlakyBackend:
         return self._inner.complete(request, json_schema=json_schema)
 
 
+# @feature X1  CacheOnlyBackend - offline backend that refuses uncached live model calls
+# @tests   backend/tests/common/test_llm_backends.py
+# @demo    make demo F=X1
+class CacheOnlyBackend:
+    """Offline backend for cache-only replay without network calls or API keys.
+
+    Inputs:
+        model: Model identifier matching the cache entries to replay.
+        cache_options: Backend cache options dict matching the original real backend.
+        mode: Reported backend mode ('real' by default to match real cache keys).
+
+    Outputs:
+        CacheOnlyBackend instance; complete() always raises BackendError('quota_daily').
+
+    Example:
+        >>> b = CacheOnlyBackend("openai/gpt-oss-120b")
+        >>> b.cache_options()
+        {}
+    """
+
+    def __init__(
+        self,
+        model: str,
+        *,
+        cache_options: Mapping[str, Any] | None = None,
+        mode: str = "real",
+    ) -> None:
+        self.model = model
+        self.mode = mode
+        self._cache_options = dict(cache_options or {})
+
+    # @feature X1  CacheOnlyBackend.cache_options - options matching original cached keys
+    # @tests   backend/tests/common/test_llm_backends.py
+    # @demo    make demo F=X1
+    def cache_options(self) -> dict[str, Any]:
+        """Return a copy of the configured cache options."""
+        return dict(self._cache_options)
+
+    # @feature X1  CacheOnlyBackend.complete - fails fast on cache miss without network
+    # @tests   backend/tests/common/test_llm_backends.py
+    # @demo    make demo F=X1
+    def complete(self, request: LLMRequest, *, json_schema: type[BaseModel] | None) -> RawResponse:
+        """Refuse any live backend call when replaying offline from llm_cache."""
+        _ = request, json_schema
+        raise BackendError(
+            "quota_daily",
+            "Offline cache replay miss: response not in llm_cache and live calls are disabled.",
+        )
+
+
 _WAIT_RE = re.compile(
     r"\bin\s+(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m(?!s))?(\d+(?:\.\d+)?)(ms|s)\b",
     re.IGNORECASE,

@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 
 from app.common.models import Language, RetrievedArticle
-from app.f4_retrieval.dense import EmbeddingsMissing
+from app.f4_retrieval.dense import EmbedderUnavailable, EmbeddingsMissing
 from app.f4_retrieval.retriever import Retriever
 
 
@@ -66,6 +66,7 @@ class HybridRetriever:
         self.retrievers = tuple(retrievers)
         self.rrf_k = rrf_k
         self.skipped: list[str] = []
+        self.skip_reasons: dict[str, str] = {}
 
     def _collect_hits(
         self,
@@ -75,13 +76,17 @@ class HybridRetriever:
         k_each: int,
         languages: tuple[Language, ...] | None,
     ) -> list[tuple[str, list[RetrievedArticle]]]:
-        """Run each child retriever, skipping and recording EmbeddingsMissing."""
+        """Run each child retriever, skipping EmbeddingsMissing and EmbedderUnavailable."""
         collected: list[tuple[str, list[RetrievedArticle]]] = []
         for retriever in self.retrievers:
             try:
                 hits = retriever.search(query, as_of=as_of, k=k_each, languages=languages)
-            except EmbeddingsMissing:
+            except (EmbeddingsMissing, EmbedderUnavailable) as exc:
                 self.skipped.append(retriever.name)
+                msg = str(exc).strip()
+                self.skip_reasons[retriever.name] = (
+                    f"{type(exc).__name__}: {msg}" if msg else type(exc).__name__
+                )
                 continue
             collected.append((retriever.name, hits))
         return collected
@@ -131,13 +136,15 @@ class HybridRetriever:
     ) -> list[RetrievedArticle]:
         """Search all child retrievers with min(100, k * 3) and merge via rrf_fuse.
 
-        Owner: Lead. Feature F4.3. Skips retrievers raising EmbeddingsMissing (recorded
-        in self.skipped); propagates all other exceptions.
+        Owner: Lead. Feature F4.3. Skips retrievers raising EmbeddingsMissing or
+        EmbedderUnavailable (recorded in self.skipped and self.skip_reasons); propagates
+        all other exceptions.
         Example: retriever.search("conge annuel", k=5)
         """
         if isinstance(k, bool) or not isinstance(k, int) or not 1 <= k <= 100:
             raise ValueError(f"k must be an int from 1 to 100, got {k!r}")
         self.skipped = []
+        self.skip_reasons = {}
         k_each = min(100, k * 3)
         collected = self._collect_hits(query, as_of=as_of, k_each=k_each, languages=languages)
         rankings = [[hit.version_id for hit in hits] for _, hits in collected]

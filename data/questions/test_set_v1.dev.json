@@ -1,0 +1,151 @@
+[
+  {
+    "id": 1,
+    "question": "Est-ce que j’ai droit à un congé annuel payé ?",
+    "level": "direct",
+    "expected_version_ids": [
+      46
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 3,
+    "question": "Je travaille dans le Sud, ai-je droit à des jours de congé en plus ?",
+    "level": "direct",
+    "expected_version_ids": [
+      49
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 5,
+    "question": "Je tombe malade pendant mon congé, que se passe-t-il ?",
+    "level": "direct",
+    "expected_version_ids": [
+      57
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 6,
+    "question": "Combien serai-je payé pendant mon congé ?",
+    "level": "direct",
+    "expected_version_ids": [
+      59
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 8,
+    "question": "J’ai travaillé quatre semaines, combien de jours de congé ai-je gagnés ?",
+    "level": "combined",
+    "expected_version_ids": [
+      50,
+      48
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 10,
+    "question": "J’ai été en congé de maladie de longue durée, cette période compte-t-elle pour mon congé annuel ?",
+    "level": "combined",
+    "expected_version_ids": [
+      53,
+      54
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 12,
+    "question": "Je travaille dans une wilaya du Sud depuis un an. Combien de jours dure mon congé normal, et combien de jours en plus ai-je au minimum ?",
+    "level": "combined",
+    "expected_version_ids": [
+      48,
+      49
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 13,
+    "question": "Mon usine a renvoyé plusieurs soudeurs en disant qu’elle n’avait plus assez de travail. Peu après, elle embauche de nouveaux soudeurs dans la même usine. Est-ce permis ?",
+    "level": "practical",
+    "expected_version_ids": [
+      79
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 15,
+    "question": "Mon chef me fait commencer très tôt le matin et finir tard le soir, avec une longue pause au milieu. Y a-t-il une limite ?",
+    "level": "practical",
+    "expected_version_ids": [
+      33
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 16,
+    "question": "En juin 1991, un travailleur licencié avait-il droit à deux heures payées par jour pour chercher un autre emploi pendant son préavis ?",
+    "level": "direct",
+    "expected_version_ids": [
+      89
+    ],
+    "as_of_date": "1991-06-01",
+    "should_refuse": false
+  },
+  {
+    "id": 18,
+    "question": "En 1993, quelle amende risquait un employeur qui dépassait, pour une urgence, la limite autorisée des heures supplémentaires ?",
+    "level": "direct",
+    "expected_version_ids": [
+      162
+    ],
+    "as_of_date": "1993-03-15",
+    "should_refuse": false
+  },
+  {
+    "id": 20,
+    "question": "Je travaille en France, combien de jours de congé payé ai-je par an ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 22,
+    "question": "Mon directeur m’a renvoyé la semaine dernière après une dispute. Est-ce que je dois porter plainte contre lui, et quelles sont mes chances de gagner ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 23,
+    "question": "Est-ce que le travail est un droit pour tous les citoyens algériens ?",
+    "level": "direct",
+    "expected_version_ids": [
+      2
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 25,
+    "question": "Est-ce que la grève est permise dans tous les secteurs, même la défense nationale ?",
+    "level": "direct",
+    "expected_version_ids": [
+      4
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  }
+]

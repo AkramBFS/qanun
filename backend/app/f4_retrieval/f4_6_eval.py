@@ -284,7 +284,11 @@ def save_report(
     """
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
-    label = report["label"]
+    label = str(report.get("label", "")).strip()
+    if not label:
+        raise ValueError("Report label cannot be empty")
+    if "/" in label or "\\" in label or ".." in label:
+        raise ValueError(f"Report label {label!r} contains invalid path characters")
     json_path = out_path / f"{label}.json"
     md_path = out_path / f"{label}.md"
 

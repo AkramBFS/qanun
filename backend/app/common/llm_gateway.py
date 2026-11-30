@@ -8,20 +8,27 @@ Nothing here imports an HTTP or model library; the real adapter is built by make
 import argparse
 import hashlib
 import json
-import logging
 import random
 import re
 import sqlite3
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from app.common.app_logging import (
+    configure_logging,
+    format_call_counter,
+    get_logger,
+    read_call_counter,
+)
 from app.common.config import Settings, get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.llm_backends import FAKE_MODEL_NAME, FakeBackend, GroqBackend, LLMBackend
@@ -45,12 +52,10 @@ from app.common.repository import (
     llm_cache_insert_if_absent,
     llm_cache_put,
     llm_call_log_insert,
-    llm_call_stats,
-    llm_real_call_total,
     llm_usage_since,
 )
 
-_logger = logging.getLogger("jurideazor.llm")
+_logger = get_logger("llm")
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 BASELINE_SYSTEM = (
@@ -150,6 +155,11 @@ def compute_cache_key(
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+_TELEMETRY_SINK: ContextVar[list[dict[str, Any]] | None] = ContextVar(
+    "_llm_telemetry_sink", default=None
+)
+
+
 @dataclass
 class _Meter:
     """Counters of one gateway request (private)."""
@@ -157,6 +167,7 @@ class _Meter:
     calls: int = 0
     tokens_in: int | None = None
     tokens_out: int | None = None
+    repair_attempts: int = 0
 
     def add(self, raw: RawResponse) -> None:
         """Add the token counts of one successful backend call."""
@@ -307,6 +318,46 @@ class LLMGateway:
         with self._stats_lock:
             return dict(self._stats)
 
+    # @feature X1  LLMGateway.capture_telemetry - collects non-PII per-call telemetry in context
+    # @tests   backend/tests/common/test_llm_gateway.py
+    # @demo    make demo F=X1
+    @contextmanager
+    def capture_telemetry(self) -> Iterator[list[dict[str, Any]]]:
+        """Capture B-002 telemetry dicts emitted by gateway calls within the context block.
+
+        Inputs: none.
+        Outputs: context manager yielding a list populated with non-PII call telemetry dicts.
+        Example: with gw.capture_telemetry() as events: gw.generate_json(req, Schema)
+        """
+        events: list[dict[str, Any]] = []
+        token = _TELEMETRY_SINK.set(events)
+        try:
+            yield events
+        finally:
+            _TELEMETRY_SINK.reset(token)
+
+    def _record_telemetry(
+        self,
+        request: LLMRequest,
+        schema: type[BaseModel] | None,
+        meter: _Meter,
+    ) -> None:
+        """Append non-PII B-002 call telemetry to the active capture sink, if any."""
+        sink = _TELEMETRY_SINK.get()
+        if sink is None:
+            return
+        prompt_file = f"prompts/{request.prompt_version}.txt" if request.prompt_version else None
+        sink.append(
+            {
+                "task": request.task,
+                "model_name": self._backend.model,
+                "cache_hit": meter.calls == 0,
+                "prompt_file": prompt_file,
+                "schema_name": schema.__name__ if schema is not None else None,
+                "repair_attempts": meter.repair_attempts,
+            }
+        )
+
     # @feature X1  LLMGateway.generate_text - cached free-text completion
     # @tests   backend/tests/common/test_llm_gateway.py
     # @demo    make demo F=X1
@@ -338,11 +389,13 @@ class LLMGateway:
         try:
             result = self._execute(request, schema, meter, started)
         except Exception as exc:
+            self._record_telemetry(request, schema, meter)
             try:
                 self._finish(request, meter, started, error=exc)
             except LLMConfigError:
                 pass
             raise
+        self._record_telemetry(request, schema, meter)
         self._finish(request, meter, started, error=None)
         return result
 
@@ -459,6 +512,7 @@ class LLMGateway:
             temperature=0.0,
             refresh=request.refresh,
         )
+        meter.repair_attempts += 1
         fixed = self._fetch(repair, schema, "json_repair", meter).text
         parsed, reason2 = _try_parse(fixed, schema)
         if parsed is None:
@@ -735,32 +789,18 @@ def _cli_parser() -> argparse.ArgumentParser:
 
 
 def _cmd_stats(db_arg: Path | None) -> int:
-    """Print cumulative call-log stats from SQLite."""
-    db_file = Path(db_arg) if db_arg is not None else resolve_db_path(get_settings())
-    conn: sqlite3.Connection | None = None
+    """Print easy-to-read cumulative and 24-hour LLM call counter stats from SQLite."""
+    settings = get_settings()
+    db_file = Path(db_arg) if db_arg is not None else resolve_db_path(settings)
     try:
-        conn = connect(db_file)
-        total_real = llm_real_call_total(conn)
-        rows = llm_call_stats(conn)
+        snapshot = read_call_counter(db_file, settings=settings)
     except sqlite3.OperationalError as exc:
         print(
             f"Cannot read LLM call stats ({exc}): run python tools/run.py db-init",
             file=sys.stderr,
         )
         return 2
-    finally:
-        if conn is not None:
-            conn.close()
-    print(f"Real backend calls total: {total_real}")
-    if not rows:
-        print("No LLM calls recorded yet.")
-        return 0
-    for row in rows:
-        print(
-            f"mode={row['mode']} task={row['task']} requests={row['requests']} "
-            f"hits={row['cache_hits']} calls={row['backend_calls']} "
-            f"failures={row['failures']} in={row['tokens_in']} out={row['tokens_out']}"
-        )
+    print(format_call_counter(snapshot))
     return 0
 
 
@@ -1046,6 +1086,7 @@ def main(argv: list[str] | None = None) -> int:
         missing setup).
     Example: main(['stats'])
     """
+    configure_logging()
     args = _cli_parser().parse_args(argv if argv is not None else sys.argv[1:])
     if args.command == "stats":
         return _cmd_stats(args.db)

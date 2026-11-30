@@ -859,17 +859,48 @@ def test_register_local_files_and_failures(tmp_path: Path) -> None:
     assert by_name["A1990018.pdf"].status == "failed"
 
 
-def test_committed_source_manifests() -> None:
-    """Committed real source config stays incomplete while example config is ready."""
+def test_committed_source_config_is_complete_and_has_no_placeholders() -> None:
+    """Committed real source config is complete with no placeholders; example stays valid."""
     repo_root = Path(__file__).resolve().parents[3]
     real_cfg = load_source_config(repo_root / "data" / "manifests" / "joradp.sources.json")
-    assert real_cfg.automatic_download_ok is False
-    assert len(config_problems(real_cfg)) >= 1
+    assert config_problems(real_cfg) == []
+    assert real_cfg.base_url == "https://www.joradp.dz"
+    forbidden = ("<", ">", "FILL", "TO BE FILLED")
+    for field_name, value in real_cfg.model_dump().items():
+        if isinstance(value, str):
+            for marker in forbidden:
+                assert marker not in value, (
+                    f"Offending field {field_name}={value!r} contains {marker!r}"
+                )
 
     example_cfg = load_source_config(
         repo_root / "data" / "manifests" / "joradp.sources.example.json"
     )
     assert config_problems(example_cfg) == []
+
+
+def _write_unfilled_config(example_src: Path, dest: Path) -> Path:
+    """Write a copy of example_src with FILL placeholders and downloads disabled.
+
+    Inputs: example_src template path, dest output JSON path.
+    Outputs: dest path written on disk.
+    Example: _write_unfilled_config(example_src, tmp_path / "sources.unfilled.json")
+    """
+    fill_data = json.loads(example_src.read_text(encoding="utf-8"))
+    fill_data.update(
+        {
+            "base_url": "FILL: base URL",
+            "url_template_ar": "FILL: Arabic URL template",
+            "url_template_fr": "FILL: French URL template",
+            "licence": "FILL: licence summary",
+            "terms_url": "FILL: terms URL",
+            "terms_checked_on": None,
+            "terms_summary": "FILL: terms review summary",
+            "automatic_download_ok": False,
+        }
+    )
+    dest.write_text(json.dumps(fill_data), encoding="utf-8")
+    return dest
 
 
 def test_cli_collect_and_register_local(
@@ -954,7 +985,7 @@ def test_cli_collect_and_register_local(
         assert "Summary: downloaded=1" in out_real
 
         # 4. Config with FILL returns 2 and lists problems
-        fill_cfg = repo_root / "data" / "manifests" / "joradp.sources.json"
+        fill_cfg = _write_unfilled_config(example_src, tmp_path / "sources.unfilled.json")
         rc_fill = main(["collect", "--issues", "1990:17", "--config", str(fill_cfg), "--dry-run"])
         out_fill = capsys.readouterr().out
         assert rc_fill == 2

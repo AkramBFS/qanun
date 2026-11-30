@@ -110,7 +110,7 @@ def recall_at_k(cases: Iterable[Case], k: int) -> float:
         >>> recall_at_k([c1, c2], k=1)
         0.5
     """
-    if k < 1:
+    if type(k) is not int or isinstance(k, bool) or k < 1:
         raise ValueError(f"k must be at least 1, got {k}")
     valid_cases = scorable(cases)
     if not valid_cases:

@@ -205,14 +205,102 @@ Renumbered from D-007 (duplicate number).
   2. When a download proceeds after an absent `robots.txt`, `download_issue` appends `"robots.txt absent (HTTP <code>) at <url>"` to the result message so `collect_log.jsonl` records it; `joradp.dz`'s 404 observation is also recorded in `docs/results/source_terms.md`.
 - **Consequences**: Collector runs proceed politely against sites with no `robots.txt` per standard RFC 9309 while still failing safely on server errors or timeouts.
 
-### D-021: Unified evaluation metric and comparison table contracts delegation
+### D-019: Defensive hardening for evaluation runner and test set validation
 - **Status**: Accepted
-- **Context**: CONTRACTS.md defines frozen contracts for evaluation metrics (F7.3 `metrics.py`: `hit_at_k`, `recall_at_k`, `reciprocal_rank`, `rank_of_first_expected`, `summarize`) and benchmark reporting (F7.4 `tables.py`: `comparison_table`). To maintain single-source-of-truth semantics without logic duplication across F4.6/F7.3 and F7.4, the contract stubs must be implemented as clean, thin adapters over domain models.
+- **Context**: Adversarial testing of the retrieval evaluation runner (`f4_6_eval.py`), metric computations (`f4_6_metrics.py`), and test set loading (`f7_3_testset.py`) uncovered edge cases: report labels containing path navigation fragments (`..` or `/`) could write outside the designated measures folder; test set files saved with a Windows UTF-8 Byte Order Mark (BOM) crashed `load_tests` with `JSONDecodeError`; non-positive or duplicate expected version IDs passed validation; and boolean or float cutoffs were accepted by `recall_at_k`.
 - **Decision**:
-  1. `metrics.py` implements pure-string reference metric calculations (`hit_at_k`, `recall_at_k`, `reciprocal_rank`, `rank_of_first_expected`) with explicit parameter validation (k >= 1).
+  1. Enforce strict label path validation in `save_report`: reject empty labels, path separators (`/`, `\`), and directory escapes (`..`).
+  2. Use `utf-8-sig` encoding in `load_tests` to transparently accept both plain UTF-8 and BOM-prefixed UTF-8 test set files.
+  3. Validate that `expected_version_ids` contains only positive integers (`v > 0`) without duplicates.
+  4. Enforce strict integer type checking in `recall_at_k` (`type(k) is int and not isinstance(k, bool)`).
+- **Consequences**: Saved evaluation reports cannot escape their target directories, benchmark files created in Windows text editors load reliably, and evaluation metric inputs are strictly validated.
+
+### D-020: Retrieval evaluation report comparison and strictly identical question sets
+- **Status**: Accepted
+- **Context**: Comparing before and after retrieval measures requires reliable, reproducible delta calculations. If two runs evaluate different question sets, metrics (Recall@k, MRR) cannot be meaningfully subtracted. Furthermore, re-running retrieval during reporting violates immutability and reproducibility.
+- **Decision**:
+  1. `f7_4_report.py` reads persisted JSON evaluation reports produced by `f4_6_eval.py` and never re-runs retrieval.
+  2. Reports are strictly checked for comparability: all reports must contain exactly the same set of question IDs, have unique labels, and contain at least two runs.
+  3. Per-question changes categorize non-refusal items into 'improved', 'worse', 'same', or 'still missing'. Refusal questions are skipped.
+  4. Delta rows compute (after - before) signed differences rounded to 3 decimals.
+- **Consequences**: Comparison tables are deterministic, audit-trail compliant, and immune to metric skew caused by mismatched question sets.
+
+### D-021: Dev/held-out split rule
+- **Status**: Accepted
+- **Context**: Curated benchmark questions (`data/questions/test_set_v1.csv`) must be partitioned into development and held-out sets without leakage or PRNG ambiguity.
+- **Decision**: Within each level, order the questions by `external_id`; with positions starting at 1, positions where `(position mod 5)` is 2 or 4 are `heldout` (40%), all others are `dev` (60%). Reason: deterministic, stratified by level, and explainable at the oral defence; held-out questions are never evaluated before the final numbers.
+- **Consequences**: Every machine produces the identical split from `external_id` order without PRNG dependence, all difficulty levels remain proportionally represented, and `test_set_v1.heldout.json` stays untouched during retrieval/pipeline tuning.
+
+### D-022: End-to-end evaluation runner persistence, cache-only replay, and metric availability
+- **Status**: Accepted
+- **Context**: Feature F7.2 (`EvalRunner`) executes `qa_test` questions through the real `AnswerPipeline` (Q0–Q8) while several teammate-owned stages (`F3`, `F4.4`, `F4.5`, `F5.1–F5.4`, `F7.3`, `F7.4`) are still stubs, without modifying `0001_initial.sql` or shared Pydantic contracts.
+- **Decision**:
+  1. *Reuse existing `qa_run` / `qa_result` schema*: Persist full `RunConfig` (plus runtime metadata) in `qa_run.config_json`, map `config.split == 'all'` to `qa_run.split = NULL` (preserving the `CHECK (split IN ('dev', 'heldout'))` constraint), and store per-question `answer_status`, `should_refuse`, `llm_calls`, `cached_calls`, `skip_reason`, and serialized `Answer` inside `qa_result.answer_json`.
+  2. *Reuse Moundji's F4.6 / F7.4 code without duplication*: Delegate `summarize` to `app.f7_eval.metrics.summarize` when implemented, falling back to `app.f4_retrieval.f4_6_metrics` via canonical ref interning; adapt DB-loaded runs into `app.f7_eval.f7_4_report` (`check_comparable`, `build_comparison_markdown`) for before/after comparisons so tables are never hand-typed.
+  3. *Explicit `not computable` reporting*: Whenever a metric cannot be computed (e.g. `citation_validity` when `use_llm=False` or Q6/Q7 are stubs, `calculation_accuracy` while Q5 `RuleEngine` is unwired, or an empty retrieval slice), display `"not computable (<reason>)"` and never `0.000`.
+  4. *Quota exhaustion marks `"skipped"`, never `"failed"`*: Questions failing Q1/Q6 with `QuotaExhausted`, `DailyBudgetExceeded`, or `LLMConfigError` are recorded with `status='skipped'`, and remaining questions switch to `CacheOnlyBackend` so already-cached entries still replay cleanly with zero network calls.
+  5. *Strict dev/held-out separation*: Default CLI runs evaluate `dev` only; `heldout` and `all` require `--allow-heldout`, never pool dev and held-out metrics, and label held-out sections prominently.
+- **Consequences**: Every evaluation run and comparison is reproducible from SQLite, offline-replayable from `llm_cache`, and honest about which pipeline stages are active.
+
+### D-023: Refusal score threshold calibration on dev split (kept at 0.0)
+- **Status**: Accepted
+- **Context**: Requirement F5.6 calls for calibrating `PIPELINE_MIN_TOP_SCORE` solely on the `dev` split refusal questions without inventing numbers or touching `heldout`. Stored `dev` evaluation runs #1 (`dev-bm25`, `n=18` total, `13` scorable) and #2 (`dev-hybrid`, `n=18` total, `13` scorable) contain only `2` refusal questions (`Q020` foreign jurisdiction in France, `Q022` legal advice/odds of winning), both sharing labour-law vocabulary with `loi-90-11`.
+- **Measured dev numbers**:
+  - Run #1 (`bm25`): `Q020` top-1 = `5.3185`, `Q022` top-1 = `5.7553`, while the lowest non-dated answerable FR `dev` question (`Q015`) has top-1 = `5.3371` (range across non-dated answerable FR `dev`: `5.3371..19.1306`; dated `Q016`: `3.1678`, `Q018`: no hit).
+  - Run #2 (`hybrid`): `Q020` top-1 RRF = `0.032787` (dense `0.684`, BM25 `5.319`), `Q022` top-1 RRF = `0.029514` (dense `0.484`, BM25 `2.375`), while the lowest non-dated answerable FR `dev` question (`Q013`) has top-1 RRF = `0.031778` (dense `0.518`, BM25 `6.077`), and `Q005`/`Q015` have dense `0.554`/`0.601`. Across all `18` `dev` questions, RRF top-1 falls in `0.016393..0.032787`.
+- **Decision**: Keep `PIPELINE_MIN_TOP_SCORE=0.0` (threshold gate implemented and tested in `AnswerPipeline._post_q3_refusal`, configurable via env). Do not invent a non-zero default cutoff because: (1) `n=2` in-vocabulary refusal questions are insufficient and their scores overlap answerable `dev` questions (`Q022 > Q015` on BM25; `Q020 > Q013` on hybrid RRF and dense); (2) RRF scores are rank-only (`0..0.0328`) and cannot share one numeric threshold with unbounded BM25 scores (`0..~20`) or dense cosine similarity (`-1..1`).
+- **Limits & what is needed to calibrate**: At least `10–15` `dev` refusal questions including genuinely off-topic (non-labour-law) queries, `F5.1` `QueryAnalyzer` landed on `dev` to refuse wrong-jurisdiction (`Q020`) and legal-advice (`Q022`) queries at Q1, and (if a numeric score gate is kept for hybrid) thresholding on underlying similarity rather than rank-only RRF.
+
+### D-024: Default hybrid retrieval in AnswerPipeline, VersionManager fallback, and underlying-method score margin
+- **Status**: Accepted
+- **Context**: `build_pipeline` and `build_runner` previously defaulted to `Bm25Retriever` without `VersionManager`, `HybridRetriever` skipped `EmbeddingsMissing` only (not `EmbedderUnavailable`), `filter_candidates` did not tolerate stub `VersionManager.versions_in_force` raising `NotImplementedError`, and `ConfidenceScorer` compared top-1 vs top-2 relative score margin against `_SCORE_MARGIN_MIN = 0.15` even though RRF (`k=60`) compresses all `18` `dev` margins in Run #2 to `0.0079..0.0803` (`< 0.15`), preventing any hybrid answer from reaching `high` confidence.
+- **Decision**:
+  1. *Hybrid default with per-run switching*: Default `PIPELINE_RETRIEVER=hybrid` (`HybridRetriever([bm25, dense])`) in `Settings`, `build_pipeline`, and `EvalRunner.build_runner`, preserving per-run switching (`--retriever`, `RunConfig.retriever`). Catch both `EmbeddingsMissing` and `EmbedderUnavailable` in `HybridRetriever`, recording `skipped` and `skip_reasons`, and emit `effective_method`, `fallback`, `skipped_retrievers`, and `skip_reasons` in the Q3 `StageTrace`.
+  2. *`VersionManager` pass-through with stub fallback*: Inject `VersionManager` into `Bm25Retriever` and `DenseRetriever` everywhere (`pipeline.py`, `runner.py`, `bm25.py`, `search_cli.py`, `compare.py`), and catch `NotImplementedError` in private `_versions_in_force` (`f4_retrieval/common.py`) and `_is_outside_snapshot` (`pipeline.py`) so F3.3 activates automatically upon merge while preserving `version_reliably_in_force` semantics today.
+  3. *Conservative-min underlying `method_scores` margin*: In `_compute_score_margin`, when top-1 and top-2 share at least one child retriever in `method_scores` with positive top-1 score, compute `min((s1_m - s2_m) / s1_m)` across shared methods (e.g., Run #2 `Q003`: `0.1552`, `Q012`: `0.2418`, `Q025`: `0.2034`), falling back to `(top1.score - top2.score) / top1.score` for single-method or non-overlapping hits.
+  4. *Full Q4/Q5 wiring and real `ConfidenceSignals`*: Wire `GraphService.expand` + `rank_by_norm` (and surface `ConflictNote` limitations), `load_rule_cards` + `RuleEngine.forward_chain` (feeding Q6/Q7/Q8 and `calculation_used`), `outside_snapshot`, `interpretation_only` (`is_interpretation` or `norm_rank == 5` with circulaire limitation notes), and grounded `n_sources`.
+- **Consequences**: BM25 and dense standalone behavior remain identical (`bm25_audit` numbers unchanged), `hybrid` falls back cleanly to BM25 when embeddings or `sentence-transformers` are absent, and every confidence signal reflects real runtime data rather than constants.
+
+### D-025: REST API completion (14 endpoints), E24 health checks, E22 PII flag, F3.3/F3.4 wiring, and B-002 telemetry
+- **Status**: Accepted
+- **Context**: Finishing the REST API layer and repository read helpers required exposing all 14 clickthrough and library/evaluation/workshop endpoints while strictly respecting CODEOWNERS boundaries: teammate features already merged on `dev` (`F3.3`, `F3.4`, `F5.1–F5.3`) had to be wired directly, while unimplemented teammate features (`F1.5`, `F2.6`, `F4.5`) needed structured 501 responses instead of silent empties or fake data. In addition, `POST /api/ask` needed to accept questions in any language (no E19 rejection at the API boundary), detect personal data (E22) without logging PII, and expose real model-stage telemetry (`B-002`) even when `debug=false`.
+- **Decision**:
+  1. *14-route REST contract & library read helpers*: Keep SQL in `backend/app/common/repository.py` (`inspect_db_health`, `fetch_corpus_stats`, `list_sources`, `fetch_source_document`, `list_legal_texts`, `fetch_legal_text_by_ref`, `list_structural_units`, `list_articles_for_text`, `fetch_text_relations_for_text`) and API-only schemas in `backend/app/api/schemas.py` so `backend/app/common/models.py` stays intact. Wire `GET /api/article/{ref_key}/{number}` (`VersionManager.as_of(ref, on=as_of)`), `GET /api/article/{ref_key}/{number}/diff` (`VersionManager.diff`), `GET /api/eval/runs`, `GET /api/eval/runs/{run_id}`, `GET /api/corpus/stats`, `GET /api/texts`, and `GET /api/texts/{ref_key}`.
+  2. *Structured 501 for unimplemented teammate features*: Return HTTP `501` with `detail={"status": "not_available", "feature": "<ID>", "owner": "<name>", "message": "not available yet, waiting for <ID>"}` from `GET /api/graph` (`F4.5`, Moundji), `GET /api/review/items` and `POST /api/review/{kind}/{item_id}` (`F2.6`, Souki), and `POST /api/collect/run` (`F1.5`, Souki), catching `NotImplementedError` from injected services so implementations activate automatically when merged.
+  3. *E24 health readiness*: `GET /api/health` calls `inspect_db_health(db_path)` (short-timeout `BEGIN IMMEDIATE` write-lock probe + `fts_article` and `article_embedding` table/row checks) and returns `HealthResponse` with `status="ok"`, `"degraded"` (missing DB, missing keyword index, or missing meaning index), or `"unavailable"` (locked or unreadable DB) plus explicit warning tokens.
+  4. *Ask input rules (E23/E22, any language accepted)*: Keep E23 empty/length validation on `AskRequest`; do NOT reject any question language in the API (cross-lingual search and answering belong to `F5.1`/`F5.2` — see `B-009`). Flag personal data (email, Algerian/international phone, 12–20 digit IDs) via `detect_personal_data` with `X-Personal-Data-Warning` / `X-Personal-Data-Categories` headers, a safe E22 limitation banner, and `Q0` trace metadata without echoing or logging raw PII.
+  5. *Real B-002 stage telemetry*: Capture `model_name`, `cache_hit`, `prompt_file`, `schema_name`, and `repair_attempts` inside `LLMGateway.capture_telemetry()` + `AnswerPipeline._stage` / `_merge_traces`, and preserve public B-002 and E22 keys in `StageTrace.data` on `POST /api/ask` even when `debug=false`.
+- **Consequences**: Every UI workflow has a deterministic REST contract backed by SQLite or an explicit `not available yet` payload, OpenAPI and `docs/CONTRACTS.md` stay machine-generated and synchronized, and `B-002` is closed without changing `models.py` or teammate modules.
+
+### D-026: Full REST API integration for Frontend (F6.1–F6.6, Library, Law Graph, Workshop), Cytoscape.js graph rendering, and backend-driven E19 handling
+- **Status**: Accepted
+- **Context**: Migrating the React + Vite frontend (`F6`) off static UI fixture files onto the live 14-endpoint FastAPI REST contract required resolving three architectural questions with the Lead: (1) how `GraphePage.jsx` (`F6.4`) should render `GraphData`; (2) how arbitrary question languages / scripts (E19) should be handled at the UI boundary; and (3) which test runner should back `@tests` tags in `frontend/src/`.
+- **Decision**:
+  1. *Zero static fixture fallback in runtime views*: Remove all imports of `data/fixtures/fake_ui_*.json` from `frontend/src/`. Every view fetches live backend endpoints via `frontend/src/api/client.js` and `frontend/src/api/adapters.js` and renders designed `LoadingState`, `EmptyState`, `ErrorState`, or honest `501 NotAvailableState` cards naming the pending feature ID and owner (`F4.5` Moundji, `F1.5` Souki, `F2.6` Souki). Keep `data/fixtures/` strictly for backend tests or external inspection.
+  2. *Switch `GraphePage.jsx` (`F6.4`) to Cytoscape.js*: Replace custom `<svg>` graph drawing with the pre-approved `cytoscape` package (`headless: true` fallback when `<canvas>` is unavailable in jsdom unit tests) arranged by norm rank rows with CSS theme-token styling and client-side filtering.
+  3. *Keep `POST /api/ask` open to any language (backend-driven E19)*: Do not block scripts or show a preemptive client-side language warning in the `Composer`. Render the designed E19 `UnsupportedLanguageCard` only if the backend explicitly returns an unsupported-language refusal or HTTP 422 language error; defer language detection and query translation inside `F5.1` to the follow-up task after `F5.1` merges.
+  4. *Frontend unit/integration test suite*: Add approved `vitest`, `jsdom`, `@testing-library/react`, and `@testing-library/jest-dom` devDependencies so every `@tests` tag in `frontend/src/` maps to an existing, offline test file.
+- **Consequences**: Every user-facing screen reflects real SQLite corpus data or explicit backend status, E22/E23/E24/E10/E11/E12/UC10 states are tested automatically, and zero ungrounded legal data is ever synthesized in the browser.
+
+### D-027: Unified UTC logging, automatic secret/PII redaction, and LLM call counter (Feature X4)
+- **Status**: Accepted
+- **Context**: Feature X4 previously existed only as the `llm_call_log` SQLite table and an unconfigured logger in `llm_gateway.py`, with no consistent logging setup across the FastAPI service, `AnswerPipeline`, and CLI entrypoints, no centralized secret/personal-data redaction filter, and no unified call-counter summary showing 24-hour quota consumption against local budgets.
+- **Decision**:
+  1. *Dedicated X4 module (`backend/app/common/app_logging.py`)*: Provide `configure_logging` (idempotent UTC ISO-8601 `stderr` handler on `"jurideazor"`, controlled by `LOG_LEVEL` in `Settings` and `.env.example`, default `INFO`), `get_logger`, `sanitize_log_text`, and `RedactingFilter`.
+  2. *Defense-in-depth redaction*: Attach `RedactingFilter` on both the managed handler and child loggers so configured secrets (`GROQ_API_KEY`), provider key shapes (`gsk_...`, `AIza...`), `Bearer` tokens, email addresses, Algerian/international phone numbers, and 12–20 digit IDs are replaced with `[REDACTED*]` markers before formatting.
+  3. *Safe structured events across API, pipeline, and CLIs*: FastAPI middleware (`backend/app/main.py`) logs only `method`, `path`, `status`, and `duration_ms` (never query strings, headers, or request bodies); `AnswerPipeline._finalize` logs `status`, `confidence`, `language`, `as_of`, `refusal`, `llm_calls`, `cached_calls`, and `elapsed_ms` (never raw question or answer text); Lead CLI entrypoints (`llm_gateway`, `pipeline`, `migrate`, `bm25`, `dense`, `search_cli`, `runner`) call `configure_logging()` on startup.
+  4. *Easy-to-read LLM call counter*: Add `CallCounterSnapshot`, `read_call_counter` (delegating all SQL to `repository.py`), and `format_call_counter`, wired into `python tools/run.py llm-stats` to display total real backend calls, 24-hour request and token usage against local daily limits, cache-hit/fake/failure totals, and the per-`(mode, task)` breakdown without breaking existing CLI output assertions.
+- **Consequences**: API, pipeline, LLM gateway, and CLI logs share one grep-friendly UTC format with zero new dependencies, zero schema changes, zero PII/secret leaks, and clear quota visibility.
+
+### D-028: Unified evaluation metric and comparison table contracts delegation
+- **Status**: Accepted
+- **Context**: CONTRACTS.md defines frozen contracts for evaluation metrics (F7.3 `metrics.py`: `hit_at_k`, `recall_at_k`, `reciprocal_rank`, `rank_of_first_expected`, `summarize`) and benchmark reporting (F7.4 `tables.py`: `comparison_table`). To maintain single-source-of-truth semantics without logic duplication across F4.6/F7.3 and F7.4, the contract stubs are implemented as clean, deterministic implementations over domain models.
+- **Decision**:
+  1. `metrics.py` implements pure-string reference metric calculations (`hit_at_k`, `recall_at_k`, `reciprocal_rank`, `rank_of_first_expected`) with explicit parameter validation (`k >= 1`).
   2. `summarize()` partitions questions into scorable vs refusal vs skipped: skipped items are excluded from all averages; refusal questions are evaluated exclusively in `refusal_accuracy`; scorable items compute `hit_at_1/3/5`, `mrr`, and optional `citation_validity`.
   3. `tables.py:comparison_table()` accepts sequences of `RunReport` domain models and renders aligned Markdown or RFC 4180 CSV tables with formatted metric columns.
 - **Consequences**: `EvalRunner` and CI interact directly with canonical `CONTRACTS.md` interfaces; metric calculation is deterministic and tested with verified toy cases.
+
 
 ---
 
@@ -220,14 +308,14 @@ Renumbered from D-007 (duplicate number).
 
 - **P-001: Effective-date rule for amendments**
   - Use the date explicitly stated in the amending text; otherwise fall back to the JORADP publication date. Confirm against one or two real amending texts in P2 before treating as final.
-- **P-002: Dev / held-out split rule for benchmark evaluation**
-  - Establish exact splitting methodology and ratio for the curated evaluation test set (F7.1).
+- **P-002: Dev / held-out split rule for benchmark evaluation (Resolved — see D-021)**
+  - Resolved by **D-021**: within each level, sort by `external_id`; 1-based positions with `(pos mod 5) in {2, 4}` are `heldout`, all others are `dev`. Held-out is never evaluated before final numbers.
 - **P-003: Language of code and documentation**
   - Retain English as the sole language for code, comments, docstrings, commit messages, and PRs per AGENTS.md, with Arabic/French reserved for legal domain text.
 - **P-004: Common model name (Resolved — see D-008)**
   - Resolved by **D-008**: the course-imposed model is `openai/gpt-oss-120b` served via Groq (`LLM_MODEL` default in `config.py`). Keep `LLM_MODE=fake` for tests and CI, and set personal `GROQ_API_KEY` in `.env` only when running real calls.
 - **P-005: UI language vs answer language (Open decision)**
-  - **UI language vs answer language**: whether the backend should return generated answer prose in the user's selected UI language (`EN` / `FR`) while keeping cited excerpts in French, or always generate in French. For now, the UI supports both via bilingual fixture fields (`{ en, fr }`) and explicitly badges French legal source blocks with `"Source text · French"` / `"Texte source · français"`.
+  - **UI language vs answer language**: whether the backend should return generated answer prose in the user's selected UI language (`EN` / `FR`) while keeping cited excerpts in French/Arabic, or follow the question language only (`D-009`, `B-001`, `B-009`). The UI explicitly badges legal source blocks with their source language.
 - **P-006: Norm rank of décret législatif vs ordonnance**
   - Norm rank of `decret_legislatif` vs `ordonnance` (Status: Pending, Lead to confirm whether `decret_legislatif` should share norm rank 2 with `ordonnance` and `loi` or be ranked separately).
 - **P-007: Policy for splitting consolidated snapshots into individual article versions**
@@ -242,8 +330,26 @@ Renumbered from D-007 (duplicate number).
 ## Open backend needs
 
 - **B-001: Optional `ui_lang` parameter on `/api/ask`**
-  - Allow the frontend to pass `ui_lang: "en" | "fr"` so Q6 can optionally synthesize the four-part answer prose in the selected UI language while keeping all statutory titles, numbers, and verbatim JORADP quotes in French. Until implemented, the UI gracefully renders either bilingual `{ en, fr }` objects or plain strings.
-- **B-002: Stage telemetry in Q0–Q8 `work_log` payload**
-  - Include `model_name`, `cache_hit`, `prompt_file`, `schema_name`, and `repair_attempts` on model stages (Q1, Q6) in the `/api/ask` trace payload so the inline Work Log can display model and cache status directly inside the expanded Q6 step without a separate debug endpoint.
-- **B-003: Review queue decision endpoint (`POST /api/review/{id}/decision`)**
-  - Provide an endpoint returning the updated validation counts and checking `updated_at` for concurrent reviewer edits (E24). Until wired, `RevuePage` records decisions in client state and degrades gracefully.
+  - Allow the frontend to pass `ui_lang: "en" | "fr"` so Q6 can optionally synthesize the four-part answer prose in the selected UI language while keeping all statutory titles, numbers, and verbatim JORADP quotes in their original French/Arabic text.
+- **B-002: Stage telemetry in Q0–Q8 `work_log` payload (Resolved — see D-025)**
+  - Resolved by **D-025**: `LLMGateway.capture_telemetry()` records `model_name`, `cache_hit`, `prompt_file`, `schema_name`, and `repair_attempts`; `AnswerPipeline._stage` and `_merge_traces` attach them to Q1/Q6 `StageTrace.data`; and `POST /api/ask` preserves public B-002 and E22 keys even when `debug=false`.
+- **B-003: Review queue backend implementation (`GET /api/review/items`, `POST /api/review/{kind}/{item_id}`) — Owner: Souki (`F2.6`)**
+  - The REST endpoints `GET /api/review/items` and `POST /api/review/{kind}/{item_id}` are live and return structured HTTP `501 waiting for F2.6 (Souki)` (`D-025`, `CLICKTHROUGH.md`), and `RevuePage` renders an honest `NotAvailableState` (`D-026`). Implementing `ReviewQueue.list_items`, `ReviewQueue.decide`, and `ReviewQueue.progress` (including concurrent-edit handling for E24) activates the Review workflow automatically.
+- **B-004: Evaluation metrics and comparison table implementations (`app/f7_eval/metrics.py`, `app/f7_eval/tables.py`) — Owner: Moundji**
+  - Implement F7.3 (`hit_at_k`, `recall_at_k`, `reciprocal_rank`, `rank_of_first_expected`, `summarize`) and F7.4 (`comparison_table` accepting `RunReport` models). Until implemented, `EvalRunner` reuses Moundji's `app.f4_retrieval.f4_6_metrics` and `app.f7_eval.f7_4_report`.
+- **B-005: Rules and calculator stage (`F5.4`) — Owner: Moundji** *(Anas's `F5.1–F5.3` — `QueryAnalyzer`, `AnswerGenerator`, `CitationVerifier` — are implemented and merged on `dev`)*
+  - Implement `RuleEngine.forward_chain`, `load_rule_cards`, and `calculator` (`elapsed`, `add_period`, `seniority_months`) so Q5 activates and `calculation_accuracy` becomes computable end-to-end instead of `"not computable"`.
+- **B-006: Arabic corpus ingestion & real amending-text loading (`F1`/`F2`) — Owner: Souki** *(Anas's `F3.1–F3.4` — `amendment_parser`, `timeline`, `VersionManager.as_of`, `versions_in_force`, `diff`, `apply_relation` — are implemented and merged on `dev`)*
+  - Ingest the Arabic constitutional/labour texts (`constitution-2020-ar`, etc.) and real amending texts into SQLite so `ar` and pre-snapshot `dated` benchmark questions resolve to in-force versions instead of returning 0 retrieval hits.
+- **B-007: Ontology expansion, graph expansion, norm ranking (`F4.4`, `F4.5`), and dev refusal expansion — Owner: Moundji (`F4.4`, `F4.5`) / Team (`F7.1`)**
+  - Implement `OntologyService.expand`, `GraphService.expand`, and `GraphService.rank_by_norm` on `dev` so Q2 and Q4 activate without changing `AnswerPipeline`, and add `10–15` off-topic (non-labour-law) refusal questions to the `dev` set so `PIPELINE_MIN_TOP_SCORE` can be empirically calibrated (`D-023`).
+- **B-008: Collection pipeline orchestrator (`CollectionPipeline` / `F1.5`) — Owner: Souki**
+  - Provide a callable collection pipeline entrypoint (`CollectionPipeline.run`) so `POST /api/collect/run` can replace its structured `501 waiting for F1.5` response with live source collection and relevance filtering.
+- **B-009: Multilingual question handling (`F5.1`, `F5.2`) — Owner: Anas**
+  - `POST /api/ask` accepts questions in any language without E19 rejection (`D-025`). Detecting arbitrary question languages beyond FR/AR, searching the French/Arabic legal corpus effectively from another language (e.g., English), and synthesizing the answer in the user's language while preserving verbatim statutory quotes in their original French/Arabic text belong to `F5.1` (`QueryAnalyzer`) and `F5.2` (`AnswerGenerator`).
+- **B-010: PDF page facsimile endpoint for `Citation > Source` (`GET /api/source-documents/{id}/page/{n}`) — Owners: Souki (`F1`/`F2`), Lead (`X2`)**
+  - `GET /api/texts/{ref_key}` returns real JORADP metadata (`source_url`, `sha256`, `extraction_method`, `page_count`), but no backend endpoint yet renders or serves raw PDF page images or page-level highlights. Until implemented, `PageSourceTab` displays verified provenance metadata, SHA-256 checksum, and an explicit note that raw PDF page rendering is not yet exposed.
+- **B-011: Optional single-text scope filter (`scope_ref_key`) on `POST /api/ask` — Owners: Lead (`X2`/`F4`), Anas (`F5`)**
+  - The Ask Composer lets the user pick a corpus text from `GET /api/texts` via the `@` trigger, currently appending `@<ref_key>` context to the question because `AskRequest` does not yet carry a dedicated `scope_ref_key` / `ref_keys` filter field. Adding an optional scope field would let Q3 constrain candidate retrieval cleanly without prompt text hints.
+- **B-012: Corpus-wide article search endpoint (`GET /api/articles?q=...`) — Owner: Lead (`X2`)**
+  - `GET /api/texts` supports Command Palette jumping to legal texts and `GET /api/article/{ref_key}/{number}` resolves known article refs, while direct article-by-keyword autocomplete in Command Palette requires a dedicated lightweight search endpoint.
