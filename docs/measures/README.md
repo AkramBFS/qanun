@@ -4,6 +4,8 @@ This folder stores official evaluation runs and diagnostic summaries for the ret
 
 ## Artifacts
 
+> **Methodological Disclaimer**: Pilot measurements (`pilot7.json`, 6 scorable questions) serve as exploratory diagnostics. Tuning parameters (e.g. stopword filters, prefixes) directly on this set carries overfitting risks; final evaluation measures require the held-out test suite (`data/questions/test_set_v1.heldout.json`).
+
 1. **Evaluation Run Reports (`*.json`, `*.md`)**:
    - `bm25_before.json`: Baseline BM25 retrieval measures ($n=6$, $k=20$) before indexing modifications.
    - `bm25_after_fix.json`: BM25 measures following stopword adjustments.
