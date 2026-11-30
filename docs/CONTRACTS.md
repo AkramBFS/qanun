@@ -620,12 +620,167 @@ extra='forbid'
 
 extra='forbid'
 
+### ArticleListItem
+
+| Field | Type | Default |
+| --- | --- | --- |
+| id | int | required |
+| ref | str | required |
+| number | str | required |
+| is_abrogated | bool | required |
+| abrogated_on | str \| None | None |
+| version_count | int | required |
+| latest_version_id | int \| None | None |
+| latest_language | str \| None | None |
+| latest_valid_from | str \| None | None |
+| latest_valid_to | str \| None | None |
+| heading_path | list[str] | [] |
+
+extra='forbid'
+
+### CollectRunRequest
+
+| Field | Type | Default |
+| --- | --- | --- |
+| source | str \| None | None |
+| dry_run | bool | False |
+
+extra='forbid'
+
+### CollectRunResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| status | str | required |
+| source | str \| None | None |
+| documents_processed | int | 0 |
+
+extra='forbid'
+
+### CorpusStatsResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| sources | int | required |
+| source_documents | int | required |
+| legal_texts | int | required |
+| structural_units | int | required |
+| articles | int | required |
+| article_versions | int | required |
+| versions_in_force | int | required |
+| abrogated_articles | int | required |
+| text_relations | int | required |
+| fts_rows | int | required |
+| embedding_models | dict[str, int] | {} |
+| kinds | dict[str, int] | {} |
+| languages | dict[str, int] | {} |
+| source_list | list[SourceSummary] | [] |
+
+extra='forbid'
+
+### CorpusTextsResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| items | list[LegalTextSummary] | required |
+| total | int | required |
+| limit | int | required |
+| offset | int | required |
+
+extra='forbid'
+
 ### EvalRunRequest
 
 | Field | Type | Default |
 | --- | --- | --- |
 | config | RunConfig | required |
 | store | bool | True |
+
+extra='forbid'
+
+### EvalRunSummary
+
+| Field | Type | Default |
+| --- | --- | --- |
+| id | int | required |
+| started_at | str | required |
+| split | str \| None | None |
+| config | dict[str, Any] | {} |
+| llm_calls | int | 0 |
+| notes | str \| None | None |
+| total_questions | int | 0 |
+| ok_count | int | 0 |
+| skipped_count | int | 0 |
+| failed_count | int | 0 |
+
+extra='forbid'
+
+### EvalRunsListResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| runs | list[EvalRunSummary] | required |
+
+extra='forbid'
+
+### HealthResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| status | Literal['ok', 'degraded', 'unavailable'] | required |
+| version | str | required |
+| db_exists | bool | required |
+| db_locked | bool | required |
+| db_error | str \| None | None |
+| keyword_index_ok | bool | required |
+| meaning_index_ok | bool | required |
+| legal_texts | int | 0 |
+| article_versions | int | 0 |
+| fts_rows | int | 0 |
+| llm_real_calls | int | 0 |
+| embedding_models | dict[str, int] | {} |
+| warnings | list[str] | [] |
+
+extra='forbid'
+
+### LegalTextDetailResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| text | LegalTextSummary | required |
+| source_url | str \| None | None |
+| sha256 | str \| None | None |
+| extraction_method | str \| None | None |
+| page_count | int \| None | None |
+| source_document_title | str \| None | None |
+| preamble | str \| None | None |
+| closing | str \| None | None |
+| notes | str \| None | None |
+| structural_units | list[StructuralUnitView] | [] |
+| articles | list[ArticleListItem] | [] |
+| relations | list[TextRelationView] | [] |
+
+extra='forbid'
+
+### LegalTextSummary
+
+| Field | Type | Default |
+| --- | --- | --- |
+| id | int | required |
+| ref_key | str | required |
+| kind | str | required |
+| number | str \| None | None |
+| date_signed | str \| None | None |
+| title | str | required |
+| norm_rank | int | required |
+| is_interpretation | bool | required |
+| is_consolidated | bool | required |
+| is_stub | bool | required |
+| source_document_id | int \| None | None |
+| language | str | required |
+| jo_year | int \| None | None |
+| jo_number | str \| None | None |
+| article_count | int | required |
 
 extra='forbid'
 
@@ -646,6 +801,32 @@ extra='forbid'
 
 extra='forbid'
 
+### SourceSummary
+
+| Field | Type | Default |
+| --- | --- | --- |
+| id | int | required |
+| name | str | required |
+| base_url | str \| None | None |
+| licence | str \| None | None |
+| robots_allowed | int \| None | None |
+| notes | str \| None | None |
+| document_count | int | 0 |
+
+extra='forbid'
+
+### StructuralUnitView
+
+| Field | Type | Default |
+| --- | --- | --- |
+| id | int | required |
+| parent_id | int \| None | None |
+| level | int | required |
+| label | str | required |
+| order_idx | int | required |
+
+extra='forbid'
+
 ## Services
 
 ### app.f2_structure.relation_extractor
@@ -653,8 +834,8 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | RelationExtractor | `(gateway: app.common.llm_gateway.LLMGateway \| None = None) -> None` | F2.4 | Anas | implemented |
-| RelationExtractor.extract_from_preamble | `(self, preamble: str, *, main_ref_key: str) -> list[app.common.models.ProposedRelation]` | F2.4 | Anas | stub |
-| RelationExtractor.extract_from_text | `(self, text: str, *, source_ref_key: str, known_ref_keys: collections.abc.Sequence[str]) -> list[app.common.models.ProposedRelation]` | F2.4 | Anas | stub |
+| RelationExtractor.extract_from_preamble | `(self, preamble: str, *, main_ref_key: str) -> list[app.common.models.ProposedRelation]` | F2.4 | Anas | implemented |
+| RelationExtractor.extract_from_text | `(self, text: str, *, source_ref_key: str, known_ref_keys: collections.abc.Sequence[str]) -> list[app.common.models.ProposedRelation]` | F2.4 | Anas | implemented |
 
 ### app.f2_structure.ontology_tagger
 
@@ -678,18 +859,45 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| parse_amendment_text | `(text: str, *, target_ref_key: str, default_effective_date: str \| None = None) -> list[app.common.models.AmendmentOperation]` | F3.1 | Anas | stub |
+| parse_amendment_text | `(text: str, *, target_ref_key: str, default_effective_date: str \| None = None) -> list[app.common.models.AmendmentOperation]` | F3.1 | Anas | implemented |
+
+### app.f3_versions.amendment_text
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| LawMention | `(start: int, ref_key: str) -> None` | F3.1 |  | implemented |
+| clean_text | `(text: str) -> str` | F3.1 |  | implemented |
+| mask_quotes | `(text: str) -> tuple[str, list[tuple[int, int, str]]]` | F3.1 |  | implemented |
+| normalize_number | `(raw: str) -> str` | F3.1 |  | implemented |
+| find_laws | `(sentence: str) -> list[app.f3_versions.amendment_text.LawMention]` | F3.1 |  | implemented |
+| find_effective_dates | `(sentence: str) -> list[str]` | F3.1 |  | implemented |
+| split_new_articles | `(quoted: str) -> list[tuple[str \| None, str]]` | F3.1 |  | implemented |
+| join_wrapped_lines | `(text: str) -> str` | F3.1 |  | implemented |
+| is_complete_wording | `(text: str) -> bool` | F3.1 |  | implemented |
+
+### app.f3_versions.timeline
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| TimelineConflict | `(message: str) -> None` | F3.2 |  | implemented |
+| apply_relation_to_timeline | `(conn: sqlite3.Connection, relation_id: int) -> list[int]` | F3.2 |  | implemented |
 
 ### app.f3_versions.version_manager
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | VersionManager | `(db_path: pathlib.Path) -> None` | F3.3 | Anas | implemented |
-| VersionManager.as_of | `(self, article_ref: str, on: str \| None = None) -> app.common.models.VersionLookup` | F3.3 | Anas | stub |
-| VersionManager.list_versions | `(self, article_ref: str) -> list[app.common.models.ArticleVersionView]` | F3.3 | Anas | stub |
-| VersionManager.versions_in_force | `(self, on: str, *, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> set[int]` | F3.3 | Anas | stub |
-| VersionManager.diff | `(self, from_version_id: int, to_version_id: int) -> app.common.models.VersionDiff` | F3.4 | Anas | stub |
-| VersionManager.apply_relation | `(self, relation_id: int) -> list[int]` | F3.2 | Anas | stub |
+| VersionManager.as_of | `(self, article_ref: str, on: str \| None = None) -> app.common.models.VersionLookup` | F3.3 | Anas | implemented |
+| VersionManager.list_versions | `(self, article_ref: str) -> list[app.common.models.ArticleVersionView]` | F3.3 | Anas | implemented |
+| VersionManager.versions_in_force | `(self, on: str, *, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> set[int]` | F3.3 | Anas | implemented |
+| VersionManager.diff | `(self, from_version_id: int, to_version_id: int) -> app.common.models.VersionDiff` | F3.4 | Anas | implemented |
+| VersionManager.apply_relation | `(self, relation_id: int) -> list[int]` | F3.2 | Anas | implemented |
+
+### app.f3_versions.word_diff
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| compute_word_diff | `(old: str, new: str) -> tuple[list[app.common.models.DiffSegment], int, int]` | F3.4 |  | implemented |
 
 ### app.f4_retrieval.bm25
 
@@ -830,12 +1038,26 @@ extra='forbid'
 | ConfidenceScorer | `()` | F5.5 | Lead | implemented |
 | ConfidenceScorer.score | `(self, signals: app.common.models.ConfidenceSignals) -> app.common.models.ConfidenceDecision` | F5.5 | Lead | implemented |
 
+### app.f5_reasoning.date_mentions
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| DateMention | `(first: str, last: str) -> None` | F5.1 |  | implemented |
+| InvalidDateMention | `(message: str) -> None` | F5.1 |  | implemented |
+| find_date_mentions | `(question: str, *, today: str) -> list[app.f5_reasoning.date_mentions.DateMention]` | F5.1 |  | implemented |
+
 ### app.f5_reasoning.generator
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | AnswerGenerator | `(gateway: app.common.llm_gateway.LLMGateway) -> None` | F5.2 | Anas | implemented |
-| AnswerGenerator.generate | `(self, question: str, analysis: app.common.models.Analysis, articles: collections.abc.Sequence[app.common.models.ArticleVersionView], *, trace: app.common.models.RuleTrace \| None = None, failures: collections.abc.Sequence[str] = ()) -> app.common.models.GeneratedAnswer` | F5.2 | Anas | stub |
+| AnswerGenerator.generate | `(self, question: str, analysis: app.common.models.Analysis, articles: collections.abc.Sequence[app.common.models.ArticleVersionView], *, trace: app.common.models.RuleTrace \| None = None, failures: collections.abc.Sequence[str] = ()) -> app.common.models.GeneratedAnswer` | F5.2 | Anas | implemented |
+
+### app.f5_reasoning.number_extraction
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| extract_numbers | `(text: str) -> list[str]` | F5.3 |  | implemented |
 
 ### app.f5_reasoning.pipeline
 
@@ -852,7 +1074,7 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | QueryAnalyzer | `(gateway: app.common.llm_gateway.LLMGateway) -> None` | F5.1 | Anas | implemented |
-| QueryAnalyzer.analyze | `(self, question: str, *, today: str) -> app.common.models.Analysis` | F5.1 | Anas | stub |
+| QueryAnalyzer.analyze | `(self, question: str, *, today: str) -> app.common.models.Analysis` | F5.1 | Anas | implemented |
 
 ### app.f5_reasoning.rule_engine
 
@@ -866,9 +1088,9 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| normalize_for_match | `(text: str) -> str` | F5.3 | Anas | stub |
+| normalize_for_match | `(text: str) -> str` | F5.3 | Anas | implemented |
 | CitationVerifier | `(db_path: pathlib.Path) -> None` | F5.3 | Anas | implemented |
-| CitationVerifier.verify | `(self, generated: app.common.models.GeneratedAnswer, *, context: collections.abc.Sequence[app.common.models.ArticleVersionView], as_of: str, calc_outputs: collections.abc.Sequence[str] = (), attempt: int = 1) -> app.common.models.VerificationReport` | F5.3 | Anas | stub |
+| CitationVerifier.verify | `(self, generated: app.common.models.GeneratedAnswer, *, context: collections.abc.Sequence[app.common.models.ArticleVersionView], as_of: str, calc_outputs: collections.abc.Sequence[str] = (), attempt: int = 1) -> app.common.models.VerificationReport` | F5.3 | Anas | implemented |
 
 ### app.f7_eval.f7_3_testset
 
@@ -876,6 +1098,19 @@ extra='forbid'
 | --- | --- | --- | --- | --- |
 | validate_test | `(test: dict) -> None` | F7.3 |  | implemented |
 | load_tests | `(path: str \| pathlib.Path) -> list[dict]` | F7.3 |  | implemented |
+
+### app.f7_eval.f7_4_report
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| load_report | `(path: str \| pathlib.Path) -> dict[str, typing.Any]` | F7.4 |  | implemented |
+| check_comparable | `(reports: collections.abc.Sequence[dict[str, typing.Any]]) -> None` | F7.4 |  | implemented |
+| delta_row | `(before: dict[str, typing.Any], after: dict[str, typing.Any], ks: collections.abc.Sequence[int] = (1, 3, 5)) -> dict[str, float]` | F7.4 |  | implemented |
+| comparison_table | `(reports: collections.abc.Sequence[dict[str, typing.Any]], ks: collections.abc.Sequence[int] = (1, 3, 5)) -> str` | F7.4 |  | implemented |
+| question_changes | `(before: dict[str, typing.Any], after: dict[str, typing.Any]) -> list[dict[str, typing.Any]]` | F7.4 |  | implemented |
+| changes_to_markdown | `(changes: collections.abc.Sequence[dict[str, typing.Any]]) -> str` | F7.4 |  | implemented |
+| build_comparison_markdown | `(before: dict[str, typing.Any], after: dict[str, typing.Any], ks: collections.abc.Sequence[int] = (1, 3, 5)) -> str` | F7.4 |  | implemented |
+| main | `(argv: list[str] \| None = None) -> int` | F7.4 |  | implemented |
 
 ### app.f7_eval.metrics
 
@@ -891,17 +1126,25 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| load_questions_csv | `(path: pathlib.Path) -> list[app.common.models.EvalQuestion]` | F7.1 | Moundji | stub |
-| import_questions | `(db_path: pathlib.Path, questions: collections.abc.Sequence[app.common.models.EvalQuestion], *, replace: bool = False) -> int` | F7.1 | Moundji | stub |
-| assign_split | `(questions: collections.abc.Sequence[app.common.models.EvalQuestion], *, heldout_fraction: float = 0.4, seed: int = 20260101) -> list[app.common.models.EvalQuestion]` | F7.1 | Moundji | stub |
+| load_questions_csv | `(path: 'Path') -> 'list[EvalQuestion]'` | F7.1 |  | implemented |
+| assign_split | `(questions: 'Sequence[EvalQuestion]', *, heldout_fraction: 'float' = 0.4, seed: 'int' = 20260101) -> 'list[EvalQuestion]'` | F7.1 |  | implemented |
+| resolve_refs | `(conn: 'sqlite3.Connection', refs: 'Sequence[str]', as_of: 'str \| None' = None) -> 'tuple[list[int], list[str]]'` | F7.1 |  | implemented |
+| import_questions | `(db_path: 'Path', questions: 'Sequence[EvalQuestion]', *, replace: 'bool' = False) -> 'int'` | F7.1 |  | implemented |
+| export_testset_json | `(questions: 'Sequence[EvalQuestion]', resolved: 'Mapping[str, tuple[Sequence[int], Sequence[str]]]', split: 'Mapping[str, str]', out_dir: 'Path') -> 'tuple[Path, Path, list[str]]'` | F7.1 |  | implemented |
 
 ### app.f7_eval.runner
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| EvalRunner | `(db_path: pathlib.Path, retrievers: collections.abc.Mapping[str, app.f4_retrieval.retriever.Retriever], pipeline: app.f5_reasoning.pipeline.AnswerPipeline \| None = None) -> None` | F7.2 | Lead | implemented |
-| EvalRunner.run_all | `(self, config: app.common.models.RunConfig, questions: collections.abc.Sequence[app.common.models.EvalQuestion]) -> app.common.models.RunReport` | F7.2 | Lead | stub |
-| EvalRunner.store | `(self, report: app.common.models.RunReport) -> int` | F7.2 | Lead | stub |
+| EvalRunner | `(db_path: 'Path', retrievers: 'Mapping[str, Retriever]', pipeline: 'AnswerPipeline \| None' = None) -> 'None'` | F7.2 | Lead | implemented |
+| EvalRunner.run_all | `(self, config: 'RunConfig', questions: 'Sequence[EvalQuestion]') -> 'RunReport'` | F7.2 | Lead | implemented |
+| EvalRunner.store | `(self, report: 'RunReport') -> 'int'` | F7.2 | Lead | implemented |
+| EvalRunner.list_runs | `(self, *, split: "Literal['dev', 'heldout'] \| None" = None, limit: 'int' = 50) -> 'list[dict[str, Any]]'` | F7.2 | Lead | implemented |
+| EvalRunner.load_run | `(self, run_id: 'int') -> 'RunReport'` | F7.2 | Lead | implemented |
+| EvalRunner.compare_runs | `(self, before_run_id: 'int', after_run_id: 'int') -> 'str'` | F7.2 | Lead | implemented |
+| format_run_report | `(report: 'RunReport', questions: 'Sequence[EvalQuestion]', *, details: 'Mapping[str, Mapping[str, Any]] \| None' = None, started_at: 'str \| None' = None) -> 'str'` | F7.2 |  | implemented |
+| build_runner | `(db_path: 'Path', *, settings: 'Settings \| None' = None, offline: 'bool' = False) -> 'EvalRunner'` | F7.2 |  | implemented |
+| main | `(argv: 'list[str] \| None' = None) -> 'int'` | F7.2 | Lead | implemented |
 
 ### app.f7_eval.tables
 

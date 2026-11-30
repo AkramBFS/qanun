@@ -51,6 +51,20 @@ def _view_in_force(view: ArticleVersionView, on: str) -> bool:
     return ok
 
 
+def _versions_in_force(
+    version_manager: VersionManager | None,
+    as_of: str,
+    languages: tuple[Language, ...] | None,
+) -> set[int] | None:
+    """Delegate in-force lookup to VersionManager, falling back if F3.3 is still a stub."""
+    if version_manager is None:
+        return None
+    try:
+        return version_manager.versions_in_force(as_of, languages=languages)
+    except NotImplementedError:
+        return None
+
+
 # @feature F4.1  filter_candidates - filters ranked version ids by language and in-force date
 # @tests   backend/tests/f4_retrieval/test_common.py
 # @demo    make demo F=F4.1
@@ -70,11 +84,7 @@ def filter_candidates(
     Example: filter_candidates([(1, 0.9)], views, as_of="2025-01-01", languages=None,
         version_manager=None)
     """
-    in_force_ids = (
-        version_manager.versions_in_force(as_of, languages=languages)
-        if version_manager is not None
-        else None
-    )
+    in_force_ids = _versions_in_force(version_manager, as_of, languages)
     kept: list[tuple[ArticleVersionView, float]] = []
     for version_id, score in candidates:
         view = views_by_id.get(version_id)
@@ -142,7 +152,7 @@ def to_retrieved_article(
         norm_rank=view.norm_rank,
         is_interpretation=view.is_interpretation,
         superseded_note=None,
-        parallel_ref=None,
+        parallel_ref=view.parallel_ref,
     )
 
 

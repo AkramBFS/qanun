@@ -1,10 +1,10 @@
 import { useState, useRef } from 'react'
 import { Icon } from '../primitives/Icons'
-import { RankDot, EntityChip } from '../primitives/Primitives'
+import { RankDot, EntityChip, LoadingState } from '../primitives/Primitives'
 import { useLocale, detectPersonalData, detectYearInQuestion } from '../../i18n'
 import { useDismissableLayer } from '../../common/useDismissableLayer'
 
-const MAX_QUESTION_LENGTH = 500
+const MAX_QUESTION_LENGTH = 2000
 
 // @feature F6.1  Composer - rounded composer with :focus-within halo, + attach/cite menu, Date chip, and Send/Stop button (Sec. 1.1, Sec. 1.6, Sec. 4.5)
 // @tests   frontend/tests/Composer.test.jsx
@@ -22,6 +22,8 @@ export function Composer({
   retrievalOnly = false,
   disabled = false,
   disabledReason = '',
+  validationError = null,
+  onClearValidationError,
   corpusTexts = [],
   onOpenPage,
   routeKey,
@@ -92,6 +94,9 @@ export function Composer({
   const handleTextChange = (e) => {
     const val = e.target.value
     onChange(val)
+    if (validationError && onClearValidationError) {
+      onClearValidationError()
+    }
 
     const yrInfo = detectYearInQuestion(val)
     if (yrInfo && !yrInfo.invalidFuture && !yrInfo.before1962) {
@@ -121,7 +126,7 @@ export function Composer({
   }
 
   const insertAtMention = (textObj) => {
-    const shortTitle = formatText(pick(textObj.short_title))
+    const shortTitle = formatText(pick(textObj.title || textObj.short_title || textObj.ref_key))
     const cleaned = value.replace(/@$/, '')
     onChange(`${cleaned}${shortTitle} `)
     onScopeChange(shortTitle)
@@ -139,22 +144,67 @@ export function Composer({
   }
 
   const applyCustomYear = () => {
-    const yr = parseInt(customYearInput, 10)
-    if (Number.isNaN(yr) || yr < 1962) {
-      setDateError(t('composer.dateErrBefore'))
+    const raw = (customYearInput || '').trim()
+    const currentYear = new Date().getFullYear()
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      const yr = parseInt(raw.slice(0, 4), 10)
+      const parsed = Date.parse(raw)
+      if (Number.isNaN(parsed) || yr < 1962) {
+        setDateError(t('composer.dateErrBefore'))
+        return
+      }
+      if (yr > currentYear) {
+        setDateError(t('composer.dateErrFuture'))
+        return
+      }
+      setDateError('')
+      onDateChange(raw)
+      setShowDatePopover(false)
       return
     }
-    if (yr > 2026) {
-      setDateError(t('composer.dateErrFuture'))
+    if (/^\d{4}$/.test(raw)) {
+      const yr = parseInt(raw, 10)
+      if (yr < 1962) {
+        setDateError(t('composer.dateErrBefore'))
+        return
+      }
+      if (yr > currentYear) {
+        setDateError(t('composer.dateErrFuture'))
+        return
+      }
+      setDateError('')
+      onDateChange(`${yr}-01-01`)
+      setShowDatePopover(false)
       return
     }
-    setDateError('')
-    onDateChange(`1993-03-12`.replace('1993', String(yr)))
-    setShowDatePopover(false)
+    setDateError(t('composer.dateErrFormat'))
   }
 
   return (
     <div className="w-full space-y-2 relative">
+      {/* Inline E23 validation error banner */}
+      {validationError && (
+        <div
+          role="alert"
+          className="rounded-[10px] bg-[var(--rouille-wash)] border border-[var(--rouille-border)] px-3.5 py-2 flex items-center justify-between gap-3 text-[13px] text-[var(--rouille)]"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Icon name="warning" size={16} />
+            <span className="font-medium shrink-0">{t('composer.validationErrorTitle')}:</span>
+            <span className="truncate">{validationError}</span>
+          </div>
+          {onClearValidationError && (
+            <button
+              type="button"
+              onClick={onClearValidationError}
+              className="text-[12px] underline cursor-pointer shrink-0"
+            >
+              {t('composer.closeWarning')}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Gentle personal-data warning callout (E22) */}
       {hasPii && (
         <div className="rounded-[10px] bg-[var(--ambre-wash)] border border-[var(--ambre-border)] px-3.5 py-2 flex items-center justify-between gap-3 text-[13px] text-[var(--ambre)]">
@@ -176,26 +226,34 @@ export function Composer({
       {showAtMenu && (
         <div
           ref={atMenuRef}
-          className="absolute bottom-full start-4 mb-2 z-40 w-72 rounded-[10px] bg-[var(--raised)] border border-[var(--hairline)] p-1.5 space-y-0.5"
+          className="absolute bottom-full start-4 mb-2 z-40 w-72 rounded-[10px] bg-[var(--raised)] border border-[var(--hairline)] p-1.5 space-y-0.5 max-h-64 overflow-y-auto juri-scroll"
           style={{ boxShadow: 'var(--float-shadow)' }}
         >
           <div className="px-2 py-1 small-caps-label">{t('composer.citeMenuTitle')}</div>
-          {corpusTexts.map((txt) => (
-            <button
-              key={txt.id}
-              type="button"
-              onClick={() => insertAtMention(txt)}
-              className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[7px] text-[13px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
-            >
-              <span className="flex items-center gap-2 truncate min-w-0">
-                <RankDot rank={txt.rank} />
-                <span className="truncate">{formatText(pick(txt.short_title))}</span>
-              </span>
-              <span className="text-[11px] text-[var(--text-3)] shrink-0">
-                {formatText(pick(txt.kind))}
-              </span>
-            </button>
-          ))}
+          {corpusTexts.length === 0 ? (
+            <div className="px-2.5 py-2 text-[12.5px] text-[var(--text-3)]">
+              {t('composer.emptyScopeTexts')}
+            </div>
+          ) : (
+            corpusTexts.map((txt) => (
+              <button
+                key={txt.ref_key || txt.id}
+                type="button"
+                onClick={() => insertAtMention(txt)}
+                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[7px] text-[13px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
+              >
+                <span className="flex items-center gap-2 truncate min-w-0">
+                  <RankDot rank={txt.norm_rank ?? txt.rank ?? 2} />
+                  <span className="truncate">
+                    {formatText(pick(txt.title || txt.short_title || txt.ref_key))}
+                  </span>
+                </span>
+                <span className="text-[11px] text-[var(--text-3)] shrink-0">
+                  {formatText(pick(txt.kind))}
+                </span>
+              </button>
+            ))
+          )}
         </div>
       )}
 
@@ -283,7 +341,14 @@ export function Composer({
                     type="button"
                     onClick={() => {
                       setShowPlusMenu(false)
-                      onScopeChange('Loi 90-11 (FAKE)')
+                      if (corpusTexts.length === 1) {
+                        const only = corpusTexts[0]
+                        onScopeChange(
+                          formatText(pick(only.title || only.short_title || only.ref_key))
+                        )
+                      } else {
+                        setShowAtMenu(true)
+                      }
                     }}
                     className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[7px] text-[13px] text-[var(--text-1)] hover:bg-[var(--hover-wash)] text-start cursor-pointer"
                   >
@@ -361,12 +426,12 @@ export function Composer({
                     </button>
                   </div>
 
-                  {/* Quick historical version boundaries */}
+                  {/* Quick historical reference boundaries */}
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {[
-                      { label: '1990 (v1)', val: '1990-04-25' },
-                      { label: '1993 (v2)', val: '1993-03-12' },
-                      { label: '2004 (v3)', val: '2004-07-01' },
+                      { label: '1990-04-25', val: '1990-04-25' },
+                      { label: '1993-03-12', val: '1993-03-12' },
+                      { label: '2004-07-01', val: '2004-07-01' },
                       { label: t('composer.todayBtn'), val: 'today' },
                     ].map((preset) => (
                       <button
@@ -384,17 +449,18 @@ export function Composer({
                     ))}
                   </div>
 
-                  {/* Year scrubber input + E18 test triggers */}
+                  {/* Year / date scrubber input + E18 validation */}
                   <div className="space-y-1.5 pt-2 border-t border-[var(--hairline)]">
                     <label className="block text-[12px] text-[var(--text-2)]">
-                      {t('composer.enterYearLabel')}
+                      {t('composer.enterYearOrDateLabel')}
                     </label>
                     <div className="flex items-center gap-2">
-                      <div className="input-shell rounded-[7px] bg-[var(--sunken)] px-2.5 py-1 w-28">
+                      <div className="input-shell rounded-[7px] bg-[var(--sunken)] px-2.5 py-1 w-32">
                         <input
                           type="text"
                           value={customYearInput}
                           onChange={(e) => setCustomYearInput(e.target.value)}
+                          placeholder="1993-03-12"
                           className="w-full bg-transparent text-[13px] text-[var(--text-1)] tabular-nums"
                         />
                       </div>
@@ -491,6 +557,7 @@ export function AskSurface({
   onComposerChange,
   onSubmitQuestion,
   isRunning,
+  pendingQuestion = null,
   onStopRunning,
   retainedDate,
   onDateChange,
@@ -499,9 +566,12 @@ export function AskSurface({
   retrievalOnly,
   maintenanceMode,
   corpusEmptyMode,
+  validationError = null,
+  onClearValidationError,
   corpusTexts = [],
   demoQuestions = [],
   onSelectDemoTurn,
+  onSelectDemoQuestion,
   onOpenPage,
   renderTurn,
   onEditUserPrompt,
@@ -557,9 +627,16 @@ export function AskSurface({
   }
 
   /* Empty state (Sec. 1.4, Sec. 4.5): Heading -> Subtitle -> Composer -> ONE quiet "Try an example" block (2x2 grid + More examples) */
-  if (activeTurns.length === 0) {
+  if (activeTurns.length === 0 && !(isRunning && pendingQuestion)) {
     const primaryExamples = demoQuestions.filter((dq) => dq.primary !== false).slice(0, 4)
     const extraExamples = demoQuestions.filter((dq) => dq.primary === false)
+    const handlePickExample = (dq) => {
+      if (onSelectDemoQuestion) {
+        onSelectDemoQuestion(dq)
+      } else if (onSelectDemoTurn) {
+        onSelectDemoTurn(dq.turn_id)
+      }
+    }
 
     return (
       <div className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-10 max-w-[720px] w-full mx-auto">
@@ -585,6 +662,8 @@ export function AskSurface({
           scopeText={scopeText}
           onScopeChange={onScopeChange}
           retrievalOnly={retrievalOnly}
+          validationError={validationError}
+          onClearValidationError={onClearValidationError}
           corpusTexts={corpusTexts}
           onOpenPage={onOpenPage}
           routeKey={routeKey}
@@ -617,7 +696,7 @@ export function AskSurface({
               <button
                 key={dq.id}
                 type="button"
-                onClick={() => onSelectDemoTurn(dq.turn_id)}
+                onClick={() => handlePickExample(dq)}
                 className="group text-start p-3 rounded-[10px] bg-transparent hover:bg-[var(--hover-wash)] border border-[var(--hairline)] transition-colors cursor-pointer flex flex-col justify-between gap-1"
               >
                 <span className="text-[12px] font-medium text-[var(--text-2)] group-hover:text-[var(--text-1)] flex items-center justify-between gap-2">
@@ -637,7 +716,7 @@ export function AskSurface({
                 <button
                   key={dq.id}
                   type="button"
-                  onClick={() => onSelectDemoTurn(dq.turn_id)}
+                  onClick={() => handlePickExample(dq)}
                   className="group text-start p-3 rounded-[10px] bg-transparent hover:bg-[var(--hover-wash)] border border-[var(--hairline)] transition-colors cursor-pointer flex flex-col justify-between gap-1"
                 >
                   <span className="text-[12px] font-medium text-[var(--text-2)] group-hover:text-[var(--text-1)] flex items-center justify-between gap-2">
@@ -719,6 +798,17 @@ export function AskSurface({
             </article>
           )
         })}
+
+        {isRunning && pendingQuestion && (
+          <article className="space-y-4 scroll-mt-6" aria-busy="true">
+            <header className="pb-3 border-b border-[var(--hairline)] space-y-2">
+              <h2 className="font-serif-law text-[22px] sm:text-[24px] leading-[31px] font-medium text-[var(--text-1)]">
+                {pendingQuestion}
+              </h2>
+            </header>
+            <LoadingState label={t('state.answeringLoading')} />
+          </article>
+        )}
       </div>
 
       {/* Sticky composer at bottom of thread with a soft gradient fade above it (Sec. 6.1) */}
@@ -734,6 +824,8 @@ export function AskSurface({
           scopeText={scopeText}
           onScopeChange={onScopeChange}
           retrievalOnly={retrievalOnly}
+          validationError={validationError}
+          onClearValidationError={onClearValidationError}
           corpusTexts={corpusTexts}
           onOpenPage={onOpenPage}
           routeKey={routeKey}

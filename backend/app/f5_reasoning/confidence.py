@@ -54,12 +54,14 @@ class ConfidenceScorer:
         """
         hits = _collect_rules(signals)
         if not hits:
-            reason = (
+            reasons = [
                 "verified, single clear source"
                 if signals.n_sources == 1
                 else "verified, several sources"
-            )
-            return ConfidenceDecision(level="high", reasons=[reason])
+            ]
+            if signals.calculation_used:
+                reasons.append("deterministic calculation applied")
+            return ConfidenceDecision(level="high", reasons=reasons)
         level = min((lvl for lvl, _ in hits), key=_LEVEL_RANK.__getitem__)
         reasons = [reason for _, reason in hits]
         return ConfidenceDecision(level=level, reasons=reasons)

@@ -1,6 +1,6 @@
 """Tests for script-based language detection helper (Feature X2)."""
 
-from app.common.textutil import detect_language
+from app.common.textutil import detect_language, detect_personal_data
 
 
 def test_detect_language_french_and_arabic_questions() -> None:
@@ -38,3 +38,21 @@ def test_detect_language_threshold_boundaries() -> None:
     # Accented Latin letters count as Latin: 4 Arabic / (4 + 7 accented) < 0.4 -> 'fr'
     accented = ("ب" * 4) + ("é" * 7)
     assert detect_language(accented) == "fr"
+
+
+def test_detect_personal_data_categories_and_no_false_positives() -> None:
+    """Detect email, Algerian phone, and 12-20 digit IDs without false positives on legal refs."""
+    assert (
+        detect_personal_data("Loi 90-11, article 73-4, décret 05-09 du 2025-01-01, 15000 DA.") == []
+    )
+    assert detect_personal_data("What is the notice period under Labour Law 90-11?") == []
+    assert detect_personal_data("ما هي مدة الإشعار في القانون 90-11؟") == []
+
+    assert detect_personal_data("Écrivez-moi à user.test+1@example.dz") == ["email"]
+    assert detect_personal_data("Appelez le 0550 12 34 56 ou +213 661 22 33 44") == ["phone"]
+    assert detect_personal_data("Mon NIN est 123456789012345678") == ["national_id_or_account"]
+    assert detect_personal_data("a@b.dz 021 45 67 89 NIN 123456789012") == [
+        "email",
+        "phone",
+        "national_id_or_account",
+    ]

@@ -1,21 +1,21 @@
 id,parent_id,label_fr,synonyms,source,status
 1,,droit du travail,,data/manifests/loi90-11.manifest.json:line 23,draft
-2,1,relation de travail,,data/manifests/loi90-11.manifest.json:line 34; data/ocr_reference/A1990017_p002.txt:line 3,draft
+2,1,relation de travail,,UNVERIFIED (Arabic OCR reference in A1990017_p002.txt:line 3; plural in manifest:line 34),draft-unverified
 3,2,contrat de travail,,UNVERIFIED (test questions only: baseline_questions.txt:line 3; pilot7.json:Q2),draft-unverified
 4,3,contrat a duree indeterminee,CDI,UNVERIFIED (test questions only: test_set_v1.csv:Q009),draft-unverified
 5,3,contrat a duree determinee,CDD,UNVERIFIED (test questions only: baseline_questions.txt:line 4; pilot7.json:Q3),draft-unverified
-6,3,periode d'essai,,data/ocr_reference/A1990017_p005.txt:line 3,draft
-7,2,parties a la relation de travail,,data/ocr_reference/A1990017_p002.txt:line 56,draft
+6,3,periode d'essai,,UNVERIFIED (Arabic OCR reference: data/ocr_reference/A1990017_p005.txt:line 3),draft-unverified
+7,2,parties a la relation de travail,,UNVERIFIED (Arabic OCR reference: data/ocr_reference/A1990017_p002.txt:line 56),draft-unverified
 8,7,travailleur,salarie,UNVERIFIED (test questions only: test_set_v1.csv:Q001; baseline_questions.txt:line 6),draft-unverified
 9,7,employeur,patron|organisme employeur,UNVERIFIED (test questions only: test_set_v1.csv:Q001; baseline_questions.txt:line 5),draft-unverified
-10,1,conditions de travail,,data/ocr_reference/A1990017_p002.txt:line 16,draft
-11,10,duree du travail,,data/ocr_reference/A1990017_p005.txt:line 9,draft
-12,11,duree legale du travail,,data/ocr_reference/A1990017_p005.txt:line 11,draft
+10,1,conditions de travail,,UNVERIFIED (Arabic OCR reference: data/ocr_reference/A1990017_p002.txt:line 16),draft-unverified
+11,10,duree du travail,,UNVERIFIED (Arabic OCR reference: data/ocr_reference/A1990017_p005.txt:line 9),draft-unverified
+12,11,duree legale du travail,,UNVERIFIED (Arabic OCR reference: data/ocr_reference/A1990017_p005.txt:line 11),draft-unverified
 13,11,amplitude journaliere,,UNVERIFIED (test questions only: test_set_v1.csv:Q015),draft-unverified
-14,11,travail de nuit,,data/ocr_reference/A1990017_p005.txt:line 32,draft
-15,11,travail poste,travail par equipes,data/ocr_reference/A1990017_p005.txt:line 46,draft
-16,11,heures supplementaires,,data/ocr_reference/A1990017_p005.txt:line 52,draft
-17,10,repos et conges,,data/ocr_reference/A1990017_p002.txt:line 25,draft
+14,11,travail de nuit,,UNVERIFIED (Arabic OCR reference: data/ocr_reference/A1990017_p005.txt:line 32),draft-unverified
+15,11,travail poste,travail par equipes,UNVERIFIED (Arabic OCR reference: data/ocr_reference/A1990017_p005.txt:line 46),draft-unverified
+16,11,heures supplementaires,,UNVERIFIED (Arabic OCR reference: data/ocr_reference/A1990017_p005.txt:line 52),draft-unverified
+17,10,repos et conges,,UNVERIFIED (Arabic OCR reference: data/ocr_reference/A1990017_p002.txt:line 25),draft-unverified
 18,17,repos hebdomadaire,jour de repos legal|repos legal,UNVERIFIED (test questions only: baseline_questions.txt:line 2; pilot7.json:Q1),draft-unverified
 19,17,repos compensateur,,UNVERIFIED (test questions only: test_set_v1.csv:Q014),draft-unverified
 20,17,conge annuel,conge paye|conge remunere,UNVERIFIED (test questions only: test_set_v1.csv:Q001; baseline_questions.txt:line 9),draft-unverified
@@ -24,7 +24,7 @@ id,parent_id,label_fr,synonyms,source,status
 23,17,conge de maternite,,UNVERIFIED (test questions only: test_set_v1.csv:Q010),draft-unverified
 24,20,indemnite de conge,indemnite afferente au conge annuel,UNVERIFIED (test questions only: test_set_v1.csv:Q006),draft-unverified
 25,10,hygiene et securite,hygiene et de securite,UNVERIFIED (test questions only: baseline_questions.txt:line 5; pilot7.json:Q4),draft-unverified
-26,10,remuneration,salaire,data/ocr_reference/A1990017_p002.txt:line 59,draft
+26,10,remuneration,salaire,UNVERIFIED (Arabic OCR reference: data/ocr_reference/A1990017_p002.txt:line 59),draft-unverified
 27,1,cessation de la relation de travail,,UNVERIFIED (test questions only: test_set_v1.csv:Q004; test_set_v1.csv:Q009),draft-unverified
 28,27,licenciement,licencie|renvoyer,UNVERIFIED (test questions only: baseline_questions.txt:line 6; pilot7.json:Q5),draft-unverified
 29,28,licenciement pour faute grave,,UNVERIFIED (test questions only: test_set_v1.csv:Q009; pilot7.json:Q7),draft-unverified
@@ -32,9 +32,9 @@ id,parent_id,label_fr,synonyms,source,status
 31,28,licenciement sans motif,licenciement abusif,UNVERIFIED (test questions only: baseline_questions.txt:line 6; pilot7.json:Q5),draft-unverified
 32,27,delai-conge,preavis,UNVERIFIED (test questions only: test_set_v1.csv:Q007; baseline_questions.txt:line 7),draft-unverified
 33,27,indemnite de licenciement,,UNVERIFIED (test questions only: test_set_v1.csv:Q009),draft-unverified
-34,1,droits collectifs et contentieux,,data/ocr_reference/A1990017_p002.txt:line 44,draft
+34,1,droits collectifs et contentieux,,UNVERIFIED (Arabic OCR reference: data/ocr_reference/A1990017_p002.txt:line 44),draft-unverified
 35,34,droit syndical,syndicat,UNVERIFIED (test questions only: test_set_v1.csv:Q024),draft-unverified
-36,34,droit de greve,greve,data/ocr_reference/A1990017_p002.txt:line 44,draft
-37,34,conflits de travail,litige de travail,data/ocr_reference/A1990017_p002.txt:line 43; data/ocr_reference/A1990017_p002.txt:line 50,draft
-38,34,inspection du travail,inspecteur du travail,data/ocr_reference/A1990017_p002.txt:line 47; data/ocr_reference/A1990017_p005.txt:line 42,draft
+36,34,droit de greve,greve,UNVERIFIED (Arabic OCR reference: data/ocr_reference/A1990017_p002.txt:line 44),draft-unverified
+37,34,conflits de travail,litige de travail,UNVERIFIED (Arabic OCR reference: data/ocr_reference/A1990017_p002.txt:line 43),draft-unverified
+38,34,inspection du travail,inspecteur du travail,UNVERIFIED (Arabic OCR reference: data/ocr_reference/A1990017_p002.txt:line 47),draft-unverified
 39,34,recours judiciaire,tribunal,UNVERIFIED (test questions only: baseline_questions.txt:line 6; test_set_v1.csv:Q019),draft-unverified

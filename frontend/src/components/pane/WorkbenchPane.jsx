@@ -22,8 +22,14 @@ export function WorkbenchPane({
   onSelectTab,
   onCloseTab,
   article,
+  articleLoading = false,
+  articleError = null,
+  onRetryArticle,
   selectedVersionId,
   onSelectVersion,
+  onOpenArticleRef,
+  onCompareVersions,
+  comparePreset,
   turn,
   activeClaimMarker,
   onSelectClaimMarker,
@@ -129,9 +135,13 @@ export function WorkbenchPane({
         {activeTabId === 'citation' && (
           <CitationTab
             article={article}
+            loading={articleLoading}
+            error={articleError}
+            onRetry={onRetryArticle}
             selectedVersionId={selectedVersionId}
             onSelectVersion={onSelectVersion}
             onSwitchTab={onSelectTab}
+            onOpenArticleRef={onOpenArticleRef}
           />
         )}
 
@@ -139,11 +149,16 @@ export function WorkbenchPane({
           <TimeMachineTab
             article={article}
             onSwitchTab={onSelectTab}
+            onCompareVersions={onCompareVersions}
           />
         )}
 
         {activeTabId === 'comparatif' && (
-          <ComparatifTab article={article} />
+          <ComparatifTab
+            key={`${article?.ref || 'none'}-${comparePreset?.fromVersionId || ''}-${comparePreset?.toVersionId || ''}`}
+            article={article}
+            comparePreset={comparePreset}
+          />
         )}
 
         {activeTabId === 'preuve' && (
@@ -151,12 +166,23 @@ export function WorkbenchPane({
             turn={turn}
             activeClaimMarker={activeClaimMarker}
             onSelectClaim={onSelectClaimMarker}
-            onOpenCitation={() => onSelectTab && onSelectTab('citation')}
+            onOpenCitation={(ref, versionId, highlightQuote) => {
+              if (onOpenArticleRef) {
+                onOpenArticleRef(ref, { versionId, highlightQuote })
+              } else if (onSelectTab) {
+                onSelectTab('citation')
+              }
+            }}
           />
         )}
 
         {activeTabId === 'source' && (
-          <PageSourceTab article={article} />
+          <PageSourceTab
+            article={article}
+            loading={articleLoading}
+            error={articleError}
+            onRetry={onRetryArticle}
+          />
         )}
       </SignatureScrollPane>
     </>

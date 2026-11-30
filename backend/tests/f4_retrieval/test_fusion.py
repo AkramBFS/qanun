@@ -3,7 +3,7 @@
 import pytest
 
 from app.common.models import Language, RetrievedArticle
-from app.f4_retrieval.dense import EmbeddingsMissing
+from app.f4_retrieval.dense import EmbedderUnavailable, EmbeddingsMissing
 from app.f4_retrieval.fusion import HybridRetriever, rrf_fuse
 from app.f4_retrieval.retriever import Retriever
 from tests.contract_utils import assert_params
@@ -160,3 +160,16 @@ def test_hybrid_skipped_embeddings_errors_and_k_validation() -> None:
     for bad_k in (0, 101, True, "5"):
         with pytest.raises(ValueError, match="k must be an int"):
             hybrid.search("test", k=bad_k)  # type: ignore[arg-type]
+
+
+def test_hybrid_skips_embedder_unavailable_with_reason() -> None:
+    """Verify EmbedderUnavailable is skipped and recorded in skipped and skip_reasons."""
+    r_bm25 = _FakeChildRetriever("bm25", [10, 20])
+    r_no_pkg = _FakeChildRetriever(
+        "dense", error=EmbedderUnavailable("sentence-transformers missing")
+    )
+    hybrid = HybridRetriever([r_bm25, r_no_pkg])
+    res = hybrid.search("test", k=5)
+    assert [r.version_id for r in res] == [10, 20]
+    assert hybrid.skipped == ["dense"]
+    assert hybrid.skip_reasons == {"dense": "EmbedderUnavailable: sentence-transformers missing"}

@@ -6,7 +6,7 @@ from pathlib import Path
 
 # @feature X2  connect - creates a SQLite connection with foreign keys, Row factory and WAL mode
 # @tests   backend/tests/test_db.py
-# @demo    make demo F=X3
+# @demo    make demo F=X2
 def connect(path: str | Path) -> sqlite3.Connection:
     """Create a configured SQLite connection.
 

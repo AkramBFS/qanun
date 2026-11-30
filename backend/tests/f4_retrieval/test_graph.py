@@ -274,6 +274,10 @@ def test_validated_triples_require_verified_corpus_provenance() -> None:
 
     triples = json.loads(fixture_path.read_text(encoding="utf-8"))
     for t in triples:
+        assert t.get("status") in ("validated", "draft", "draft-unverified")
+        if t.get("source_kind") == "manifest_listing":
+            # Manifest listings are structural metadata, not amending sentences: quarantined as draft-unverified
+            assert t.get("status") == "draft-unverified"
         if t.get("status") == "validated":
             source = t.get("source", "")
             assert source, f"Validated triple {t['subject']} -> {t['object']} lacks source"

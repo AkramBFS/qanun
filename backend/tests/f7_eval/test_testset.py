@@ -162,3 +162,24 @@ def test_load_tests_invalid_item_includes_id(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match=r"Question 2:.*level must be one of"):
         load_tests(str(bad_file))
+
+
+def test_load_tests_utf8_bom(tmp_path: Path) -> None:
+    """Verify load_tests accepts UTF-8 files containing a byte order mark (BOM)."""
+    bom_file = tmp_path / "bom.json"
+    bom_file.write_bytes(b"\xef\xbb\xbf" + json.dumps([good(1)]).encode("utf-8"))
+    loaded = load_tests(str(bom_file))
+    assert len(loaded) == 1
+    assert loaded[0]["id"] == 1
+
+
+def test_negative_or_duplicate_expected_version_ids_rejected() -> None:
+    """Verify non-positive and duplicate expected version IDs are rejected."""
+    with pytest.raises(ValueError, match="positive ints"):
+        validate_test(good(1, expected_version_ids=[-5]))
+
+    with pytest.raises(ValueError, match="positive ints"):
+        validate_test(good(1, expected_version_ids=[0]))
+
+    with pytest.raises(ValueError, match="duplicate ints"):
+        validate_test(good(1, expected_version_ids=[10, 10]))
