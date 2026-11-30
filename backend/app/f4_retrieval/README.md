@@ -14,6 +14,8 @@ Performs hybrid search combining BM25 keyword matching via SQLite FTS5 and dense
 - For evaluation runner (F4.6): Detailed per-question diagnostic tables, JSON report, and Markdown report.
 
 ## Key functions
+- `# @feature F4.4  OntologyService - expands queries with synonyms and concept hierarchy`
+- `# @feature F4.4  OntologyService.expand - returns deterministic expansion terms for query`
 - `# @feature F4.6  Case - single retrieval evaluation case with expected and retrieved IDs`
 - `# @feature F4.6  first_rank - find 1-based rank of the first expected ID in retrieved results`
 - `# @feature F4.6  scorable - filter evaluation cases to keep only scorable ones`

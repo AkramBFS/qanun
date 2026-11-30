@@ -233,6 +233,16 @@ Renumbered from D-007 (duplicate number).
   4. *Corpus isolation*: The engine contains zero hard-coded legal figures; rules and values are loaded exclusively from validated database cards.
 - **Consequences**: Forward chaining is fully deterministic, audit-traceable in `RuleTrace`, and safe against cyclic rules and fact mutation.
 
+### D-024: Downward-only ontology query expansion without sibling pollution
+- **Status**: Accepted
+- **Context**: Feature F4.4 expands retrieval queries using a domain ontology (concepts and synonyms) derived from Algerian labour law texts. Broadening queries with parent or sibling concepts causes semantic drift and introduces unrelated statutory topics (e.g., expanding "conge annuel" into sibling "conge de maladie").
+- **Decision**:
+  1. *Downward-only expansion*: A matched concept expands to its registered synonyms and all recursive descendant concepts (children, grandchildren) in the taxonomy tree. It never expands upwards to ancestors or sideways to siblings.
+  2. *Accent and whitespace normalization*: Query matching and token comparisons use NFKD diacritic removal and word-boundary regexes, ensuring queries without accents match accented statutory terms and vice versa.
+  3. *Zero query duplication*: Terms already present in the user query or already emitted are excluded from `added_terms`.
+  4. *Corpus traceability*: Every ontology concept and synonym is backed by a verified legal source citation (e.g., Loi 90-11 articles) and initialized in `draft` status.
+- **Consequences**: Query expansion increases recall for specific sub-categories and synonym variants while strictly preventing topical drift.
+
 ---
 
 ## Pending Decisions

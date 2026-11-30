@@ -1,0 +1,40 @@
+id,parent_id,label_fr,synonyms,source,status
+1,,droit du travail,,manifest:constitution-1996-extract:line 23,draft
+2,1,relation de travail,,manifest:loi-90-11:line 34; test_set_v1.csv:Q004,draft
+3,2,contrat de travail,,baseline_questions.txt:line 3; pilot7.json:Q2,draft
+4,3,contrat a duree indeterminee,CDI,test_set_v1.csv:Q009,draft
+5,3,contrat a duree determinee,CDD,baseline_questions.txt:line 4; pilot7.json:Q3,draft
+6,3,periode d'essai,,A1990017_p005.txt:line 3,draft
+7,2,parties a la relation de travail,,A1990017_p002.txt:line 56,draft
+8,7,travailleur,salarie,test_set_v1.csv:Q001; baseline_questions.txt:line 6,draft
+9,7,employeur,patron|organisme employeur,test_set_v1.csv:Q001; baseline_questions.txt:line 5,draft
+10,1,conditions de travail,,A1990017_p002.txt:line 16,draft
+11,10,duree du travail,,A1990017_p005.txt:line 9; baseline_questions.txt:line 8,draft
+12,11,duree legale du travail,,A1990017_p005.txt:line 11,draft
+13,11,amplitude journaliere,,test_set_v1.csv:Q015,draft
+14,11,travail de nuit,,A1990017_p005.txt:line 32,draft
+15,11,travail poste,travail par equipes,A1990017_p005.txt:line 46,draft
+16,11,heures supplementaires,,A1990017_p005.txt:line 52; test_set_v1.csv:Q018,draft
+17,10,repos et conges,,A1990017_p002.txt:line 25; test_set_v1.csv:Q001,draft
+18,17,repos hebdomadaire,jour de repos legal|repos legal,baseline_questions.txt:line 2; pilot7.json:Q1,draft
+19,17,repos compensateur,,test_set_v1.csv:Q014,draft
+20,17,conge annuel,conge paye|conge remunere,test_set_v1.csv:Q001; baseline_questions.txt:line 9,draft
+21,20,conge supplementaire,conge sud,test_set_v1.csv:Q003; test_set_v1.csv:Q012,draft
+22,17,conge de maladie,,test_set_v1.csv:Q005; test_set_v1.csv:Q010,draft
+23,17,conge de maternite,,test_set_v1.csv:Q010,draft
+24,20,indemnite de conge,indemnite afferente au conge annuel,test_set_v1.csv:Q006,draft
+25,10,hygiene et securite,hygiene et de securite,baseline_questions.txt:line 5; pilot7.json:Q4,draft
+26,10,remuneration,salaire,test_set_v1.csv:Q006; A1990017_p002.txt:line 59,draft
+27,1,cessation de la relation de travail,,test_set_v1.csv:Q004; test_set_v1.csv:Q009,draft
+28,27,licenciement,licencie|renvoyer,baseline_questions.txt:line 6; pilot7.json:Q5,draft
+29,28,licenciement pour faute grave,,test_set_v1.csv:Q009; pilot7.json:Q7,draft
+30,28,compression d'effectifs,licenciement economique,test_set_v1.csv:Q013,draft
+31,28,licenciement sans motif,licenciement abusif,baseline_questions.txt:line 6; pilot7.json:Q5,draft
+32,27,delai-conge,preavis,test_set_v1.csv:Q007; baseline_questions.txt:line 7,draft
+33,27,indemnite de licenciement,,test_set_v1.csv:Q009,draft
+34,1,droits collectifs et contentieux,,A1990017_p002.txt:line 44,draft
+35,34,droit syndical,syndicat,test_set_v1.csv:Q024,draft
+36,34,droit de greve,greve,test_set_v1.csv:Q025; A1990017_p002.txt:line 44,draft
+37,34,conflits de travail,litige de travail,A1990017_p002.txt:line 43; A1990017_p002.txt:line 50,draft
+38,34,inspection du travail,inspecteur du travail,A1990017_p002.txt:line 47; A1990017_p005.txt:line 42,draft
+39,34,recours judiciaire,tribunal,baseline_questions.txt:line 6; test_set_v1.csv:Q019,draft
