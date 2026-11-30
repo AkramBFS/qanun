@@ -1048,6 +1048,16 @@ extra='forbid'
 | InvalidDateMention | `(message: str) -> None` | F5.1 |  | implemented |
 | find_date_mentions | `(question: str, *, today: str) -> list[app.f5_reasoning.date_mentions.DateMention]` | F5.1 |  | implemented |
 
+### app.f5_reasoning.fixed_messages
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| FixedMessagesBundle | `(*, refusal_no_result: str, refusal_threshold: str, refusal_out_of_scope: str, retrieval_only: str, disclaimer: str, snapshot_note: str, interpretation_note: str, unverified: str, newer_version_notice: str, clarification_default: str, clarification_with_facts: str, conflict_note: str, date_invalid: str, date_future: str) -> None` | F5.6 | Lead | implemented |
+| get_handwritten_messages | `(language: 'Language') -> 'FixedMessagesBundle \| None'` | F5.6 | Lead | implemented |
+| resolve_fixed_messages | `(language: 'Language', *, gateway: 'LLMGateway \| None' = None) -> 'tuple[FixedMessagesBundle, bool]'` | F5.6 |  | implemented |
+| active_fixed_messages | `(language: 'Language') -> 'tuple[FixedMessagesBundle, bool]'` | F5.6 | Lead | implemented |
+| using_fixed_messages | `(language: 'Language', bundle: 'FixedMessagesBundle', *, english_fallback: 'bool' = False) -> 'Iterator[None]'` | F5.6 | Lead | implemented |
+
 ### app.f5_reasoning.generator
 
 | Class or function | Signature | Feature | Owner | Status |

@@ -18,6 +18,7 @@ from app.common.models import (
     RuleTrace,
 )
 from app.common.prompts import load_prompt, prompt_label, render_prompt
+from app.f5_reasoning.fixed_messages import active_fixed_messages
 from app.f5_reasoning.verifier import NEWER_VERSION_NOTICES
 
 TASK = "answer_generation"
@@ -145,11 +146,9 @@ def _needs_notice(failures: Sequence[str]) -> bool:
 
 
 def _notice_for_language(language: Language) -> str:
-    """Return the hand-written newer-version notice for language, falling back to English."""
-    base = language.split("-", 1)[0].lower()
-    return NEWER_VERSION_NOTICES.get(language.lower()) or NEWER_VERSION_NOTICES.get(
-        base, NEWER_VERSION_NOTICES["en"]
-    )
+    """Return the localized newer-version notice for language, falling back to English."""
+    bundle, _ = active_fixed_messages(language)
+    return bundle.newer_version_notice
 
 
 def _built_answer(
