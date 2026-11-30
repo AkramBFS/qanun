@@ -3,7 +3,7 @@ import { Icon } from '../primitives/Icons'
 import { EntityChip } from '../primitives/Primitives'
 import { useLocale } from '../../i18n'
 
-// @feature F6.5  WorkLog - inline agentic work log ("Worked for 4.2 s · 7 steps") with Model/Code badges, expandable step inspection, and Q6 model/cache details (Sec. 1.5, Sec. 1.6, Sec. 6.2)
+// @feature F6.5  WorkLog - inline agentic work log displaying real Q0..Q8 stages, latencies, and telemetry (Sec. 1.5, Sec. 1.6, Sec. 6.2)
 // @tests   frontend/tests/WorkLog.test.jsx
 // @demo    npm run dev
 export function WorkLog({
@@ -15,16 +15,24 @@ export function WorkLog({
   onToggleExpand,
   selectedStageId,
   onSelectStage,
+  onOpenCitation,
 }) {
+  /**
+   * Render the collapsible Q0..Q8 agent execution trace above an Answer or Outcome.
+   *
+   * Example:
+   *   <WorkLog workLog={turn.work_log} expanded={expanded} onToggleExpand={toggle} />
+   */
   const { t, pick, formatText } = useLocale()
   if (!workLog) return null
 
   const allStages = (workLog.groups || []).flatMap((g) => g.stages || [])
-  const totalMs = allStages.reduce((acc, s) => acc + (s.duration_ms || 100), 0) || 1000
-  const stepsCount = workLog.steps_count || allStages.length || 7
-  const durationLabel = formatText(pick(workLog.total_duration))
-  const modeLabel = formatText(pick(questionType))
-  const dateLabel = formatText(pick(retainedDate))
+  const totalMs =
+    allStages.reduce((acc, s) => acc + (Number(s.duration_ms) || 1), 0) || 1
+  const stepsCount = workLog.steps_count ?? allStages.length
+  const durationLabel = formatText(pick(workLog.total_duration)) || '0 ms'
+  const modeLabel = questionType ? formatText(pick(questionType)) : ''
+  const dateLabel = retainedDate ? formatText(pick(retainedDate)) : ''
 
   return (
     <div
@@ -33,7 +41,7 @@ export function WorkLog({
       aria-live="polite"
       aria-label={t('worklog.regionAria')}
     >
-      {/* Collapsed / Header line + detected mode (Sec. 4.5, Sec. 6.2) */}
+      {/* Collapsed / Header line + detected mode */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <button
           type="button"
@@ -59,14 +67,14 @@ export function WorkLog({
               <span className="font-medium text-[var(--text-2)] tabular-nums">
                 {t('worklog.workedFor', { duration: durationLabel, steps: stepsCount })}
               </span>
+              {workLog.cached_calls > 0 && (
+                <span className="px-1.5 py-0.2 rounded bg-[var(--sunken)] border border-[var(--hairline)] text-[11px] font-mono-code text-[var(--text-3)]">
+                  {t('worklog.cachedCount', { count: workLog.cached_calls })}
+                </span>
+              )}
               {workLog.regenerations > 0 && (
                 <span className="text-[var(--ambre)] font-medium text-[12.5px]">
                   {t('worklog.regenerations', { count: workLog.regenerations })}
-                </span>
-              )}
-              {workLog.summary_dots && (
-                <span className="text-[var(--text-3)] text-[12.5px]">
-                  · {formatText(pick(workLog.summary_dots))}
                 </span>
               )}
             </span>
@@ -83,7 +91,7 @@ export function WorkLog({
         )}
       </div>
 
-      {/* Expanded inline pipeline steps (Sec. 6.2) */}
+      {/* Expanded inline pipeline steps */}
       {(expanded || isRunning) && (
         <div className="mt-2 ps-3.5 border-s border-[var(--hairline)] space-y-3">
           {/* Proportional latency distribution strip (Q0 -> Q8) */}
@@ -93,14 +101,17 @@ export function WorkLog({
                 <span className="small-caps-label">{t('worklog.latencyTitle')}</span>
                 <span className="tabular-nums font-mono-code">
                   {t('worklog.callsSummary', {
-                    modelCalls: workLog.model_calls ?? 2,
-                    codeSteps: workLog.code_steps ?? 5,
+                    modelCalls: workLog.model_calls ?? 0,
+                    codeSteps: workLog.code_steps ?? 0,
                   })}
                 </span>
               </div>
               <div className="h-1.5 w-full rounded-full overflow-hidden bg-[var(--sunken)] flex gap-0.5 p-0.2">
                 {allStages.map((s) => {
-                  const widthPct = Math.max(4, Math.round(((s.duration_ms || 80) / totalMs) * 100))
+                  const widthPct = Math.max(
+                    4,
+                    Math.round(((Number(s.duration_ms) || 1) / totalMs) * 100)
+                  )
                   const isModel = s.actor === 'model'
                   const sDuration = formatText(pick(s.duration))
                   return (
@@ -108,10 +119,17 @@ export function WorkLog({
                       key={s.id}
                       style={{
                         width: `${widthPct}%`,
-                        backgroundColor: isModel ? 'var(--ambre)' : 'var(--accent)',
+                        backgroundColor:
+                          s.status === 'skipped'
+                            ? 'var(--hairline)'
+                            : s.status === 'failed'
+                              ? 'var(--rouille)'
+                              : isModel
+                                ? 'var(--ambre)'
+                                : 'var(--accent)',
                       }}
                       className="h-full rounded-full transition-all"
-                      title={`${s.id} (${isModel ? t('worklog.actorModel') : t('worklog.actorCode')}): ${sDuration}`}
+                      title={`${s.id} (${isModel ? t('worklog.actorModel') : t('worklog.actorCode')} · ${s.status || 'ok'}): ${sDuration}`}
                     />
                   )
                 })}
@@ -119,135 +137,166 @@ export function WorkLog({
             </div>
           )}
 
-          {/* Amber retry step notice when verification failed on attempt 1 (Sec. 6.2) */}
-          {workLog.retry_notice && (
-            <div className="rounded-[8px] bg-[var(--ambre-wash)] border border-[var(--ambre-border)] px-3 py-2 text-[12.5px]">
-              <div className="flex items-center gap-2 font-medium text-[var(--ambre)]">
-                <Icon name="warning" size={14} />
-                <span>{formatText(pick(workLog.retry_notice))}</span>
-              </div>
-              {workLog.failed_checks_on_first_try && (
-                <ul className="mt-1 ps-5 space-y-0.5 text-[12px] text-[var(--rouille)]">
-                  {workLog.failed_checks_on_first_try.map((fc, idx) => (
-                    <li key={idx}>✕ {formatText(pick(fc))}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
+          {/* Grouped pipeline steps */}
+          {(workLog.groups || []).map((group) => {
+            const groupTitle = group.titleKey
+              ? t(group.titleKey)
+              : formatText(pick(group.title))
+            const groupCount =
+              group.totalCount !== undefined
+                ? `${group.executedCount ?? 0}/${group.totalCount}`
+                : ''
 
-          {/* Grouped pipeline steps: Understand (Q0-Q1), Retrieve (Q2-Q4), Compute (Q5), Draft (Q6), Verify & Compose (Q7-Q8) */}
-          {(workLog.groups || []).map((group) => (
-            <div key={group.id} className="space-y-1">
-              <div className="flex items-baseline gap-2 text-[13px]">
-                <span className="font-medium text-[var(--text-1)]">
-                  {formatText(pick(group.title))}
-                </span>
-                <span className="text-[12.5px] text-[var(--text-3)]">
-                  — {formatText(pick(group.summary))}
-                </span>
-              </div>
+            return (
+              <div key={group.id} className="space-y-1">
+                <div className="flex items-baseline gap-2 text-[13px]">
+                  <span className="font-medium text-[var(--text-1)]">{groupTitle}</span>
+                  {groupCount && (
+                    <span className="text-[11.5px] font-mono-code text-[var(--text-3)]">
+                      {groupCount}
+                    </span>
+                  )}
+                </div>
 
-              <div className="ps-3 border-s border-[var(--hairline)] space-y-1">
-                {(group.stages || []).map((stage) => {
-                  const isSelected = selectedStageId === stage.id
-                  const isModel = stage.actor === 'model'
-                  const isStopped = stage.status_variant === 'stopped'
-                  const isRetryPassed = stage.status_variant === 'retry_passed'
-                  const statusIcon = isRunning
-                    ? 'section'
-                    : isStopped
-                      ? 'stop'
-                      : isRetryPassed
+                <div className="ps-3 border-s border-[var(--hairline)] space-y-1">
+                  {(group.stages || []).map((stage) => {
+                    const isSelected = selectedStageId === stage.id
+                    const isModel = stage.actor === 'model'
+                    const st = stage.status || 'ok'
+                    const statusIcon = isRunning
+                      ? 'section'
+                      : st === 'failed'
                         ? 'warning'
-                        : 'check'
-                  const statusColor = isStopped
-                    ? 'text-[var(--rouille)]'
-                    : isRetryPassed
-                      ? 'text-[var(--ambre)]'
-                      : 'text-[var(--accent)]'
+                        : st === 'skipped'
+                          ? 'chevron-right'
+                          : 'check'
+                    const statusColor =
+                      st === 'failed'
+                        ? 'text-[var(--rouille)]'
+                        : st === 'skipped'
+                          ? 'text-[var(--text-3)]'
+                          : 'text-[var(--accent)]'
+                    const statusPillText =
+                      st === 'failed'
+                        ? t('worklog.statusFailed')
+                        : st === 'skipped'
+                          ? t('worklog.statusSkipped')
+                          : t('worklog.statusOk')
 
-                  return (
-                    <div key={stage.id} className="space-y-1.5">
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        aria-expanded={isSelected}
-                        onClick={() => onSelectStage(isSelected ? null : stage.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            onSelectStage(isSelected ? null : stage.id)
+                    const rowTitle =
+                      stage.text
+                        ? formatText(pick(stage.text))
+                        : `${stage.id} · ${stage.name}`
+
+                    return (
+                      <div key={stage.id} className="space-y-1.5">
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          aria-expanded={isSelected}
+                          onClick={() =>
+                            onSelectStage && onSelectStage(isSelected ? null : stage.id)
                           }
-                        }}
-                        className={`flex items-center justify-between gap-2 px-2 py-1 rounded-[7px] text-[13px] transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-[var(--selected)] text-[var(--text-1)]'
-                            : 'text-[var(--text-2)] hover:bg-[var(--hover-wash)] hover:text-[var(--text-1)]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                          {/* Step status icon (spinner -> check/warning/stop, Sec. 6.2) */}
-                          <span className={`shrink-0 ${statusColor}`}>
-                            <Icon name={statusIcon} size={13} animated={isRunning} />
-                          </span>
-
-                          {/* Model vs Code badge */}
-                          <span
-                            className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded-[5px] text-[11px] font-medium border ${
-                              isModel
-                                ? 'bg-[var(--ambre-wash)] text-[var(--ambre)] border-[var(--ambre-border)]'
-                                : 'bg-[var(--sunken)] text-[var(--accent)] border-[var(--hairline)]'
-                            }`}
-                            title={
-                              isModel ? t('worklog.actorModelTip') : t('worklog.actorCodeTip')
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              onSelectStage && onSelectStage(isSelected ? null : stage.id)
                             }
-                          >
-                            <Icon name={isModel ? 'actor-model' : 'actor-code'} size={11} />
-                            <span>
-                              {isModel ? t('worklog.actorModel') : t('worklog.actorCode')}
+                          }}
+                          className={`flex items-center justify-between gap-2 px-2 py-1 rounded-[7px] text-[13px] transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-[var(--selected)] text-[var(--text-1)]'
+                              : 'text-[var(--text-2)] hover:bg-[var(--hover-wash)] hover:text-[var(--text-1)]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                            <span className={`shrink-0 ${statusColor}`}>
+                              <Icon name={statusIcon} size={13} animated={isRunning} />
                             </span>
-                          </span>
 
-                          <span className="truncate">{formatText(pick(stage.text))}</span>
+                            {/* Model vs Code badge */}
+                            <span
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.2 rounded-[5px] text-[11px] font-medium border ${
+                                isModel
+                                  ? 'bg-[var(--ambre-wash)] text-[var(--ambre)] border-[var(--ambre-border)]'
+                                  : 'bg-[var(--sunken)] text-[var(--accent)] border-[var(--hairline)]'
+                              }`}
+                              title={
+                                isModel
+                                  ? t('worklog.actorModelTip')
+                                  : t('worklog.actorCodeTip')
+                              }
+                            >
+                              <Icon
+                                name={isModel ? 'actor-model' : 'actor-code'}
+                                size={11}
+                              />
+                              <span>
+                                {isModel ? t('worklog.actorModel') : t('worklog.actorCode')}
+                              </span>
+                            </span>
+
+                            <span className="truncate font-medium">{rowTitle}</span>
+
+                            <span
+                              className={`px-1.5 py-0.2 rounded text-[10.5px] font-mono-code border ${
+                                st === 'failed'
+                                  ? 'bg-[var(--rouille-wash)] border-[var(--rouille-border)] text-[var(--rouille)]'
+                                  : st === 'skipped'
+                                    ? 'bg-[var(--sunken)] border-[var(--hairline)] text-[var(--text-3)]'
+                                    : 'bg-[var(--accent-wash-subtle)] border-[var(--accent-border)] text-[var(--accent)]'
+                              }`}
+                            >
+                              {statusPillText}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2.5 shrink-0 text-[12px]">
+                            <span className="text-[var(--text-3)] tabular-nums font-mono-code">
+                              {formatText(pick(stage.duration))}
+                            </span>
+                          </div>
                         </div>
 
-                        <div className="flex items-center gap-2.5 shrink-0 text-[12px]">
-                          {stage.micro_result && (
-                            <span className="text-[var(--text-2)]">
-                              {formatText(pick(stage.micro_result))}
-                            </span>
-                          )}
-                          <span className="text-[var(--text-3)] tabular-nums font-mono-code">
-                            {formatText(pick(stage.duration))}
-                          </span>
-                        </div>
+                        {isSelected && (
+                          <StageDetailInline
+                            stage={stage}
+                            onOpenCitation={onOpenCitation}
+                          />
+                        )}
                       </div>
-
-                      {isSelected && <StageDetailInline stage={stage} />}
-                    </div>
-                  )
-                })}
+                    )
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>
   )
 }
 
-// @feature F6.5  StageDetailInline - renders expanded stage inspection (Q1 schema, Q3 hybrid scores, Q5 tool call, Q6 model/cache info, and copyable F-tag)
+// @feature F6.5  StageDetailInline - renders expanded real stage telemetry (Q1 analysis, Q3 hybrid scores, B-002 telemetry, and copyable F-tag)
 // @tests   frontend/tests/WorkLog.test.jsx
 // @demo    npm run dev
-export function StageDetailInline({ stage }) {
+export function StageDetailInline({ stage, onOpenCitation }) {
+  /**
+   * Display full stage summary, B-002 LLM telemetry, Q3 method scores/ranks, and raw stage payload.
+   *
+   * Example:
+   *   <StageDetailInline stage={stage} onOpenCitation={openCitation} />
+   */
   const { t, pick, formatText } = useLocale()
   const [copiedCmd, setCopiedCmd] = useState(false)
 
   if (!stage) return null
 
-  const featId = (stage.code_tag || '').split('·')[0].trim()
+  const featId = stage.feature || (stage.code_tag || '').split('·')[0].trim()
   const whereCmd = `make where F=${featId}`
+  const summaryText = stage.summary || formatText(pick(stage.detail_summary))
+  const data = stage.data || {}
+  const telemetry = stage.telemetry || null
 
   const handleCopyWhere = () => {
     if (navigator?.clipboard?.writeText) {
@@ -260,7 +309,7 @@ export function StageDetailInline({ stage }) {
   return (
     <div className="ms-5 p-3 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] text-[12.5px] space-y-2.5">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <span className="text-[var(--text-1)]">{formatText(pick(stage.detail_summary))}</span>
+        <span className="text-[var(--text-1)]">{summaryText}</span>
 
         {stage.code_tag && (
           <button
@@ -278,115 +327,162 @@ export function StageDetailInline({ stage }) {
         )}
       </div>
 
-      {/* Model & cache info in Q6 generation step (Sec. 1.6) */}
-      {stage.model_info && (
-        <div className="pt-2 border-t border-[var(--hairline)] font-mono-code text-[11.5px] text-[var(--text-2)] flex items-center gap-2">
-          <Icon name="actor-model" size={13} className="text-[var(--ambre)]" />
-          <span>{formatText(pick(stage.model_info))}</span>
+      {/* B-002 Model & Cache Telemetry (Q1 / Q6) */}
+      {telemetry && (
+        <div className="pt-2 border-t border-[var(--hairline)] flex flex-wrap gap-2 text-[11.5px] text-[var(--text-2)]">
+          {telemetry.model_name && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)]">
+              <Icon name="actor-model" size={12} className="text-[var(--ambre)]" />
+              <span>{t('worklog.telemetryModel')}:</span>
+              <code className="font-mono-code text-[var(--text-1)]">{telemetry.model_name}</code>
+            </span>
+          )}
+          {telemetry.cache_hit !== undefined && telemetry.cache_hit !== null && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)]">
+              <span>{t('worklog.telemetryCache')}:</span>
+              <code className="font-mono-code text-[var(--text-1)]">
+                {telemetry.cache_hit
+                  ? t('worklog.telemetryCacheHit')
+                  : t('worklog.telemetryCacheMiss')}
+              </code>
+            </span>
+          )}
+          {telemetry.prompt_file && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)]">
+              <span>{t('worklog.telemetryPrompt')}:</span>
+              <code className="font-mono-code text-[var(--text-1)]">{telemetry.prompt_file}</code>
+            </span>
+          )}
+          {telemetry.schema_name && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)]">
+              <span>{t('worklog.telemetrySchema')}:</span>
+              <code className="font-mono-code text-[var(--text-1)]">{telemetry.schema_name}</code>
+            </span>
+          )}
+          {telemetry.repair_attempts > 0 && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--ambre-wash)] border border-[var(--ambre-border)] text-[var(--ambre)]">
+              <span>{t('worklog.telemetryRepairs')}:</span>
+              <span className="font-mono-code font-medium">{telemetry.repair_attempts}</span>
+            </span>
+          )}
         </div>
       )}
 
-      {/* Deterministic tool call row in Q5 (Sec. 6.2) */}
-      {stage.tool_call && (
-        <div className="pt-2 border-t border-[var(--hairline)] font-mono-code text-[11.5px] space-y-1">
-          <div className="flex items-center gap-2 text-[var(--accent)] font-medium">
-            <Icon name="calculator" size={13} />
-            <span>{stage.tool_call.name}</span>
-          </div>
-          <div className="text-[var(--text-2)]">
-            in: <span className="text-[var(--text-1)]">{stage.tool_call.inputs}</span>
-          </div>
-          <div className="text-[var(--text-2)]">
-            out: <span className="text-[var(--accent)] font-semibold">{stage.tool_call.output}</span>
-          </div>
-        </div>
-      )}
-
-      {/* Q1 Query Analysis key-value grid */}
-      {stage.q1_grid && (
+      {/* Q1 Query Analysis key-value grid from real stage data */}
+      {stage.id === 'Q1' && (data.question_type || data.concepts || data.keywords || data.in_scope !== undefined) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[var(--hairline)] text-[12px]">
-          <div>
-            <span className="text-[var(--text-3)]">{t('worklog.q1InScope')}: </span>
-            <span className="font-medium text-[var(--text-1)]">
-              {formatText(pick(stage.q1_grid.in_scope))}
-            </span>
-          </div>
-          <div>
-            <span className="text-[var(--text-3)]">{t('worklog.q1Difficulty')}: </span>
-            <span className="font-medium text-[var(--text-1)]">
-              {formatText(pick(stage.q1_grid.difficulty))}
-            </span>
-          </div>
-          <div>
-            <span className="text-[var(--text-3)]">{t('worklog.q1RetainedDate')}: </span>
-            <EntityChip variant="date" label={stage.q1_grid.as_of_date} />
-          </div>
-          <div className="flex items-center gap-1 flex-wrap">
-            <span className="text-[var(--text-3)]">{t('worklog.q1Concepts')}: </span>
-            {(stage.q1_grid.concepts || []).map((c, idx) => (
-              <EntityChip key={idx} variant="concept" label={c} />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Q2 Ontology expansion arrows */}
-      {stage.expansions && (
-        <div className="pt-2 border-t border-[var(--hairline)] space-y-1.5">
-          {stage.expansions.map((exp, idx) => (
-            <div key={idx} className="flex items-center gap-2 flex-wrap">
-              <EntityChip variant="concept" label={exp.from} />
-              <span className="text-[var(--text-3)]">→</span>
-              {exp.to.map((term, j) => (
-                <EntityChip key={j} variant="concept" label={term} />
+          {data.in_scope !== undefined && (
+            <div>
+              <span className="text-[var(--text-3)]">{t('worklog.q1InScope')} </span>
+              <span className="font-medium text-[var(--text-1)]">
+                {String(data.in_scope)}
+              </span>
+            </div>
+          )}
+          {data.question_type && (
+            <div>
+              <span className="text-[var(--text-3)]">{t('worklog.q1Difficulty')} </span>
+              <span className="font-medium text-[var(--text-1)]">
+                {String(data.question_type)}
+              </span>
+            </div>
+          )}
+          {data.as_of_date && (
+            <div>
+              <span className="text-[var(--text-3)]">{t('worklog.q1RetainedDate')} </span>
+              <EntityChip variant="date" label={String(data.as_of_date)} />
+            </div>
+          )}
+          {Array.isArray(data.concepts || data.keywords) && (data.concepts || data.keywords).length > 0 && (
+            <div className="flex items-center gap-1 flex-wrap">
+              <span className="text-[var(--text-3)]">{t('worklog.q1Concepts')} </span>
+              {(data.concepts || data.keywords).map((c, idx) => (
+                <EntityChip key={idx} variant="concept" label={String(c)} />
               ))}
             </div>
+          )}
+        </div>
+      )}
+
+      {/* Q2 Ontology expansion */}
+      {stage.id === 'Q2' && Array.isArray(data.expanded_terms) && data.expanded_terms.length > 0 && (
+        <div className="pt-2 border-t border-[var(--hairline)] flex flex-wrap gap-1.5">
+          {data.expanded_terms.map((term, idx) => (
+            <EntityChip key={idx} variant="concept" label={String(term)} />
           ))}
         </div>
       )}
 
       {/* Q3 Hybrid Retrieval 3-column ranking */}
-      {stage.q3_columns && (
+      {stage.id === 'Q3' && (
         <div className="pt-2 border-t border-[var(--hairline)] space-y-2">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <span className="small-caps-label">{t('worklog.q3ComparisonTitle')}</span>
-            <EntityChip variant="date" label={stage.q3_columns.filter_label} />
+            {stage.q3_columns?.filter_label && (
+              <EntityChip variant="date" label={stage.q3_columns.filter_label} />
+            )}
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-            {[
-              { key: 'bm25', title: t('worklog.q3Bm25') },
-              { key: 'dense', title: t('worklog.q3Dense') },
-              { key: 'rrf', title: t('worklog.q3Rrf') },
-            ].map((col) => (
-              <div
-                key={col.key}
-                className="p-2 rounded-[7px] bg-[var(--raised)] border border-[var(--hairline)] space-y-1.5"
-              >
-                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-3)]">
-                  {col.title}
-                </div>
-                {(stage.q3_columns[col.key] || []).map((row) => (
-                  <div key={row.art_id} className="space-y-0.5">
-                    <div className="flex items-center justify-between text-[11.5px]">
-                      <span className="font-medium text-[var(--text-1)] truncate">
-                        #{row.rank} {row.label}
-                      </span>
-                      <span className="tabular-nums font-mono-code text-[11px] text-[var(--text-3)]">
-                        {row.score}
-                      </span>
+          {!stage.q3_columns ? (
+            <p className="text-[12px] text-[var(--text-3)]">{t('worklog.q3Empty')}</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              {[
+                { key: 'bm25', title: t('worklog.q3Bm25') },
+                { key: 'dense', title: t('worklog.q3Dense') },
+                { key: 'rrf', title: t('worklog.q3Rrf') },
+              ].map((col) => {
+                const rows = stage.q3_columns[col.key] || []
+                const maxScore = rows.reduce((m, r) => Math.max(m, r.score || 0), 0) || 1
+                return (
+                  <div
+                    key={col.key}
+                    className="p-2 rounded-[7px] bg-[var(--raised)] border border-[var(--hairline)] space-y-1.5"
+                  >
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-3)]">
+                      {col.title}
                     </div>
-                    <div className="h-1 w-full rounded-full bg-[var(--sunken)] overflow-hidden">
-                      <div
-                        className="h-full bg-[var(--accent)] rounded-full"
-                        style={{ width: `${Math.round(row.score * 100)}%` }}
-                      />
-                    </div>
+                    {rows.map((row) => (
+                      <div key={row.art_id} className="space-y-0.5">
+                        <div className="flex items-center justify-between text-[11.5px] gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onOpenCitation && onOpenCitation(row.art_id)}
+                            className="font-medium text-[var(--text-1)] hover:text-[var(--accent)] truncate text-start cursor-pointer"
+                          >
+                            #{row.rank} {row.label}
+                          </button>
+                          <span className="tabular-nums font-mono-code text-[11px] text-[var(--text-3)] shrink-0">
+                            {row.score}
+                          </span>
+                        </div>
+                        <div className="h-1 w-full rounded-full bg-[var(--sunken)] overflow-hidden">
+                          <div
+                            className="h-full bg-[var(--accent)] rounded-full"
+                            style={{
+                              width: `${Math.min(100, Math.max(8, Math.round((row.score / maxScore) * 100)))}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            ))}
-          </div>
+                )
+              })}
+            </div>
+          )}
         </div>
+      )}
+
+      {/* Compact stage data fallback summary */}
+      {Object.keys(data).length > 0 && stage.id !== 'Q3' && (
+        <details className="pt-1 border-t border-[var(--hairline)] text-[11.5px] text-[var(--text-3)]">
+          <summary className="cursor-pointer hover:text-[var(--text-1)]">
+            {t('worklog.rawStageData')}
+          </summary>
+          <pre className="mt-1.5 p-2 rounded bg-[var(--raised)] border border-[var(--hairline)] font-mono-code text-[11px] overflow-x-auto text-[var(--text-2)]">
+            {JSON.stringify(data, null, 2)}
+          </pre>
+        </details>
       )}
     </div>
   )

@@ -6,6 +6,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
+from app.common.app_logging import configure_logging
 from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.models import ArticleVersionView, Language, RetrievedArticle
@@ -227,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     """
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    configure_logging()
     query, k, as_of, languages = _parse_cli_args(argv)
     try:
         validate_search_args(as_of, k, languages)
@@ -237,7 +239,9 @@ def main(argv: list[str] | None = None) -> int:
     if not db_path.is_file():
         print("database not found: run python tools/run.py db-init and db-load")
         return 2
-    results = Bm25Retriever(db_path).search(query, as_of=as_of, k=k, languages=languages)
+    results = Bm25Retriever(db_path, version_manager=VersionManager(db_path)).search(
+        query, as_of=as_of, k=k, languages=languages
+    )
     if not results:
         print("no result")
         return 0

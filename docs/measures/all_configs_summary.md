@@ -2,6 +2,8 @@
 
 Evaluated on `data/questions/pilot7.json` (6 scorable questions + 1 refusal question, k=20).
 
+> **Methodological Note / Disclaimer**: Hyperparameter tuning and ablation analysis on this pilot evaluation set (6 scorable questions) are strictly exploratory diagnostic measures. Tuning stopword or prefix settings on the pilot set carries a risk of overfitting; official benchmark evaluation must be verified on the independent held-out evaluation set (`data/questions/test_set_v1.heldout.json`).
+
 ## Summary Metrics Across Configurations
 
 | Configuration | n | Recall@1 | Recall@3 | Recall@5 (Hit@5) | MRR | Q1 | Q2 | Q3 | Q4 | Q5 | Q6 | Q7 |

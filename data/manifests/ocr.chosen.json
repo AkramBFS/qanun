@@ -1,0 +1,18 @@
+{
+  "dpi": 200,
+  "metrics": {
+    "cer": 0.211953,
+    "digit_cer": 0.140284,
+    "number_precision": 0.99505,
+    "number_recall": 0.980769,
+    "seconds": 26.402,
+    "wer": 0.284262
+  },
+  "preprocess": "denoise_clahe_x1.5",
+  "psm": 3,
+  "reference_pages": [
+    "A1990017_p002.txt",
+    "A1990017_p005.txt"
+  ],
+  "variant": "d200_denoise_clahe_x1.5_psm3"
+}

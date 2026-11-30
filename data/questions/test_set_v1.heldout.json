@@ -1,0 +1,103 @@
+[
+  {
+    "id": 2,
+    "question": "Combien de jours de congé ai-je par mois de travail ?",
+    "level": "direct",
+    "expected_version_ids": [
+      48
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 4,
+    "question": "Peut-on me licencier pendant mon congé annuel ?",
+    "level": "direct",
+    "expected_version_ids": [
+      56
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 7,
+    "question": "Pendant mon préavis, ai-je du temps pour chercher un autre emploi ?",
+    "level": "direct",
+    "expected_version_ids": [
+      89
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 9,
+    "question": "Si je suis licencié, ai-je droit à une indemnité et à un préavis ?",
+    "level": "combined",
+    "expected_version_ids": [
+      82,
+      88,
+      83
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 11,
+    "question": "Qui fixe mes dates de congé, et l’employeur peut-il me rappeler pendant mon congé ?",
+    "level": "combined",
+    "expected_version_ids": [
+      58,
+      55
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 14,
+    "question": "Mon patron m’a fait venir travailler pendant mon jour de repos de la semaine. Est-ce que j’ai droit à quelque chose en échange ?",
+    "level": "practical",
+    "expected_version_ids": [
+      43
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 17,
+    "question": "En 1995, un travailleur employé successivement par plusieurs employeurs dans l’année était-il payé pour son congé annuel par une caisse spécifique ?",
+    "level": "direct",
+    "expected_version_ids": [
+      60
+    ],
+    "as_of_date": "1995-01-01",
+    "should_refuse": false
+  },
+  {
+    "id": 19,
+    "question": "En 2000, si un travailleur était licencié sans que la procédure obligatoire soit respectée, que pouvait décider le tribunal ?",
+    "level": "direct",
+    "expected_version_ids": [
+      87
+    ],
+    "as_of_date": "2000-01-01",
+    "should_refuse": false
+  },
+  {
+    "id": 21,
+    "question": "Je me suis marié l’année dernière, comment se calcule l’impôt sur le revenu de notre couple en Algérie ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 24,
+    "question": "Est-ce que tout citoyen a le droit de s’affilier à un syndicat ?",
+    "level": "direct",
+    "expected_version_ids": [
+      3
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  }
+]

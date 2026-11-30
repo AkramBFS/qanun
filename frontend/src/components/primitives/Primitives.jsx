@@ -674,3 +674,191 @@ export function SignatureScrollPane({
     </div>
   )
 }
+
+// @feature F6.1  LoadingState - calm skeleton/pulse loading card matching Jurideazor surfaces
+// @tests   frontend/tests/Primitives.test.jsx
+// @demo    npm run dev
+export function LoadingState({ label, lines = 3, compact = false }) {
+  /**
+   * Display a calm loading indicator with soft placeholder bars.
+   *
+   * @param {object} props - Component props ({ label, lines, compact }).
+   * @returns {JSX.Element} Accessible status container.
+   *
+   * Example:
+   *   <LoadingState label="Loading article..." lines={3} />
+   */
+  const { t, pick, formatText } = useLocale()
+  const resolvedLabel = label ? formatText(pick(label)) : t('state.loading')
+  const widths = ['w-full', 'w-5/6', 'w-2/3', 'w-4/5']
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className={`rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] ${
+        compact ? 'p-4 space-y-2.5' : 'p-6 space-y-3.5'
+      }`}
+    >
+      <div className="flex items-center gap-2.5 text-[13px] text-[var(--text-2)] font-medium">
+        <Icon name="section" size={16} animated className="text-[var(--accent)]" />
+        <span>{resolvedLabel}</span>
+      </div>
+      <div className="space-y-2 animate-pulse">
+        {Array.from({ length: Math.max(1, lines) }).map((_, idx) => (
+          <div
+            key={idx}
+            className={`h-3 rounded-full bg-[var(--sunken)] ${widths[idx % widths.length]}`}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// @feature F6.1  EmptyState - calm empty-data card with optional action button
+// @tests   frontend/tests/Primitives.test.jsx
+// @demo    npm run dev
+export function EmptyState({
+  icon = 'empty-brackets',
+  title,
+  body,
+  actionLabel,
+  onAction,
+}) {
+  /**
+   * Render a calm, designed empty state when a resource has zero matching items.
+   *
+   * @param {object} props - Component props ({ icon, title, body, actionLabel, onAction }).
+   * @returns {JSX.Element} Empty state card.
+   *
+   * Example:
+   *   <EmptyState title="No runs yet" body="Start an evaluation run." />
+   */
+  const { pick, formatText } = useLocale()
+
+  return (
+    <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-6 text-center space-y-2.5">
+      <div className="flex justify-center text-[var(--text-3)]">
+        <Icon name={icon} size={24} />
+      </div>
+      {title && (
+        <h3 className="font-serif-law text-[19px] leading-[25px] text-[var(--text-1)]">
+          {formatText(pick(title))}
+        </h3>
+      )}
+      {body && (
+        <p className="text-[13.5px] leading-[21px] text-[var(--text-2)] max-w-md mx-auto">
+          {formatText(pick(body))}
+        </p>
+      )}
+      {actionLabel && onAction && (
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={onAction}
+            className="btn-secondary h-8 px-3.5 text-[12.5px]"
+          >
+            {formatText(pick(actionLabel))}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// @feature F6.1  ErrorState - designed error card with retry action
+// @tests   frontend/tests/Primitives.test.jsx
+// @demo    npm run dev
+export function ErrorState({ title, body, retryLabel, onRetry }) {
+  /**
+   * Render a calm error state card with optional Retry button.
+   *
+   * @param {object} props - Component props ({ title, body, retryLabel, onRetry }).
+   * @returns {JSX.Element} Alert card.
+   *
+   * Example:
+   *   <ErrorState title="Could not load" body="API unreachable." onRetry={reload} />
+   */
+  const { t, pick, formatText } = useLocale()
+
+  return (
+    <div
+      role="alert"
+      className="rounded-[12px] bg-[var(--rouille-wash)] border border-[var(--rouille-border)] p-5 space-y-3"
+    >
+      <div className="flex items-start gap-2.5">
+        <Icon name="warning" size={18} className="text-[var(--rouille)] mt-0.5 shrink-0" />
+        <div className="space-y-1 min-w-0">
+          <h3 className="text-[14.5px] font-semibold text-[var(--rouille)]">
+            {title ? formatText(pick(title)) : t('state.errorTitle')}
+          </h3>
+          {body && (
+            <p className="text-[13px] leading-[20px] text-[var(--text-1)] break-words">
+              {formatText(pick(body))}
+            </p>
+          )}
+        </div>
+      </div>
+      {onRetry && (
+        <div>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="btn-secondary h-8 px-3 text-[12.5px]"
+          >
+            {retryLabel ? formatText(pick(retryLabel)) : t('state.retry')}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// @feature F6.1  NotAvailableState - honest designed state for HTTP 501 endpoints
+// @tests   frontend/tests/Primitives.test.jsx
+// @demo    npm run dev
+export function NotAvailableState({ feature, owner, title, body, onRetry }) {
+  /**
+   * Display an honest "not available yet" state when an endpoint returns HTTP 501.
+   *
+   * @param {object} props - Component props ({ feature, owner, title, body, onRetry }).
+   * @returns {JSX.Element} Calm pending-feature card naming feature ID and owner.
+   *
+   * Example:
+   *   <NotAvailableState feature="F4.5" owner="Moundji" />
+   */
+  const { t, pick, formatText } = useLocale()
+  const featLabel = feature || '—'
+  const ownerLabel = owner || '—'
+
+  return (
+    <div className="rounded-[12px] bg-[var(--raised)] border border-dashed border-[var(--hairline)] p-6 space-y-3 text-center">
+      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--ambre-wash)] border border-[var(--ambre-border)] text-[11.5px] font-mono-code text-[var(--ambre)]">
+        <Icon name="under-hood" size={13} />
+        <span>
+          {t('state.waitingForFeature', { feature: featLabel, owner: ownerLabel })}
+        </span>
+      </div>
+      <h3 className="font-serif-law text-[20px] leading-[26px] text-[var(--text-1)]">
+        {title ? formatText(pick(title)) : t('state.notAvailableTitle')}
+      </h3>
+      <p className="text-[13.5px] leading-[21px] text-[var(--text-2)] max-w-lg mx-auto">
+        {body
+          ? formatText(pick(body))
+          : t('state.notAvailableBody', { feature: featLabel, owner: ownerLabel })}
+      </p>
+      {onRetry && (
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="btn-secondary h-8 px-3.5 text-[12.5px]"
+          >
+            {t('state.refreshCheck')}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}

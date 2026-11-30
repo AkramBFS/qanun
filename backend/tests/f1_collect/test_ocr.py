@@ -272,6 +272,10 @@ def test_extract_pages_ocr_load_chosen_and_cli(
     )
     assert single == "FAKE PAGE 1"
 
+    # Simulate missing data/manifests/ocr.chosen.json so _default_variant uses its 300-dpi fallback
+    monkeypatch.setattr(
+        ocr_mod, "__file__", str(tmp_path / "backend" / "app" / "f1_collect" / "ocr.py")
+    )
     extracted = extract_pages_ocr(two_page_pdf, pages=[2], render_fn=_fake_render, ocr_fn=_fake_ocr)
     assert [(p.number, p.text) for p in extracted] == [(2, "FAKE PAGE 2")]
     assert seen_dpis == [200, 300]
@@ -312,3 +316,21 @@ def test_extract_pages_ocr_load_chosen_and_cli(
     rc_err = main(["--pdf", str(two_page_pdf), "--pages", "1", "--out", str(out_dir)])
     err_out = capsys.readouterr().out
     assert rc_err == 2 and "no tesseract" in err_out
+
+
+def test_default_variant_uses_chosen_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify _default_variant reads data/manifests/ocr.chosen.json from the repo root.
+
+    Inputs: tmp_path temporary directory, monkeypatch fixture.
+    Outputs: None; asserts _default_variant returns OcrVariant(200, 'denoise_clahe_x1.5', 3).
+    Example: pytest backend/tests/f1_collect/test_ocr.py -k test_default_variant_uses_chosen_file
+    """
+    chosen_path = tmp_path / "data" / "manifests" / "ocr.chosen.json"
+    chosen_path.parent.mkdir(parents=True)
+    chosen_path.write_text(
+        json.dumps({"variant": "d200_denoise_clahe_x1.5_psm3"}),
+        encoding="utf-8",
+    )
+    fake_ocr_file = tmp_path / "backend" / "app" / "f1_collect" / "ocr.py"
+    monkeypatch.setattr(ocr_mod, "__file__", str(fake_ocr_file))
+    assert ocr_mod._default_variant() == OcrVariant(200, "denoise_clahe_x1.5", 3)
