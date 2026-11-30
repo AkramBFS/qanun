@@ -9,7 +9,7 @@ from pathlib import Path
 from app.common.app_logging import configure_logging
 from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
-from app.common.models import ArticleVersionView, Language, RetrievedArticle
+from app.common.models import ArticleVersionView, CorpusLanguage, RetrievedArticle
 from app.common.repository import fetch_version_views
 from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval.common import build_results, format_result_line, validate_search_args
@@ -173,7 +173,7 @@ class Bm25Retriever:
         *,
         as_of: str | None = None,
         k: int = 10,
-        languages: tuple[Language, ...] | None = None,
+        languages: tuple[CorpusLanguage, ...] | None = None,
     ) -> list[RetrievedArticle]:
         """Search fts_article returning versions reliably in force on as_of.
 
@@ -204,7 +204,7 @@ class Bm25Retriever:
 
 def _parse_cli_args(
     argv: list[str] | None,
-) -> tuple[str, int, str | None, tuple[Language, ...] | None]:
+) -> tuple[str, int, str | None, tuple[CorpusLanguage, ...] | None]:
     """Parse CLI arguments for F4.1 BM25 search."""
     parser = argparse.ArgumentParser(prog="python -m app.f4_retrieval.bm25")
     parser.add_argument("query", help="Search query string")
@@ -212,7 +212,7 @@ def _parse_cli_args(
     parser.add_argument("--as-of", dest="as_of", default=None, help="ISO date YYYY-MM-DD")
     parser.add_argument("--lang", choices=("fr", "ar", "both"), default="both")
     ns = parser.parse_args(argv)
-    langs: tuple[Language, ...] | None = None if ns.lang == "both" else (ns.lang,)
+    langs: tuple[CorpusLanguage, ...] | None = None if ns.lang == "both" else (ns.lang,)
     return ns.query, ns.k, ns.as_of, langs
 
 
