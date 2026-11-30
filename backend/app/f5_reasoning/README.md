@@ -14,10 +14,12 @@ TODO
 - `# @feature F5.4  add_period - shifts an ISO date by exact calendar days, months or years`
 - `# @feature F5.4  seniority_months - computes completed seniority months between ISO dates`
 - `# @feature F5.4  RuleEngine - deterministic forward-chaining engine over RuleCards`
+- `# @feature F5.4  missing_facts - identifies unresolved input fields needed by rules`
 - `# @feature F5.4  load_rule_cards - loads RuleCards associated with article versions`
 
 ## Tests
 - `backend/tests/f5_reasoning/test_calculator.py`
+- `backend/tests/f5_reasoning/test_rule_engine.py`
 - `backend/tests/f5_reasoning/test_contracts.py`
 
 ## Demo
