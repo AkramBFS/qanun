@@ -214,6 +214,15 @@ Renumbered from D-007 (duplicate number).
   3. `tables.py:comparison_table()` accepts sequences of `RunReport` domain models and renders aligned Markdown or RFC 4180 CSV tables with formatted metric columns.
 - **Consequences**: `EvalRunner` and CI interact directly with canonical `CONTRACTS.md` interfaces; metric calculation is deterministic and tested with verified toy cases.
 
+### D-022: Calendar arithmetic conventions and month-clamping rules
+- **Status**: Accepted
+- **Context**: Legal calculations (probation, seniority, notice periods, annual leave) require deterministic, standard library date arithmetic without third-party dependencies or hard-coded legal figures. Month durations and end-of-month boundaries vary across the Gregorian calendar and require explicit conventions.
+- **Decision**:
+  1. *Day-of-month threshold*: In `elapsed(start, end)`, a full calendar month is credited only when the target day of month is reached (e.g., 31 Jan to 29 Feb is 0 full months and 29 days).
+  2. *Target clamping*: In `add_period(start, amount, unit)`, adding months or years to a date whose day does not exist in the target month clamps to the final day of that target month (e.g., 2024-01-31 + 1 month = 2024-02-29; 2024-02-29 + 1 year = 2025-02-28).
+  3. *No embedded statutory numbers*: Calculation modules perform generic date math and return input metadata along with formulas; legal thresholds (durations, caps) reside strictly in rule cards or verified corpus data.
+- **Consequences**: Arithmetic is strictly reproducible, explainable, isolated in pure Python, and protected by comprehensive unit and mutation tests.
+
 ---
 
 ## Pending Decisions

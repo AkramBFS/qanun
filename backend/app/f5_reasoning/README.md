@@ -10,16 +10,21 @@ TODO
 TODO
 
 ## Key functions
-TODO
+- `# @feature F5.4  elapsed - computes calendar years, months, days between ISO dates`
+- `# @feature F5.4  add_period - shifts an ISO date by exact calendar days, months or years`
+- `# @feature F5.4  seniority_months - computes completed seniority months between ISO dates`
+- `# @feature F5.4  RuleEngine - deterministic forward-chaining engine over RuleCards`
+- `# @feature F5.4  load_rule_cards - loads RuleCards associated with article versions`
 
 ## Tests
-TODO
+- `backend/tests/f5_reasoning/test_calculator.py`
+- `backend/tests/f5_reasoning/test_contracts.py`
 
 ## Demo
-TODO
+`make demo F=F5.4`
 
 ## Known limits
-TODO
+- Calculation family (trial period, annual leave, or notice period) is to be decided by the team; the calculator and rule engine operate on generic calendar math and declarative rule cards without embedded statutory values.
 
 ## Owner
 TODO

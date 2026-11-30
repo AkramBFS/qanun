@@ -91,12 +91,13 @@ def test_rules_and_calculator_contracts(tmp_path: Path) -> None:
     for call in (
         lambda: eng.forward_chain({}, []),
         lambda: load_rule_cards(tmp_path / "db.sqlite", [1]),
-        lambda: elapsed("2020-01-01", "2021-01-01"),
-        lambda: add_period("2020-01-01", 1, "day"),
-        lambda: seniority_months("2020-01-01", "2021-01-01"),
     ):
         with pytest.raises(NotImplementedError, match="Moundji"):
             call()
+
+    assert elapsed("2020-01-01", "2021-01-01").years == 1
+    assert add_period("2020-01-01", 1, "day") == "2020-01-02"
+    assert seniority_months("2020-01-01", "2021-01-01") == 12
 
 
 def test_confidence_and_composer_contracts() -> None:
