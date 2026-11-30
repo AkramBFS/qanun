@@ -107,13 +107,37 @@ def test_eval_metrics_contracts() -> None:
     # Recall@1: (1 + 0 + 0) / 3 = 0.333
     # Recall@3: (1 + 1 + 0) / 3 = 0.667
     # MRR: (1.0 + 1/3 + 0.0) / 3 = 4/9 = 0.444
-    q1 = EvalQuestion(external_id="Q1", question="Q1", expected_article_refs=["a#1"])
-    q2 = EvalQuestion(external_id="Q2", question="Q2", expected_article_refs=["a#3"])
-    q3 = EvalQuestion(external_id="Q3", question="Q3", expected_article_refs=["a#9"])
+    q1 = EvalQuestion(
+        external_id="Q1",
+        question="Q1",
+        language="fr",
+        level="direct",
+        expected_article_refs=["a#1"],
+    )
+    q2 = EvalQuestion(
+        external_id="Q2",
+        question="Q2",
+        language="fr",
+        level="direct",
+        expected_article_refs=["a#3"],
+    )
+    q3 = EvalQuestion(
+        external_id="Q3",
+        question="Q3",
+        language="fr",
+        level="direct",
+        expected_article_refs=["a#9"],
+    )
 
-    o1 = QuestionOutcome(external_id="Q1", status="ok", retrieved_refs=["a#1", "a#2"], rank_of_expected=1)
-    o2 = QuestionOutcome(external_id="Q2", status="ok", retrieved_refs=["a#1", "a#2", "a#3"], rank_of_expected=3)
-    o3 = QuestionOutcome(external_id="Q3", status="ok", retrieved_refs=["a#1", "a#2", "a#3"], rank_of_expected=None)
+    o1 = QuestionOutcome(
+        external_id="Q1", status="ok", retrieved_refs=["a#1", "a#2"], rank_of_expected=1
+    )
+    o2 = QuestionOutcome(
+        external_id="Q2", status="ok", retrieved_refs=["a#1", "a#2", "a#3"], rank_of_expected=3
+    )
+    o3 = QuestionOutcome(
+        external_id="Q3", status="ok", retrieved_refs=["a#1", "a#2", "a#3"], rank_of_expected=None
+    )
 
     summary = summarize([o1, o2, o3], [q1, q2, q3])
     assert summary.n == 3
