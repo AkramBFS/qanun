@@ -102,6 +102,13 @@ _NAMED_DATE_RE = re.compile(
     rf"(?<!\d)(\d{{1,2}})(?:er|st|nd|rd|th)?\s+(?:de\s+)?({_MONTH_NAMES})\b"
     r"(?:\s+(?:de\s+)?(\d{4})\b)?"
 )
+# English "may" is a verb in "aged 16 may work". In doubt it stays a month, so that an invented
+# date is never reduced to its day number.
+_MODAL_MAY_RE = re.compile(
+    r"(?<!\bon )(?<!\bby )(?<!\bthe )(?<!\bfrom )(?<!\bsince )(?<!\buntil )(?<!\bbefore )"
+    r"(?<!\bafter )(?<![\d/.-])(\d{1,2}) may(?= (?:not|never|also|be|have|work|resign|apply"
+    r"|request|receive|take|refuse|terminate|join|perform|benefit|ask|claim)\b)"
+)
 _US_NAMED_DATE_RE = re.compile(
     rf"\b({_MONTH_NAMES})\s+(\d{{1,2}})(?:st|nd|rd|th)?(?:,?\s+(\d{{4}}))?(?!\d)"
 )
@@ -147,6 +154,7 @@ _ENGLISH_RE = re.compile(
     rf"\b(?:{_ENGLISH_WORDS})\b(?:(?:-|\s+)(?:and(?:-|\s+))?(?:{_ENGLISH_WORDS})\b)*"
 )
 _EN_PRONOUN_ONE_RE = re.compile(r"\b(?:no|any|every|some|this|that|which)\s+$")
+_EN_PRONOUN_ONE_AFTER_RE = re.compile(r"\s+(?:may|must|can|cannot|could|should|shall|might)\b")
 _SPANISH_VALUES = {
     "cero": 0, "uno": 1, "un": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5,
     "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12,
@@ -237,6 +245,7 @@ def _take_dates(text: str, tokens: list[str]) -> str:
     text = _SLASH_DATE_RE.sub(lambda m: add(m[3], int(m[2]), m[1]), text)
     tokens.extend(_SHORT_DATE_RE.findall(text))
     text = _SHORT_DATE_RE.sub(" | ", text)
+    text = _MODAL_MAY_RE.sub(r"\1 |", text)
     text = _NAMED_DATE_RE.sub(lambda m: add(m[3], _MONTHS[m[2]], m[1]), text)
     text = _US_NAMED_DATE_RE.sub(lambda m: add(m[3], _MONTHS[m[1]], m[2]), text)
     return _MONTH_YEAR_RE.sub(lambda m: add(m[2], _MONTHS[m[1]], None), text)
@@ -474,7 +483,10 @@ def _take_english_words(text: str, tokens: list[str]) -> str:
         words = [w for w in re.split(r"[-\s]+", match.group()) if w != "and"]
         if not any(w in _ENGLISH_EXCLUSIVE for w in words):
             continue
-        if words == ["one"] and _EN_PRONOUN_ONE_RE.search(text[: match.start()]):
+        if words == ["one"] and (
+            _EN_PRONOUN_ONE_RE.search(text[: match.start()])
+            or _EN_PRONOUN_ONE_AFTER_RE.match(text, match.end())
+        ):
             continue
         values = [Decimal(v) for v in _parse_scale_numbers(words, _ENGLISH_VALUES)]
         values[-1] += _half_after(text, match.end())

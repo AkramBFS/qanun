@@ -36,6 +36,7 @@ from app.f4_retrieval.graph import GraphService
 from app.f4_retrieval.ontology import OntologyService
 from app.f5_reasoning.composer import AnswerComposer
 from app.f5_reasoning.confidence import ConfidenceScorer
+from app.f5_reasoning.fixed_messages import get_handwritten_messages, using_fixed_messages
 from app.f5_reasoning.generator import AnswerGenerator
 from app.f5_reasoning.pipeline import AnswerPipeline, PipelineDeps
 from app.f5_reasoning.query_analyzer import QueryAnalyzer
@@ -462,3 +463,15 @@ def test_injection_in_the_question_cannot_show_an_invented_number(
     result = bench.ask(question, obeyed, obeyed)
     assert result.status == "refused"
     assert "777" not in result.short_answer + result.explanation
+
+
+def test_localized_bundle_never_replaces_the_handwritten_notice(bench: Bench) -> None:
+    """The verifier accepts hand-written notices only, so the generator uses the English one."""
+    bundle = get_handwritten_messages("en")
+    assert bundle is not None
+    translated = bundle.model_copy(update={"newer_version_notice": "Texto del modelo."})
+    analysis = Analysis(question_language="es", in_scope=True, difficulty="dated")
+    failure = "newer version of fake-law#1 not stated"
+    with using_fixed_messages("es", translated):
+        result = bench.generate(GOOD, analysis=analysis, failures=[failure])
+    assert result.explanation == NEWER_VERSION_NOTICES["en"]
