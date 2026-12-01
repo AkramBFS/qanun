@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections import Counter
 from pathlib import Path
@@ -178,6 +179,24 @@ def test_load_real_test_set_v1_csv_and_split() -> None:
         "out_of_scope": 3,
     }
     assert Counter(q.split for q in qs) == {"dev": 18, "heldout": 12}
+
+
+def test_arabic_answers_quote_the_cited_article_of_loi_90_11() -> None:
+    """Each Arabic answer is verbatim inside its cited article on JO 17/1990 page 565."""
+    repo_root = Path(__file__).resolve().parents[3]
+    page = (repo_root / "data" / "ocr_reference" / "A1990017_p005.txt").read_text(encoding="utf-8")
+    parts = re.split(r"^المادة (\d+) :", page, flags=re.MULTILINE)
+    articles = {
+        f"loi-90-11#{number}": " ".join(text.split())
+        for number, text in zip(parts[1::2], parts[2::2], strict=True)
+    }
+    questions = load_questions_csv(repo_root / "data" / "questions" / "test_set_v1.csv")
+    arabic = [q for q in questions if q.language == "ar"]
+    assert len(arabic) == 5
+    for q in arabic:
+        assert len(q.expected_article_refs) == 1
+        assert q.expected_answer
+        assert q.expected_answer in articles[q.expected_article_refs[0]], q.external_id
 
 
 def test_resolve_refs_temp_db(tmp_path: Path) -> None:

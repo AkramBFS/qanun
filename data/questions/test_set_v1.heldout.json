@@ -99,5 +99,25 @@
     ],
     "as_of_date": null,
     "should_refuse": false
+  },
+  {
+    "id": 27,
+    "question": "إذا عملت ساعات أكثر من وقتي العادي، فكم يجب أن يُزاد في أجري على الأقل؟",
+    "level": "direct",
+    "expected_version_ids": [
+      39
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 29,
+    "question": "متى يُسمح لمؤسسة جزائرية بأن توظف عاملا أجنبيا؟",
+    "level": "direct",
+    "expected_version_ids": [
+      28
+    ],
+    "as_of_date": null,
+    "should_refuse": false
   }
 ]

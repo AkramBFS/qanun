@@ -147,5 +147,35 @@
     ],
     "as_of_date": null,
     "should_refuse": false
+  },
+  {
+    "id": 26,
+    "question": "هل يمكن لصاحب العمل أن يوقف عقدي أثناء فترة التجربة دون أن يدفع لي تعويضا؟",
+    "level": "direct",
+    "expected_version_ids": [
+      27
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 28,
+    "question": "أعمل بالدوام المستمر، كم يمكن أن تدوم استراحتي، وهل تُحسب من وقت العمل؟",
+    "level": "direct",
+    "expected_version_ids": [
+      32
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 30,
+    "question": "عمري ثماني عشرة سنة، هل يجوز أن أعمل في الليل؟",
+    "level": "direct",
+    "expected_version_ids": [
+      35
+    ],
+    "as_of_date": null,
+    "should_refuse": false
   }
 ]
