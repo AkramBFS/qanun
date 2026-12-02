@@ -150,7 +150,7 @@ class OntologyService:
         language: Language = "fr",
         max_terms: int = 8,
     ) -> ExpansionResult:
-        """Expand query using matched ontology synonyms, child concepts, and parent concepts.
+        """Expand query using matched ontology synonyms and downward child concepts.
 
         Owner: Moundji. Feature F4.4. Guarantees at most max_terms deduplicated terms without
         repeating tokens already present in query.
