@@ -4,11 +4,11 @@ This folder stores official evaluation runs and diagnostic summaries for the ret
 
 ## Artifacts
 
-> **Methodological Disclaimer**: Pilot measurements (`pilot7.json`, 6 scorable questions) serve as exploratory diagnostics. Tuning parameters (e.g. stopword filters, prefixes) directly on this set carries overfitting risks; final evaluation measures require the held-out test suite (`data/questions/test_set_v1.heldout.json`).
+> **Methodological Disclaimer**: Choosing a variant on the same six answerable pilot questions (`data/questions/pilot7.json`) is tuning on the evaluation set. These figures are exploratory diagnostics only; the final evaluation figure must come from the independent held-out test set (`data/questions/test_set_v1.heldout.json`), which must not be evaluated now.
 
 1. **Evaluation Run Reports (`*.json`, `*.md`)**:
    - `bm25_before.json`: Baseline BM25 retrieval measures ($n=6$, $k=20$) before indexing modifications.
-   - `bm25_after_fix.json`: BM25 measures following stopword adjustments.
+   - `bm25_after_fix.json`: BM25 measures after adding the French elision fragment `"qu"` to `FRENCH_STOPWORDS` (see `docs/results/bm25_audit.md`); identical metrics to `bm25_before.json` on `pilot7.json`.
    - `bm25_ablation_nostop.json`: Ablation removing all stopword filters.
    - `bm25_ablation_keep_negations.json`: Ablation keeping negation particles.
    - `bm25_prefix5.json`, `bm25_prefix6.json`, `bm25_prefix7.json`: FTS5 prefix indexing ablations with lengths 5, 6, and 7.
