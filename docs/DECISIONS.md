@@ -349,6 +349,15 @@ Renumbered from D-007 (duplicate number).
   3. *Validation guardrails*: Runtime loaders (`OntologyService.load_csv`) and test suites must enforce that entries with status `validated` reject unverified or empty provenance. Fixture triples that lack statutory corpus text are quarantined until authentic JORADP issues are indexed.
 - **Consequences**: Guarantees zero unverified legal claims enter the RAG expansion and graph traversal pipeline, maintaining strict auditability for oral defense.
 
+### D-034: Prohibition of held-out leakage in ontology data and unverified status labelling
+- **Status**: Accepted
+- **Context**: An audit of `data/ontology/concepts_fr.csv` revealed that earlier draft entries cited question IDs belonging to the held-out split (`data/questions/test_set_v1.heldout.json`), including synonyms derived solely from held-out questions. Using held-out questions to construct ontology entries biases final retrieval evaluation.
+- **Decision**:
+  1. *No held-out leakage*: Ontology concepts and synonyms must never be derived from or cite held-out evaluation questions (`test_set_v1.heldout.json`). Synonyms justified only by held-out questions are removed, and a regression test (`test_concepts_csv_has_no_heldout_question_ids`) enforces that no held-out question ID appears in the CSV `source` column.
+  2. *Unverified status labelling*: Any ontology row without a literal French statutory source in the repository is marked `source=UNVERIFIED` and `status=draft-unverified`.
+  3. *Runtime filtering deferred to team decision*: `OntologyService.expand` currently includes `draft-unverified` rows (documented by `test_expand_currently_uses_draft_unverified_rows`); whether `expand` should ignore `draft-unverified` rows at runtime is left as an explicit team decision.
+- **Consequences**: Prevents evaluation leakage from the held-out split while keeping provenance status transparent until the French corpus text is available.
+
 ---
 
 ## Pending Decisions

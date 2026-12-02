@@ -1,6 +1,8 @@
 """Unit tests for F4.4 ontology query expansion service and concept hierarchy."""
 
 import csv
+import json
+import re
 from pathlib import Path
 
 import pytest
@@ -134,3 +136,48 @@ def test_no_match_returns_empty_expansion(tmp_path: Path) -> None:
     service = OntologyService(tmp_path / "db.sqlite")
     res = service.expand("astronomie et astrophysique")
     assert res.added_terms == []
+
+
+def test_concepts_csv_has_no_heldout_question_ids() -> None:
+    """Ontology CSV source column must never cite any held-out question ID."""
+    repo_root = Path(__file__).resolve().parents[3]
+    heldout_path = repo_root / "data" / "questions" / "test_set_v1.heldout.json"
+    csv_path = repo_root / "data" / "ontology" / "concepts_fr.csv"
+    assert heldout_path.is_file()
+    assert csv_path.is_file()
+
+    heldout_items = json.loads(heldout_path.read_text(encoding="utf-8"))
+    heldout_ids: set[str] = set()
+    for item in heldout_items:
+        if "external_id" in item and item["external_id"]:
+            heldout_ids.add(str(item["external_id"]).upper())
+        if "id" in item and item["id"] is not None:
+            heldout_ids.add(f"Q{int(item['id']):03d}")
+    assert heldout_ids, "Expected non-empty held-out question IDs"
+
+    with open(csv_path, encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            src = row.get("source", "")
+            found_ids = {m.upper() for m in re.findall(r"\bQ\d{3}\b", src, re.IGNORECASE)}
+            leaked = sorted(found_ids & heldout_ids)
+            assert not leaked, (
+                f"Row id={row['id']} ({row['label_fr']}) cites held-out question ID(s): {leaked}"
+            )
+
+
+def test_expand_currently_uses_draft_unverified_rows(tmp_path: Path) -> None:
+    """Document current runtime behaviour: expand includes draft-unverified concepts."""
+    toy_csv = tmp_path / "unverified_toy.csv"
+    toy_csv.write_text(
+        "id,parent_id,label_fr,synonyms,source,status\n"
+        "1,,terme racine,alias racine,UNVERIFIED,draft-unverified\n"
+        "2,1,terme enfant,,UNVERIFIED,draft-unverified\n",
+        encoding="utf-8",
+    )
+    service = OntologyService(tmp_path / "db.sqlite")
+    service.load_csv(toy_csv)
+
+    res = service.expand("question sur terme racine")
+    terms = [t.term for t in res.added_terms]
+    assert "alias racine" in terms
+    assert "terme enfant" in terms
