@@ -8,7 +8,12 @@ import pytest
 from app.common.db import connect
 from app.common.migrate import db_init
 from app.common.models import ArticleVersionView, Claim, GeneratedAnswer, VerificationReport
-from app.common.repository import insert_article, insert_article_version, insert_legal_text
+from app.common.repository import (
+    insert_article,
+    insert_article_version,
+    insert_legal_text,
+    llm_cache_put,
+)
 from app.f5_reasoning.verifier import (
     NEWER_VERSION_NOTICES,
     CitationVerifier,
@@ -598,30 +603,56 @@ def test_multilingual_article_citations_are_allowed(sentence: str) -> None:
     assert _verify(claims, views, short_answer=sentence).passed
 
 
-def test_cjk_sentence_splitting_and_cached_localized_newer_notice(fake_db: Path) -> None:
-    from contextlib import closing
-
-    from app.common.db import connect
-    from app.common.repository import llm_cache_put
-
+def test_cjk_sentence_splitting() -> None:
     claim = Claim(sentence="规则适用。条款有效。", ref="fake-law#1", quote=QUOTE)
     assert _verify([claim], [_view()], short_answer="规则适用。", explanation="条款有效。").passed
     bad = _verify([claim], [_view()], short_answer="规则适用。", explanation="未映射句子。")
     assert not _check(bad, "sentences_mapped")
 
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Le salarié fictif perd tous ses droits.",
+        "Existe una versión más reciente de un artículo citado.",
+    ],
+)
+@pytest.mark.parametrize("newer_exists", [True, False])
+def test_model_text_in_the_cache_is_never_a_trusted_notice(
+    fake_db: Path, text: str, newer_exists: bool
+) -> None:
+    """A sentence written by the model needs a claim, even when the cache calls it a notice."""
+    conn = connect(fake_db)
+    llm_cache_put(
+        conn,
+        cache_key="fake-key",
+        model="fake-model",
+        prompt_hash="h",
+        response=f'{{"newer_version_notice": "{text}"}}',
+        tokens_in=1,
+        tokens_out=1,
+    )
+    conn.commit()
+    conn.close()
+    if newer_exists:
+        _set_dates(fake_db, 2, "2025-01-02")
+    report = _verify([_claim()], [_view()], explanation=text)
+    assert not _check(report, "sentences_mapped")
+    assert _check(report, "newer_version_stated") is not newer_exists
+
+
+@pytest.mark.parametrize("notice", NEWER_VERSION_NOTICES.values())
+def test_every_handwritten_notice_is_accepted(fake_db: Path, notice: str) -> None:
     _set_dates(fake_db, 2, "2025-01-02")
-    spanish_notice = "Existe una versión más reciente de un artículo citado."
-    with closing(connect(fake_db)) as conn:
-        llm_cache_put(
-            conn,
-            cache_key="fake-es-fixed-key",
-            model="fake-model",
-            prompt_hash="h",
-            response=f'{{"newer_version_notice": "{spanish_notice}"}}',
-            tokens_in=1,
-            tokens_out=1,
-        )
-    assert _verify([_claim()], [_view()], explanation=spanish_notice).passed
-    _set_dates(fake_db, 2, "1990-01-01")
-    false_notice = _verify([_claim()], [_view()], explanation=spanish_notice)
-    assert false_notice.failures == ["the answer states a newer version but none exists"]
+    assert _verify([_claim()], [_view()], explanation=notice).passed
+
+
+def test_english_modal_may_is_not_a_date() -> None:
+    assert _say("Workers aged 16 may work.", "L'âge fictif est de 16 ans.").passed
+    wrong = _say("Workers aged 17 may work.", "L'âge fictif est de 16 ans.")
+    assert not _check(wrong, "numbers_grounded")
+
+
+def test_invented_date_in_may_is_still_caught() -> None:
+    report = _say("The rule ends on 15 May each year.", "Le délai fictif est de 15 jours.")
+    assert not _check(report, "numbers_grounded")

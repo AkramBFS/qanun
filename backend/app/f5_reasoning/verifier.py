@@ -1,8 +1,6 @@
 """Deterministic citation and numeric verification contracts (Feature F5.3)."""
 
-import json
 import re
-import sqlite3
 import unicodedata
 from collections.abc import Sequence
 from contextlib import closing
@@ -16,12 +14,13 @@ from app.common.models import (
     GeneratedAnswer,
     VerificationReport,
 )
-from app.common.repository import fetch_article_versions, llm_cache_all
+from app.common.repository import fetch_article_versions
 from app.common.temporal import version_reliably_in_force
 from app.f5_reasoning.number_extraction import extract_numbers
 
 # Check 6: exact sentence the answer must contain when a newer version exists. The generator
 # prompt (F5.2) must use the same sentences. Existing FR/AR wording must not change.
+# Never add a text written by the model: these sentences are accepted without any claim.
 NEWER_VERSION_NOTICES = {
     "fr": "Une version plus récente d'un article cité existe.",
     "ar": "توجد نسخة أحدث من مادة مذكورة.",
@@ -239,42 +238,15 @@ def _check_numbers(
     )
 
 
-def _cached_newer_notices(db_path: Path) -> list[str]:
-    """Read any cached localized newer-version notices stored in llm_cache without creating DB."""
-    if not Path(db_path).is_file():
-        return []
-    notices: list[str] = []
-    try:
-        with closing(connect(db_path)) as conn:
-            rows = llm_cache_all(conn)
-    except sqlite3.OperationalError:
-        return []
-    for row in rows:
-        raw = str(row.get("response") or "")
-        if "newer_version_notice" not in raw:
-            continue
-        try:
-            payload = json.loads(raw)
-        except ValueError:
-            continue
-        val = payload.get("newer_version_notice") if isinstance(payload, dict) else None
-        if isinstance(val, str) and val.strip():
-            notices.append(val.strip())
-    return notices
-
-
-def _check_sentences(
-    generated: GeneratedAnswer, *, extra_notices: Sequence[str] = ()
-) -> CheckResult:
+def _check_sentences(generated: GeneratedAnswer) -> CheckResult:
     """Check 5: every sentence of the answer text is the sentence of a claim.
 
     Equality is required after normalization. A looser rule, such as word overlap, would
     accept a sentence with an added negation.
-    Inputs: generated answer, optional cached localized notices. Output: CheckResult.
-    Example: _check_sentences(answer).passed
+    Inputs: generated answer. Output: CheckResult. Example: _check_sentences(answer).passed
     """
     known = {part for claim in generated.claims for part in _split_sentences(claim.sentence)}
-    for notice in (*NEWER_VERSION_NOTICES.values(), *extra_notices):
+    for notice in NEWER_VERSION_NOTICES.values():
         known.update(_split_sentences(notice))
     answer = _split_sentences(generated.short_answer) + _split_sentences(generated.explanation)
     missing = [sentence for sentence in answer if sentence not in known]
@@ -410,11 +382,8 @@ class CitationVerifier:
         for index, claim in enumerate(generated.claims):
             checks.extend(_check_claim(index, claim, by_ref, as_of))
         checks.extend(_check_all_numbers(generated, by_ref, calc_outputs, as_of))
-        extra_notices = _cached_newer_notices(self.db_path)
-        checks.append(_check_sentences(generated, extra_notices=extra_notices))
-        checks.append(
-            self._check_newer_version(generated, by_ref, as_of, extra_notices=extra_notices)
-        )
+        checks.append(_check_sentences(generated))
+        checks.append(self._check_newer_version(generated, by_ref, as_of))
         return VerificationReport(
             passed=all(check.passed for check in checks),
             checks=checks,
@@ -425,16 +394,11 @@ class CitationVerifier:
         )
 
     def _check_newer_version(
-        self,
-        generated: GeneratedAnswer,
-        by_ref: dict[str, ArticleVersionView],
-        as_of: str,
-        *,
-        extra_notices: Sequence[str] = (),
+        self, generated: GeneratedAnswer, by_ref: dict[str, ArticleVersionView], as_of: str
     ) -> CheckResult:
         """Check 6: the answer says a newer version exists when, and only when, it does.
 
-        Inputs: answer, context views by ref, ISO date, cached notices. Output: CheckResult.
+        Inputs: answer, context views by ref, ISO date. Output: CheckResult.
         Example: verifier._check_newer_version(answer, by_ref, "1995-01-01")
         """
         name = "newer_version_stated"
@@ -451,8 +415,7 @@ class CitationVerifier:
                 if any(_is_newer(row, view, as_of) for row in rows):
                     newer.append(view.ref)
         sentences = set(_split_sentences(f"{generated.short_answer}\n{generated.explanation}"))
-        all_notices = (*NEWER_VERSION_NOTICES.values(), *extra_notices)
-        notices = {_split_sentences(text)[0] for text in all_notices if _split_sentences(text)}
+        notices = {_split_sentences(text)[0] for text in NEWER_VERSION_NOTICES.values()}
         stated = not sentences.isdisjoint(notices)
         if newer and not stated:
             wanted = " / ".join(NEWER_VERSION_NOTICES.values())

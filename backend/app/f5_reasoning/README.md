@@ -61,9 +61,13 @@ Orchestrates the end-to-end Q0–Q8 legal question-answering pipeline: determini
   "1/3" when the article says "un tiers", or a number range written "10-15". Spelled-out
   number words in languages beyond FR/AR/EN/ES are not parsed (`D-028`; digits in all scripts
   are checked, and `answer_generation.v2.txt` instructs writing numbers as digits in prose).
-- **Choices to confirm**: TODO(Lead): check 4 also accepts the asked date and the stored dates
-  of the cited versions, because a dated answer has to name them. Check 3 asks for at least
-  `MIN_QUOTE_WORDS` words, unless the quote is the whole article.
+  "15 may" followed by a listed verb is read as the number 15; otherwise as a date.
+- **Choices to confirm**: TODO(Lead): `D-028` point 4 accepted newer-version notices translated
+  by the model and read from `llm_cache`. Any cached sentence then passed check 5 without claim,
+  so only the hand-written notices are accepted now. Confirm, and amend `D-028`.
+  TODO(Lead): check 4 also accepts the asked date and the stored dates of the cited versions,
+  because a dated answer has to name them. Check 3 asks for at least `MIN_QUOTE_WORDS` words,
+  unless the quote is the whole article.
 
 ## F5.1 Query analysis (owner: Anas)
 - **Key functions**: `QueryAnalyzer.analyze` (one JSON call, prompt `query_analysis.v2.txt`) and
@@ -82,7 +86,8 @@ Orchestrates the end-to-end Q0–Q8 legal question-answering pipeline: determini
 - **Key function**: `AnswerGenerator.generate` (one JSON call, `answer_generation.v2.txt`).
 - **What code decides**: the displayed text is rebuilt from the claims, so a sentence outside
   them never appears; "cannot answer" carries a fixed localized reason, never a model sentence;
-  the localized newer-version notice is added when the verifier asks for it (`D-028`).
+  the hand-written newer-version notice (FR/AR/EN, English otherwise) is added when the
+  verifier asks for it.
 - **Tests**: `test_generator.py` (alone, with the real verifier, and the whole pipeline).
   **Demo**: `make demo F=F5.2`
 - **Known limits**: verified live on `openai/gpt-oss-120b` in EN, AR, and ES (`D-028`). The

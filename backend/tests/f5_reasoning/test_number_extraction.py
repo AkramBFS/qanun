@@ -246,3 +246,41 @@ def test_forms_missed_by_the_first_version(text: str, expected: list[str]) -> No
 )
 def test_english_and_spanish_numbers_and_dates(text: str, expected: list[str]) -> None:
     assert sorted(extract_numbers(text)) == sorted(expected)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Workers aged 16 may work", ["16"]),
+        ("Workers under 16 may not work", ["16"]),
+        ("Article 15 may apply", ["15"]),
+        ("15 May", ["date:05-15"]),
+        ("15 may", ["date:05-15"]),
+        ("15th may work", ["date:05-15"]),
+        ("before 15 may workers rest", ["date:05-15"]),
+        ("on the 15 may holiday", ["date:05-15"]),
+        ("between 10 and 15 may", ["10", "date:05-15"]),
+        ("15 May is a holiday", ["date:05-15"]),
+        ("15 may, workers rest", ["date:05-15"]),
+        ("15 may 1995 applies", ["date:1995-05-15"]),
+        ("the rule starts 15 may every year", ["date:05-15"]),
+        ("10/15 may work", ["10", "date:05-15"]),
+        ("15 June applies", ["date:06-15"]),
+        ("le 15 mai prochain", ["date:05-15"]),
+        ("May 15 applies", ["date:05-15"]),
+        ("at least one parent", ["1"]),
+        ("at least one month", ["1"]),
+        ("at least one calendar month", ["1"]),
+        ("at least one third", ["1", "word:tiers"]),
+        ("at least one hundred days", ["100"]),
+        ("one may resign", []),
+        ("one token", ["1"]),
+    ],
+)
+def test_english_may_and_one(text: str, expected: list[str]) -> None:
+    assert sorted(extract_numbers(text)) == sorted(expected)
+
+
+@pytest.mark.parametrize("word", ["on", "by", "the", "from", "since", "until", "before", "after"])
+def test_may_after_a_date_word_stays_a_month(word: str) -> None:
+    assert extract_numbers(f"{word} 15 may work") == ["date:05-15"]
