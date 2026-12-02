@@ -2,7 +2,7 @@ id,parent_id,label_fr,synonyms,source,status
 1,,droit du travail,,data/manifests/loi90-11.manifest.json:line 23,draft
 2,1,relation de travail,,UNVERIFIED,draft-unverified
 3,2,contrat de travail,,UNVERIFIED,draft-unverified
-4,3,contrat a duree indeterminee,CDI,UNVERIFIED,draft-unverified
+4,3,contrat a duree indeterminee,,UNVERIFIED,draft-unverified
 5,3,contrat a duree determinee,CDD,UNVERIFIED,draft-unverified
 6,3,periode d'essai,,UNVERIFIED,draft-unverified
 7,2,parties a la relation de travail,,UNVERIFIED,draft-unverified
@@ -33,8 +33,8 @@ id,parent_id,label_fr,synonyms,source,status
 32,27,delai-conge,preavis,UNVERIFIED,draft-unverified
 33,27,indemnite de licenciement,,UNVERIFIED,draft-unverified
 34,1,droits collectifs et contentieux,,UNVERIFIED,draft-unverified
-35,34,droit syndical,syndicat,UNVERIFIED,draft-unverified
+35,34,droit syndical,,UNVERIFIED,draft-unverified
 36,34,droit de greve,greve,UNVERIFIED,draft-unverified
 37,34,conflits de travail,litige de travail,UNVERIFIED,draft-unverified
 38,34,inspection du travail,inspecteur du travail,UNVERIFIED,draft-unverified
-39,34,recours judiciaire,tribunal,UNVERIFIED,draft-unverified
+39,34,recours judiciaire,,UNVERIFIED,draft-unverified
