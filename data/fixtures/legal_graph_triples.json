@@ -49,8 +49,8 @@
     "predicate": "applies",
     "object": "loi-90-11",
     "evidence": "Decret executif n° 91-05 du 19 janvier 1991 pris pour l'application des prescriptions de securite et d'hygiene de la loi 90-11.",
-    "source": "UNVERIFIED (statute text absent from repository)",
-    "source_kind": "corpus_text_missing",
+    "source": "UNVERIFIED",
+    "source_kind": "no_repository_source",
     "status": "draft-unverified"
   },
   {
@@ -58,8 +58,8 @@
     "predicate": "applies",
     "object": "loi-90-11",
     "evidence": "Decret executif n° 93-120 du 15 mai 1993 relatif a l'organisation de la medecine du travail en application de la loi 90-11.",
-    "source": "UNVERIFIED (statute text absent from repository)",
-    "source_kind": "corpus_text_missing",
+    "source": "UNVERIFIED",
+    "source_kind": "no_repository_source",
     "status": "draft-unverified"
   },
   {
@@ -67,8 +67,8 @@
     "predicate": "completes",
     "object": "loi-90-11",
     "evidence": "L'ordonnance n° 97-02 complete les dispositions relatives au travail a temps partiel dans la loi 90-11.",
-    "source": "UNVERIFIED (completion details absent from repository)",
-    "source_kind": "corpus_text_missing",
+    "source": "UNVERIFIED",
+    "source_kind": "no_repository_source",
     "status": "draft-unverified"
   },
   {
@@ -76,8 +76,8 @@
     "predicate": "cites",
     "object": "constitution-1996-extract",
     "evidence": "La loi 90-11 s'exerce dans le respect des droits fondamentaux garantis par la Constitution.",
-    "source": "data/manifests/loi90-11.manifest.json:line 23",
-    "source_kind": "manifest_listing",
+    "source": "UNVERIFIED",
+    "source_kind": "no_repository_source",
     "status": "draft-unverified"
   },
   {
@@ -85,8 +85,8 @@
     "predicate": "abrogates",
     "object": "loi-78-12",
     "evidence": "L'article 157 de la loi 90-11 abroge les dispositions de la loi n° 78-12 du 5 aout 1978 portant statut general du travailleur.",
-    "source": "UNVERIFIED (art 157 text absent from repository)",
-    "source_kind": "corpus_text_missing",
+    "source": "UNVERIFIED",
+    "source_kind": "no_repository_source",
     "status": "draft-unverified"
   }
 ]

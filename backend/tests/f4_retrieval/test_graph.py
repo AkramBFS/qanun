@@ -230,54 +230,111 @@ def test_rank_by_norm_orders_hierarchy_and_records_conflicts(tmp_path: Path) -> 
     assert "administrative interpretation only" in circ_conflicts[0].reason
 
 
+def _init_fake_export_corpus(db_path: Path) -> None:
+    """Seed an obviously fake toy corpus for graph export and triple export tests."""
+    migrations_dir = Path(__file__).resolve().parents[2] / "migrations"
+    conn = sqlite3.connect(db_path)
+    apply_migrations(conn, migrations_dir)
+
+    t_base = insert_legal_text(conn, ref_key="loi-fake-01", kind="loi", norm_rank=2)
+    t_mod = insert_legal_text(conn, ref_key="loi-fake-02", kind="loi", norm_rank=2)
+    t_dec = insert_legal_text(conn, ref_key="decret-fake-03", kind="decret_executif", norm_rank=3)
+
+    a_base = insert_article(
+        conn,
+        legal_text_id=t_base,
+        unit_id=None,
+        number="1",
+        base_number=1,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    insert_article_version(
+        conn,
+        article_id=a_base,
+        content="[FAKE] Base toy article text.",
+        paragraphs=["[FAKE] Base toy article text."],
+        valid_from="2000-01-01",
+        valid_to=None,
+    )
+
+    insert_text_relation(
+        conn,
+        from_text_id=t_mod,
+        to_text_id=t_base,
+        to_article_id=a_base,
+        relation_type="modifies",
+        effective_date="2001-01-01",
+        evidence_snippet="[FAKE] Toy law 02 modifies toy law 01.",
+        status="validated",
+    )
+    insert_text_relation(
+        conn,
+        from_text_id=t_dec,
+        to_text_id=t_base,
+        to_article_id=None,
+        relation_type="applies",
+        effective_date="2002-01-01",
+        evidence_snippet="[FAKE] Toy decree 03 applies toy law 01.",
+        status="validated",
+    )
+    conn.commit()
+    conn.close()
+
+
 def test_export_resolves_all_nodes_without_dangling_stubs(tmp_path: Path) -> None:
-    """GraphService.export guarantees all edge sources and targets exist in nodes list."""
-    db_file = tmp_path / "graph.sqlite"
-    _init_test_corpus(db_file)
+    """GraphService._export_graph guarantees all edge endpoints exist in nodes on fake toy data."""
+    db_file = tmp_path / "graph_fake.sqlite"
+    _init_fake_export_corpus(db_file)
 
     service = GraphService(db_file)
     graph_data = service._export_graph()
 
     node_ids = {n.id for n in graph_data.nodes}
+    assert {"loi-fake-01", "loi-fake-02", "decret-fake-03"}.issubset(node_ids)
     for edge in graph_data.edges:
         assert edge.source in node_ids, f"Dangling edge source {edge.source}"
         assert edge.target in node_ids, f"Dangling edge target {edge.target}"
 
 
 def test_export_triples_returns_sourced_legal_sentences(tmp_path: Path) -> None:
-    """GraphService.export_triples produces triples with authentic legal citations."""
-    db_file = tmp_path / "graph.sqlite"
-    _init_test_corpus(db_file)
+    """GraphService.export_triples produces triples from fake toy DB and quarantined fixture."""
+    db_file = tmp_path / "graph_fake.sqlite"
+    _init_fake_export_corpus(db_file)
 
     service = GraphService(db_file)
     triples = service.export_triples()
-    assert len(triples) >= 2
+    assert len(triples) == 2
     for t in triples:
         assert "subject" in t and "predicate" in t and "object" in t
         assert t["status"] == "validated"
+        assert "[FAKE]" in t["evidence"]
 
-    # Committed fixture fallback has 10 real sourced Algerian labour law triples
+    # Committed fixture fallback has 10 quarantined draft-unverified triples
     empty_service = GraphService(tmp_path / "nonexistent.sqlite")
     fixture_triples = empty_service.export_triples()
     assert len(fixture_triples) == 10
     predicates = {t["predicate"] for t in fixture_triples}
     assert predicates.issubset({"modifies", "abrogates", "completes", "applies", "cites"})
     for t in fixture_triples:
+        assert t["status"] == "draft-unverified"
         assert t["evidence"], f"Missing evidence sentence in triple {t}"
 
 
 def test_validated_triples_require_verified_corpus_provenance() -> None:
-    """Every triple marked validated in the fixtures must reference an existing file and line."""
+    """No triple has status validated unless its snippet matches an existing cited file and line."""
     repo_root = Path(__file__).resolve().parents[3]
     fixture_path = repo_root / "data" / "fixtures" / "legal_graph_triples.json"
     assert fixture_path.is_file()
 
+    def _norm_ws(text: str) -> str:
+        return " ".join(text.split())
+
     triples = json.loads(fixture_path.read_text(encoding="utf-8"))
     for t in triples:
         assert t.get("status") in ("validated", "draft", "draft-unverified")
-        if t.get("source_kind") == "manifest_listing":
-            # Manifest listings are structural metadata, not amending sentences:
-            # quarantined as draft-unverified
+        if t.get("source_kind") in ("manifest_listing", "no_repository_source"):
             assert t.get("status") == "draft-unverified"
         if t.get("status") == "validated":
             source = t.get("source", "")
@@ -290,3 +347,8 @@ def test_validated_triples_require_verified_corpus_provenance() -> None:
             line_no = int(parts[1])
             lines = fpath.read_text(encoding="utf-8").splitlines()
             assert 1 <= line_no <= len(lines), f"Line {line_no} out of bounds for {fpath}"
+            cited_line = _norm_ws(lines[line_no - 1])
+            snippet = _norm_ws(t.get("evidence", ""))
+            assert snippet == cited_line, (
+                f"Validated triple snippet does not match {source}: {snippet!r} != {cited_line!r}"
+            )
