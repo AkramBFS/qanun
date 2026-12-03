@@ -848,7 +848,10 @@ function HomeWorkspace() {
   const conversationTicks = activeTurns.map((turn, idx) => ({
     id: `tick-${idx}`,
     label: localize(turn.title),
-    percent: activeTurns.length === 1 ? 25 : 18 + idx * 45,
+    percent:
+      activeTurns.length === 1
+        ? 25
+        : 12 + (idx / (activeTurns.length - 1)) * 76,
   }))
 
   /* Dismiss key closes floating layers on page or conversation switch, never on turn append */
@@ -886,7 +889,7 @@ function HomeWorkspace() {
   }
 
   return (
-    <div className="min-h-screen h-screen w-full overflow-hidden flex flex-col bg-[var(--canvas)] text-[var(--text-1)]">
+    <div className="min-h-screen h-screen w-full overflow-clip flex flex-col bg-[var(--canvas)] text-[var(--text-1)]">
       {/* Storage failure toast — shown ONLY if localStorage fails (Sec. 1.5) */}
       {storageErrorToast && (
         <div
@@ -906,7 +909,7 @@ function HomeWorkspace() {
         </div>
       )}
 
-      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+      <div className="flex-1 flex min-h-0 overflow-clip relative">
         {/* Left Sidebar (Sec. 4.1) */}
         <Sidebar
           collapsed={sidebarCollapsed}
@@ -944,7 +947,7 @@ function HomeWorkspace() {
         />
 
         {/* Center Main Region (TopBar + Canvas, min-w-0 flex-1) */}
-        <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-clip bg-[var(--canvas)]">
           <TopBar
             sidebarCollapsed={sidebarCollapsed}
             onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
@@ -1014,7 +1017,7 @@ function HomeWorkspace() {
 
           {/* Main Canvas Area — keyed only by activePage so appending turns never remounts */}
           <ErrorBoundary key={activePage} scope="route">
-            <main className="page-fade-in flex-1 min-h-0 flex flex-col relative">
+            <main className="page-fade-in flex-1 min-h-0 overflow-clip flex flex-col relative">
               {activePage === 'ask' && (
                 <>
                   <PromptRail
