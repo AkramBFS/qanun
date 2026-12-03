@@ -9,6 +9,7 @@ import sys
 import time
 from collections.abc import Callable, Sequence
 from contextlib import nullcontext
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, TypeVar
@@ -78,6 +79,20 @@ _T = TypeVar("_T")
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _DEFAULT_VECTORS_PATH = _REPO_ROOT / "data" / "embeddings" / "bge-m3.npz"
 _pipeline_logger = get_logger("pipeline")
+_STAGE_OBSERVER: ContextVar[Callable[[dict[str, Any]], None] | None] = ContextVar(
+    "_pipeline_stage_observer", default=None
+)
+
+
+def _emit_stage_event(event: dict[str, Any]) -> None:
+    """Deliver a stage lifecycle event to the active observer, swallowing any exception."""
+    observer = _STAGE_OBSERVER.get()
+    if observer is None:
+        return
+    try:
+        observer(event)
+    except Exception:
+        pass
 
 
 # @feature F5.5  PipelineDeps - immutable dependency bundle injected into AnswerPipeline
@@ -376,6 +391,7 @@ class AnswerPipeline:
     ) -> tuple[_T | None, StageTrace, Exception | None]:
         """Run one stage, capturing timing, gateway delta, and graceful status."""
         sid, name, feature = _STAGE_META[stage_id]
+        _emit_stage_event({"type": "stage_started", "stage": sid, "name": name})
         t0, before = self.clock(), self.deps.gateway.stats()
         value: _T | None = None
         err: Exception | None = None
@@ -405,6 +421,7 @@ class AnswerPipeline:
             llm_calls=after["backend_calls"] - before["backend_calls"],
             cached_calls=after["cache_hits"] - before["cache_hits"],
         )
+        _emit_stage_event({"type": "stage", "trace": trace.model_dump(mode="json")})
         return value, trace, err
 
     def _compose_step(self, ctx: _RunCtx, fn: Callable[[], Answer]) -> Answer:
@@ -1042,20 +1059,9 @@ class AnswerPipeline:
             traces=traces,
         )
 
-    # @feature F5.5  AnswerPipeline.run - executes Q0..Q8 for an AskRequest
-    # @tests   backend/tests/f5_reasoning/test_pipeline.py
-    # @demo    make demo F=F5.5
-    def run(self, request: AskRequest, *, today: str | None = None) -> Answer:
-        """Run Q0..Q8 in order and return Answer without raising for model failures.
-
-        Owner: Lead. Feature F5.5. Guarantees: every stage appends a StageTrace;
-        Q0 condenses follow-ups statelessly from history before Q1;
-        QuotaExhausted/DailyBudgetExceeded -> 'retrieval_only'; PromptTooLarge shortens
-        context once; out_of_scope, low retrieval score, or two failed verifications ->
-        'refused'; missing calculation facts -> 'needs_clarification'.
-        Example: pipeline.run(AskRequest(question="Duree du conge ?"))
-        """
-        ctx = self._new_ctx(request, today or today_iso(), self.clock())
+    def _run_body(self, request: AskRequest, today_str: str) -> Answer:
+        """Execute Q0..Q8 stages inside the active observer context."""
+        ctx = self._new_ctx(request, today_str, self.clock())
         ctx.analysis = self._run_q1(ctx)
         self._apply_language_resolution(ctx)
         bundle, english_fallback = self._prepare_fixed_messages(ctx)
@@ -1078,6 +1084,32 @@ class AnswerPipeline:
             if ctx.as_of is None and ctx.analysis is not None and ctx.analysis.date_explicit:
                 ctx.as_of = ctx.analysis.as_of_date
             return self._run_after_analysis(ctx)
+
+    # @feature F5.5  AnswerPipeline.run - executes Q0..Q8 for an AskRequest
+    # @tests   backend/tests/f5_reasoning/test_pipeline.py
+    # @demo    make demo F=F5.5
+    def run(
+        self,
+        request: AskRequest,
+        *,
+        today: str | None = None,
+        on_event: Callable[[dict[str, Any]], None] | None = None,
+    ) -> Answer:
+        """Run Q0..Q8 in order and return Answer without raising for model failures.
+
+        Owner: Lead. Feature F5.5. Guarantees: every stage appends a StageTrace;
+        Q0 condenses follow-ups statelessly from history before Q1; optional on_event
+        receives stage_started and stage events (observer errors are swallowed);
+        QuotaExhausted/DailyBudgetExceeded -> 'retrieval_only'; PromptTooLarge shortens
+        context once; out_of_scope, low retrieval score, or two failed verifications ->
+        'refused'; missing calculation facts -> 'needs_clarification'.
+        Example: pipeline.run(AskRequest(question="Duree du conge ?"))
+        """
+        token = _STAGE_OBSERVER.set(on_event)
+        try:
+            return self._run_body(request, today or today_iso())
+        finally:
+            _STAGE_OBSERVER.reset(token)
 
     def _run_after_analysis(self, ctx: _RunCtx) -> Answer:
         """Continue pipeline execution from Q2 through Q8."""

@@ -349,12 +349,13 @@ def test_article_endpoint_200_404_and_422(
         get_settings.cache_clear()
 
 
-def test_openapi_lists_all_14_paths_methods_and_schemas() -> None:
-    """Verify OpenAPI specification advertises all 14 routes and typed response schemas."""
+def test_openapi_lists_all_15_paths_methods_and_schemas() -> None:
+    """Verify OpenAPI specification advertises all 15 routes and typed response schemas."""
     openapi = create_app().openapi()
     expected_methods = {
         "/api/health": {"get"},
         "/api/ask": {"post"},
+        "/api/ask/stream": {"post"},
         "/api/article/{ref_key}/{number}": {"get"},
         "/api/article/{ref_key}/{number}/diff": {"get"},
         "/api/graph": {"get"},
@@ -454,3 +455,124 @@ def test_ask_accepts_any_language_and_exposes_public_multilingual_trace_keys() -
     assert q3["data"]["translated"] is True
     assert q3["data"]["translation_cached"] is True
     assert "internal_only" not in q3["data"]
+
+
+def _build_stream_pipeline(tmp_path: Path) -> object:
+    """Build an offline fake AnswerPipeline with deterministic clock for streaming tests."""
+    from app.common.config import Settings
+    from app.common.llm_backends import FakeBackend
+    from app.common.llm_gateway import LLMGateway
+    from app.f3_versions.version_manager import VersionManager
+    from app.f4_retrieval.graph import GraphService
+    from app.f4_retrieval.ontology import OntologyService
+    from app.f5_reasoning.composer import AnswerComposer
+    from app.f5_reasoning.condenser import QuestionCondenser
+    from app.f5_reasoning.confidence import ConfidenceScorer
+    from app.f5_reasoning.generator import AnswerGenerator
+    from app.f5_reasoning.pipeline import AnswerPipeline, PipelineDeps
+    from app.f5_reasoning.query_analyzer import QueryAnalyzer
+    from app.f5_reasoning.rule_engine import RuleEngine
+    from app.f5_reasoning.verifier import CitationVerifier
+
+    db_file = _build_article_db(tmp_path)
+    gw = LLMGateway(backend=FakeBackend(), db_path=db_file)
+    deps = PipelineDeps(
+        db_path=db_file,
+        gateway=gw,
+        retriever=Bm25Retriever(db_file),
+        version_manager=VersionManager(db_file),
+        ontology=OntologyService(db_file),
+        graph=GraphService(db_file),
+        analyzer=QueryAnalyzer(gw),
+        generator=AnswerGenerator(gw),
+        verifier=CitationVerifier(db_file),
+        composer=AnswerComposer(),
+        scorer=ConfidenceScorer(),
+        rule_engine=RuleEngine(),
+        condenser=QuestionCondenser(gw, use_llm=False, db_path=db_file),
+    )
+    pipe = AnswerPipeline(deps)
+    pipe._settings = Settings(db_path=str(db_file), llm_mode="fake")
+    pipe.clock = lambda: 100.0  # type: ignore[method-assign]
+    return pipe
+
+
+def test_ask_stream_order_headers_filtering_and_parity_with_ask(tmp_path: Path) -> None:
+    """POST /api/ask/stream emits ordered NDJSON events and matches POST /api/ask answer."""
+    import json
+
+    dir_a, dir_b = tmp_path / "sync", tmp_path / "stream"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    app = create_app()
+    payload = {"question": "v2 fake question", "debug": False}
+    try:
+        tc = TestClient(app)
+        app.dependency_overrides[get_pipeline] = lambda: _build_stream_pipeline(dir_a)
+        sync_resp = tc.post("/api/ask", json=payload)
+        app.dependency_overrides[get_pipeline] = lambda: _build_stream_pipeline(dir_b)
+        stream_resp = tc.post("/api/ask/stream", json=payload)
+        assert sync_resp.status_code == 200 and stream_resp.status_code == 200
+        assert stream_resp.headers["content-type"].startswith("application/x-ndjson")
+        assert stream_resp.headers["cache-control"] == "no-cache"
+        assert stream_resp.headers["x-accel-buffering"] == "no"
+        assert stream_resp.headers["x-personal-data-warning"] == "false"
+
+        events = [json.loads(line) for line in stream_resp.text.splitlines() if line.strip()]
+        terminals = [ev for ev in events if ev["type"] in ("answer", "error")]
+        assert len(terminals) == 1 and terminals[0]["type"] == "answer"
+        assert events[-1]["type"] == "answer"
+        started = [ev["stage"] for ev in events if ev["type"] == "stage_started"]
+        finished = [ev["trace"]["stage"] for ev in events if ev["type"] == "stage"]
+        assert started == finished and started[0] == "Q0"
+        q0_ev = next(ev for ev in events if ev["type"] == "stage" and ev["trace"]["stage"] == "Q0")
+        assert "history_turns_used" not in q0_ev["trace"]["data"]
+        assert terminals[0]["answer"] == sync_resp.json()
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_ask_stream_emits_error_event_on_pipeline_crash() -> None:
+    """Unhandled pipeline exception yields a single terminal error event on /api/ask/stream."""
+    import json
+
+    class _CrashingPipeline:
+        def run(
+            self, request: AskRequest, *, today: str | None = None, on_event: object = None
+        ) -> Answer:
+            _ = request, today, on_event
+            raise RuntimeError("synthetic stream crash")
+
+    app = create_app()
+    app.dependency_overrides[get_pipeline] = lambda: _CrashingPipeline()
+    try:
+        tc = TestClient(app)
+        resp = tc.post(
+            "/api/ask/stream",
+            json={"question": "Contact user@example.dz about fake rule?"},
+        )
+        assert resp.status_code == 200
+        assert resp.headers["x-personal-data-warning"] == "true"
+        events = [json.loads(line) for line in resp.text.splitlines() if line.strip()]
+        assert len(events) == 1 and events[0]["type"] == "error"
+        assert "synthetic stream crash" in events[0]["detail"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_pipeline_observer_exception_swallowed_and_answer_identical(tmp_path: Path) -> None:
+    """A failing on_event observer never affects the returned Answer."""
+    dir_a, dir_b = tmp_path / "base", tmp_path / "obs"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    req = AskRequest(question="v2 fake question")
+    baseline = _build_stream_pipeline(dir_a).run(req, today="2026-01-15")  # type: ignore[attr-defined]
+    seen: list[str] = []
+
+    def _bad_observer(ev: dict) -> None:
+        seen.append(str(ev["type"]))
+        raise RuntimeError("observer failed")
+
+    observed = _build_stream_pipeline(dir_b).run(req, today="2026-01-15", on_event=_bad_observer)  # type: ignore[attr-defined]
+    assert len(seen) >= 2
+    assert observed == baseline

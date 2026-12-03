@@ -1107,7 +1107,7 @@ extra='forbid'
 | --- | --- | --- | --- | --- |
 | PipelineDeps | `(db_path: 'Path', gateway: 'LLMGateway', retriever: 'Retriever', version_manager: 'VersionManager', ontology: 'OntologyService', graph: 'GraphService', analyzer: 'QueryAnalyzer', generator: 'AnswerGenerator', verifier: 'CitationVerifier', composer: 'AnswerComposer', scorer: 'ConfidenceScorer', rule_engine: 'RuleEngine', condenser: 'QuestionCondenser \| None' = None) -> None` | F5.5 | Lead | implemented |
 | AnswerPipeline | `(deps: 'PipelineDeps') -> 'None'` | F5.5 | Lead | implemented |
-| AnswerPipeline.run | `(self, request: 'AskRequest', *, today: 'str \| None' = None) -> 'Answer'` | F5.5 | Lead | implemented |
+| AnswerPipeline.run | `(self, request: 'AskRequest', *, today: 'str \| None' = None, on_event: 'Callable[[dict[str, Any]], None] \| None' = None) -> 'Answer'` | F5.5 | Lead | implemented |
 | build_pipeline | `(settings: 'Settings \| None' = None) -> 'AnswerPipeline'` | F5.5 | Lead | implemented |
 | main | `(argv: 'list[str] \| None' = None) -> 'int'` | F5.5 | Lead | implemented |
 
