@@ -173,6 +173,7 @@ def test_pipeline_stages_deps_and_stubs(tmp_path: Path) -> None:
         "composer",
         "scorer",
         "rule_engine",
+        "condenser",
     ]
     assert_params(AnswerPipeline.__init__, ["deps"])
     assert_params(AnswerPipeline.run, ["request", "today"])

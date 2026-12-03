@@ -87,6 +87,9 @@ _PUBLIC_STAGE_DATA_KEYS = frozenset(
         "translation_cached",
         "translation_fallback",
         "translation_fallback_reason",
+        "standalone",
+        "method",
+        "follow_up",
     }
 )
 
@@ -205,6 +208,14 @@ def _filter_stage_traces(stages: list[StageTrace], *, debug: bool) -> list[Stage
     ]
 
 
+def _detect_request_pii(body: AskRequest) -> list[str]:
+    """Detect E22 personal-data categories across the question and all history questions."""
+    categories: list[str] = list(detect_personal_data(body.question))
+    for turn in body.history:
+        categories.extend(detect_personal_data(turn.question))
+    return list(dict.fromkeys(categories))
+
+
 # @feature F5.5  ask_question - executes Q0..Q8 QA pipeline on a question request
 # @tests   backend/tests/test_api_contract.py
 # @demo    make demo F=F5.5
@@ -220,7 +231,7 @@ def ask_question(
     Outputs: Answer payload; exposes public B-002/E22 trace keys or full data when debug=True.
     Example: POST /api/ask -> 200 Answer
     """
-    pii = detect_personal_data(body.question)
+    pii = _detect_request_pii(body)
     response.headers["X-Personal-Data-Warning"] = "true" if pii else "false"
     if pii:
         response.headers["X-Personal-Data-Categories"] = ",".join(pii)
