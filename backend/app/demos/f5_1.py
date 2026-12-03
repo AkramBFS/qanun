@@ -77,56 +77,50 @@ def _print_case(label: str, answer: Answer) -> None:
         )
 
 
+_DEMO_CONDENSE_REPLIES: list[dict[str, object]] = [
+    {
+        "standalone_question": "Quelle est la regle zorbax pour le temps partiel ?",
+        "is_follow_up": True,
+        "reason": "FR follow-up on zorbax",
+    },
+    {
+        "standalone_question": "What is the zorbax rule for part-time beta?",
+        "is_follow_up": True,
+        "reason": "EN follow-up on zorbax",
+    },
+    {
+        "standalone_question": "Quelle est la regle zorbax avec 3 cycles beta ?",
+        "is_follow_up": True,
+        "reason": "Clarification reply merged",
+    },
+]
+
+_DEMO_ANALYSIS_REPLY: dict[str, object] = {
+    "question_language": "fr",
+    "search_query_fr": "regle zorbax beta temps partiel",
+    "in_scope": True,
+    "difficulty": "direct",
+}
+
+_DEMO_GEN_REPLY: dict[str, object] = {
+    "short_answer": "La regle zorbax s'applique au temps partiel.",
+    "explanation": "La regle zorbax s'applique au temps partiel.",
+    "claims": [
+        {
+            "sentence": "La regle zorbax s'applique au temps partiel.",
+            "ref": "fake-law-99#7",
+            "quote": "regle zorbax et regle beta pour temps partiel",
+        }
+    ],
+}
+
+
 def _demo_scripted_responses() -> dict[str, str | list[str]]:
     """Return offline scripted JSON replies for the F5.1 condensation demo."""
-    condense_replies = [
-        json.dumps(
-            {
-                "standalone_question": "Quelle est la regle zorbax pour le temps partiel ?",
-                "is_follow_up": True,
-                "reason": "FR follow-up on zorbax",
-            }
-        ),
-        json.dumps(
-            {
-                "standalone_question": "What is the zorbax rule for part-time beta?",
-                "is_follow_up": True,
-                "reason": "EN follow-up on zorbax",
-            }
-        ),
-        json.dumps(
-            {
-                "standalone_question": "Quelle est la regle zorbax avec 3 cycles beta ?",
-                "is_follow_up": True,
-                "reason": "Clarification reply merged",
-            }
-        ),
-    ]
-    analysis_reply = json.dumps(
-        {
-            "question_language": "fr",
-            "search_query_fr": "regle zorbax beta temps partiel",
-            "in_scope": True,
-            "difficulty": "direct",
-        }
-    )
-    gen_reply = json.dumps(
-        {
-            "short_answer": "La regle zorbax s'applique au temps partiel.",
-            "explanation": "La regle zorbax s'applique au temps partiel.",
-            "claims": [
-                {
-                    "sentence": "La regle zorbax s'applique au temps partiel.",
-                    "ref": "fake-law-99#7",
-                    "quote": "regle zorbax et regle beta pour temps partiel",
-                }
-            ],
-        }
-    )
     return {
-        "condense_question": condense_replies,
-        "query_analysis": analysis_reply,
-        "answer_generation": gen_reply,
+        "condense_question": [json.dumps(item) for item in _DEMO_CONDENSE_REPLIES],
+        "query_analysis": json.dumps(_DEMO_ANALYSIS_REPLY),
+        "answer_generation": json.dumps(_DEMO_GEN_REPLY),
     }
 
 

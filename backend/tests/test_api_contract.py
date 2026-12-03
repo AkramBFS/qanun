@@ -349,47 +349,49 @@ def test_article_endpoint_200_404_and_422(
         get_settings.cache_clear()
 
 
+_EXPECTED_OPENAPI_METHODS: dict[str, set[str]] = {
+    "/api/health": {"get"},
+    "/api/ask": {"post"},
+    "/api/ask/stream": {"post"},
+    "/api/article/{ref_key}/{number}": {"get"},
+    "/api/article/{ref_key}/{number}/diff": {"get"},
+    "/api/graph": {"get"},
+    "/api/eval/run": {"post"},
+    "/api/eval/runs": {"get"},
+    "/api/eval/runs/{run_id}": {"get"},
+    "/api/review/items": {"get"},
+    "/api/review/{kind}/{item_id}": {"post"},
+    "/api/collect/run": {"post"},
+    "/api/corpus/stats": {"get"},
+    "/api/texts": {"get"},
+    "/api/texts/{ref_key}": {"get"},
+}
+
+_EXPECTED_OPENAPI_SCHEMAS: dict[tuple[str, str], str] = {
+    ("/api/health", "get"): "HealthResponse",
+    ("/api/ask", "post"): "Answer",
+    ("/api/article/{ref_key}/{number}", "get"): "ArticleDetailResponse",
+    ("/api/article/{ref_key}/{number}/diff", "get"): "VersionDiff",
+    ("/api/graph", "get"): "GraphData",
+    ("/api/eval/run", "post"): "RunReport",
+    ("/api/eval/runs", "get"): "EvalRunsListResponse",
+    ("/api/eval/runs/{run_id}", "get"): "RunReport",
+    ("/api/review/items", "get"): "ReviewItemsResponse",
+    ("/api/review/{kind}/{item_id}", "post"): "ReviewItem",
+    ("/api/collect/run", "post"): "CollectRunResponse",
+    ("/api/corpus/stats", "get"): "CorpusStatsResponse",
+    ("/api/texts", "get"): "CorpusTextsResponse",
+    ("/api/texts/{ref_key}", "get"): "LegalTextDetailResponse",
+}
+
+
 def test_openapi_lists_all_15_paths_methods_and_schemas() -> None:
     """Verify OpenAPI specification advertises all 15 routes and typed response schemas."""
     openapi = create_app().openapi()
-    expected_methods = {
-        "/api/health": {"get"},
-        "/api/ask": {"post"},
-        "/api/ask/stream": {"post"},
-        "/api/article/{ref_key}/{number}": {"get"},
-        "/api/article/{ref_key}/{number}/diff": {"get"},
-        "/api/graph": {"get"},
-        "/api/eval/run": {"post"},
-        "/api/eval/runs": {"get"},
-        "/api/eval/runs/{run_id}": {"get"},
-        "/api/review/items": {"get"},
-        "/api/review/{kind}/{item_id}": {"post"},
-        "/api/collect/run": {"post"},
-        "/api/corpus/stats": {"get"},
-        "/api/texts": {"get"},
-        "/api/texts/{ref_key}": {"get"},
-    }
-    assert set(openapi["paths"].keys()) == set(expected_methods.keys())
-    for path, methods in expected_methods.items():
+    assert set(openapi["paths"].keys()) == set(_EXPECTED_OPENAPI_METHODS.keys())
+    for path, methods in _EXPECTED_OPENAPI_METHODS.items():
         assert set(openapi["paths"][path].keys()) == methods
-
-    expected_schemas = {
-        ("/api/health", "get"): "HealthResponse",
-        ("/api/ask", "post"): "Answer",
-        ("/api/article/{ref_key}/{number}", "get"): "ArticleDetailResponse",
-        ("/api/article/{ref_key}/{number}/diff", "get"): "VersionDiff",
-        ("/api/graph", "get"): "GraphData",
-        ("/api/eval/run", "post"): "RunReport",
-        ("/api/eval/runs", "get"): "EvalRunsListResponse",
-        ("/api/eval/runs/{run_id}", "get"): "RunReport",
-        ("/api/review/items", "get"): "ReviewItemsResponse",
-        ("/api/review/{kind}/{item_id}", "post"): "ReviewItem",
-        ("/api/collect/run", "post"): "CollectRunResponse",
-        ("/api/corpus/stats", "get"): "CorpusStatsResponse",
-        ("/api/texts", "get"): "CorpusTextsResponse",
-        ("/api/texts/{ref_key}", "get"): "LegalTextDetailResponse",
-    }
-    for (path, method), schema_name in expected_schemas.items():
+    for (path, method), schema_name in _EXPECTED_OPENAPI_SCHEMAS.items():
         assert _expected_response_schema(openapi, path, method) == schema_name
         assert schema_name in openapi["components"]["schemas"]
 
