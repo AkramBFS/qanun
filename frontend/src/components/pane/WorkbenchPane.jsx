@@ -164,6 +164,7 @@ export function WorkbenchPane({
 
         {activeTabId === 'preuve' && (
           <PreuveTab
+            key={turn?.id || 'empty'}
             turn={turn}
             developerMode={developerMode}
             activeClaimMarker={activeClaimMarker}

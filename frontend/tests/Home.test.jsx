@@ -429,4 +429,103 @@ describe('Home Ask integration (F6.1)', () => {
     expect(devSwitch).toHaveAttribute('aria-checked', 'true')
     expect(localStorage.getItem('juri_developer_mode')).toBe('true')
   })
+
+  it('follows the selected earlier turn in the Workbench Proof tab after a refused follow-up (F6.5)', async () => {
+    let askCount = 0
+    const jsonResp = (data) => ({ ok: true, status: 200, headers: new Headers(), json: async () => data })
+    const verifiedPayload = {
+      question: 'Fake verified question?',
+      language: 'en',
+      status: 'answered',
+      confidence: 'high',
+      short_answer: 'Fake claim alpha. Fake claim beta.',
+      explanation: 'Fake explanation.',
+      claims: [
+        { sentence: 'Fake claim alpha.', ref: 'fake-law#1', quote: 'Fake quote alpha.', version_id: 1, verified: true, failed_checks: [] },
+        { sentence: 'Fake claim beta.', ref: 'fake-law#2', quote: 'Fake quote beta.', version_id: 2, verified: true, failed_checks: [] },
+      ],
+      cited_articles: [
+        { ref: 'fake-law#1', version_id: 1, language: 'fr', text: 'Fake quote alpha.' },
+        { ref: 'fake-law#2', version_id: 2, language: 'fr', text: 'Fake quote beta.' },
+      ],
+      confidence_reasons: ['Verified'],
+      limitations: [],
+      derivation: [],
+      verification: {
+        passed: true,
+        attempt: 1,
+        failures: [],
+        checks: [
+          { name: 'ref_exists', passed: true, detail: 'ok', claim_index: 0 },
+          { name: 'quote_substring', passed: true, detail: 'ok', claim_index: 1 },
+        ],
+      },
+      retrieved: [{ ref: 'fake-law#1', norm_rank: 2, rank: 1, score: 0.9 }],
+      stages: [{ stage: 'Q7', name: 'verification', feature: 'F5.3', status: 'ok', duration_ms: 4 }],
+      elapsed_ms: 15,
+    }
+    const refusedPayload = {
+      question: 'Fake out-of-scope follow-up?',
+      language: 'en',
+      status: 'refused',
+      refusal_reason: 'out_of_scope',
+      short_answer: 'Outside scope.',
+      explanation: 'No matching corpus rule.',
+      claims: [],
+      cited_articles: [],
+      closest_articles: [],
+      verification: null,
+      retrieved: [],
+      stages: [{ stage: 'Q1', name: 'query_analysis', feature: 'F5.1', status: 'ok', duration_ms: 3 }],
+      elapsed_ms: 8,
+    }
+
+    globalThis.fetch = vi.fn(async (url) => {
+      if (url === '/api/health') {
+        return jsonResp({ status: 'ok', db_exists: true, keyword_index_ok: true, legal_texts: 1, article_versions: 10, warnings: [] })
+      }
+      if (String(url).startsWith('/api/texts')) return jsonResp({ items: [] })
+      if (String(url).startsWith('/api/article/')) {
+        return jsonResp({
+          ref: 'fake-law#1',
+          versions: [{ version_id: 1, ref: 'fake-law#1', ref_key: 'fake-law', number: '1', language: 'fr', content: 'Fake quote alpha.', paragraphs: ['Fake quote alpha.'], valid_from: '2000-01-01', valid_to: null, version_kind: 'original', norm_rank: 2 }],
+          relations: [],
+        })
+      }
+      if (url === '/api/ask/stream') {
+        askCount += 1
+        const answer = askCount === 1 ? verifiedPayload : refusedPayload
+        return new Response(`${JSON.stringify({ type: 'answer', answer })}\n`, {
+          status: 200,
+          headers: { 'Content-Type': 'application/x-ndjson', 'X-Personal-Data-Warning': 'false' },
+        })
+      }
+      return jsonResp({})
+    })
+
+    render(<Home />)
+    const box = await screen.findByLabelText('Legal question composer')
+
+    fireEvent.change(box, { target: { value: 'Fake verified question?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send question' }))
+    await waitFor(() => expect(screen.getByText('Verified · 2/2')).toBeInTheDocument())
+
+    fireEvent.change(screen.getByLabelText('Legal question composer'), { target: { value: 'Fake out-of-scope follow-up?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send question' }))
+    await waitFor(() => expect(screen.getByText('Outside scope.')).toBeInTheDocument())
+
+    // Click Turn 1's Verified badge -> Proof tab displays Turn 1's trace, not empty state
+    fireEvent.click(screen.getByText('Verified · 2/2'))
+    await waitFor(() => expect(screen.getAllByText(/2\/2 claims verified/).length).toBeGreaterThanOrEqual(1))
+    expect(screen.queryByText('No verification trace yet')).not.toBeInTheDocument()
+
+    // Alt+ArrowDown steps to Turn 2 (refusal) -> Proof tab updates to Turn 2's empty state
+    fireEvent.keyDown(window, { key: 'ArrowDown', altKey: true })
+    await waitFor(() => expect(screen.getAllByText('No verification trace yet').length).toBeGreaterThanOrEqual(1))
+
+    // Click Turn 1's claim marker [1] -> focuses Turn 1 so switching to Proof shows Turn 1's trace
+    fireEvent.click(screen.getByRole('button', { name: /Claim 1:/ }))
+    fireEvent.click(screen.getAllByRole('tab', { name: 'Proof' })[0])
+    await waitFor(() => expect(screen.getAllByText(/2\/2 claims verified/).length).toBeGreaterThanOrEqual(1))
+  })
 })

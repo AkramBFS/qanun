@@ -21,6 +21,7 @@ import {
   formatClarificationReply,
   loadConversationsState,
   newConversationId,
+  resolvePaneTurn,
   saveConversationsState,
 } from '../api/history'
 
@@ -325,6 +326,7 @@ function HomeWorkspace() {
   const [validationError, setValidationError] = useState(null)
   const [expandedLogs, setExpandedLogs] = useState({})
   const [selectedStages, setSelectedStages] = useState({})
+  const [focusedTurnId, setFocusedTurnId] = useState(initialTurnParam || null)
   const [activeClaimMarker, setActiveClaimMarker] = useState(null)
   const askAbortRef = useRef(null)
 
@@ -339,6 +341,29 @@ function HomeWorkspace() {
         .map((id) => turnsMap[id])
         .filter(Boolean),
     [activeConversation, turnsMap]
+  )
+
+  const focusedTurn = useMemo(
+    () => resolvePaneTurn(activeTurns, focusedTurnId),
+    [activeTurns, focusedTurnId]
+  )
+
+  const focusedTurnIdx = useMemo(() => {
+    if (!focusedTurn || activeTurns.length === 0) return 0
+    const idx = activeTurns.findIndex((turn) => turn.id === focusedTurn.id)
+    return idx === -1 ? Math.max(0, activeTurns.length - 1) : idx
+  }, [activeTurns, focusedTurn])
+
+  const focusTurnByIndex = useCallback(
+    (idx) => {
+      const target = activeTurns[idx]
+      if (target) {
+        setFocusedTurnId(target.id)
+      }
+      const el = document.getElementById(`prompt-turn-${idx}`)
+      el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    },
+    [activeTurns]
   )
 
   const activeTurnsRef = useRef(activeTurns)
@@ -454,6 +479,8 @@ function HomeWorkspace() {
     setValidationError(null)
     setActivePage('ask')
     setActiveConversationId(newConversationId())
+    setFocusedTurnId(null)
+    setActiveClaimMarker(null)
     setComposerValue('')
     setRetainedDate('today')
   }, [])
@@ -474,15 +501,17 @@ function HomeWorkspace() {
       } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         if (activeTurns.length > 1) {
           e.preventDefault()
-          const targetIdx = e.key === 'ArrowUp' ? 0 : activeTurns.length - 1
-          const el = document.getElementById(`prompt-turn-${targetIdx}`)
-          el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+          const targetIdx =
+            e.key === 'ArrowUp'
+              ? Math.max(0, focusedTurnIdx - 1)
+              : Math.min(activeTurns.length - 1, focusedTurnIdx + 1)
+          focusTurnByIndex(targetIdx)
         }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeTurns.length, handleNewQuestion])
+  }, [activeTurns.length, focusedTurnIdx, focusTurnByIndex, handleNewQuestion])
 
   const handleToggleSoutenance = () => {
     setSoutenanceMode((prev) => {
@@ -539,6 +568,10 @@ function HomeWorkspace() {
     setTransientErrorTurn(null)
     const matched = findConversationForTurn(conversations, convOrTurnId)
     if (matched) {
+      if (matched !== activeConversationId) {
+        setFocusedTurnId(null)
+        setActiveClaimMarker(null)
+      }
       setActiveConversationId(matched)
     }
   }
@@ -652,6 +685,10 @@ function HomeWorkspace() {
             },
           }
         })
+        if (targetConvId === activeConvIdRef.current) {
+          setFocusedTurnId(null)
+          setActiveClaimMarker(null)
+        }
         setExpandedLogs((prev) => ({ ...prev, [turn.id]: false }))
       } catch (err) {
         if (err?.name === 'AbortError') {
@@ -729,7 +766,23 @@ function HomeWorkspace() {
     } else if (opts.versionId !== undefined) {
       setSelectedVersionId(opts.versionId)
     }
-    if (opts.claimMarker !== undefined) setActiveClaimMarker(opts.claimMarker)
+    if (opts.turnId !== undefined) {
+      setFocusedTurnId(opts.turnId || null)
+    }
+    if (opts.claimMarker !== undefined) {
+      const markerTurnId = opts.turnId ?? focusedTurn?.id ?? null
+      setActiveClaimMarker(
+        opts.claimMarker != null && markerTurnId
+          ? { turnId: markerTurnId, marker: opts.claimMarker }
+          : null
+      )
+    } else if (
+      opts.turnId &&
+      activeClaimMarker &&
+      activeClaimMarker.turnId !== opts.turnId
+    ) {
+      setActiveClaimMarker(null)
+    }
     if (!openTabs.includes(tabId)) {
       setOpenTabs((prev) => [...prev, tabId])
     }
@@ -748,7 +801,6 @@ function HomeWorkspace() {
     }
   }
 
-  const currentPrimaryTurn = activeTurns[activeTurns.length - 1] || null
   const currentArticle = buildCitationView(
     articleDetail,
     articleTextDetail,
@@ -781,6 +833,8 @@ function HomeWorkspace() {
   }
 
   const handleDeleteConversation = (convId) => {
+    const targetConv = conversations.find((c) => c.id === convId)
+    const deletedTurnIds = new Set(targetConv?.turnIds || [])
     updateConvState((prev) => {
       const target = prev.conversations.find((c) => c.id === convId)
       const nextTurns = { ...prev.turnsMap }
@@ -792,6 +846,15 @@ function HomeWorkspace() {
         turnsMap: nextTurns,
       }
     })
+    if (convId === activeConversationId || (focusedTurnId && deletedTurnIds.has(focusedTurnId))) {
+      setFocusedTurnId(null)
+    }
+    if (
+      convId === activeConversationId ||
+      (activeClaimMarker?.turnId && deletedTurnIds.has(activeClaimMarker.turnId))
+    ) {
+      setActiveClaimMarker(null)
+    }
     if (convId === activeConversationId) {
       setActiveConversationId(newConversationId())
       setTransientErrorTurn(null)
@@ -935,6 +998,8 @@ function HomeWorkspace() {
           onClearLocalHistory={() => {
             setConvState({ conversations: [], turnsMap: {} })
             setActiveConversationId(newConversationId())
+            setFocusedTurnId(null)
+            setActiveClaimMarker(null)
             setTransientErrorTurn(null)
             try {
               localStorage.removeItem(STORAGE_KEY_V2)
@@ -1022,20 +1087,16 @@ function HomeWorkspace() {
                 <>
                   <PromptRail
                     turns={activeTurns}
-                    activeTurnIdx={Math.max(0, activeTurns.length - 1)}
-                    onJumpToTurn={(idx) => {
-                      const el = document.getElementById(`prompt-turn-${idx}`)
-                      el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-                    }}
+                    activeTurnIdx={focusedTurnIdx}
+                    onJumpToTurn={focusTurnByIndex}
                   />
 
                   <SignatureScrollPane
                     ticks={conversationTicks}
-                    activeTickId={`tick-${Math.max(0, activeTurns.length - 1)}`}
+                    activeTickId={`tick-${focusedTurnIdx}`}
                     onTickClick={(tick) => {
-                      const idx = tick.id.split('-')[1]
-                      const el = document.getElementById(`prompt-turn-${idx}`)
-                      el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+                      const idx = Number(tick.id.split('-')[1])
+                      if (!Number.isNaN(idx)) focusTurnByIndex(idx)
                     }}
                     className="flex flex-col"
                   >
@@ -1114,21 +1175,23 @@ function HomeWorkspace() {
                                 isRunning={false}
                                 developerMode={showDevDetails}
                                 expanded={isExpanded}
-                                onToggleExpand={() =>
+                                onToggleExpand={() => {
+                                  setFocusedTurnId(turn.id)
                                   setExpandedLogs((prev) => ({
                                     ...prev,
                                     [turn.id]: !isExpanded,
                                   }))
-                                }
+                                }}
                                 selectedStageId={selectedStages[turn.id]}
-                                onSelectStage={(stId) =>
+                                onSelectStage={(stId) => {
+                                  setFocusedTurnId(turn.id)
                                   setSelectedStages((prev) => ({
                                     ...prev,
                                     [turn.id]: stId,
                                   }))
-                                }
+                                }}
                                 onOpenCitation={(ref) =>
-                                  handleOpenPaneTab('citation', { ref })
+                                  handleOpenPaneTab('citation', { ref, turnId: turn.id })
                                 }
                               />
                             )}
@@ -1157,7 +1220,11 @@ function HomeWorkspace() {
                                 language={turn.rawAnswer?.language}
                                 explanation={turn.rawAnswer?.explanation}
                                 onOpenCitation={(ref, versionId) =>
-                                  handleOpenPaneTab('citation', { ref, versionId })
+                                  handleOpenPaneTab('citation', {
+                                    ref,
+                                    versionId,
+                                    turnId: turn.id,
+                                  })
                                 }
                                 onRetry={() =>
                                   submitPrompt(turn.user_prompt, turn.retained_date)
@@ -1201,7 +1268,11 @@ function HomeWorkspace() {
                               <RefusalCard
                                 answer={turn.rawAnswer}
                                 onOpenCitation={(ref, versionId) =>
-                                  handleOpenPaneTab('citation', { ref, versionId })
+                                  handleOpenPaneTab('citation', {
+                                    ref,
+                                    versionId,
+                                    turnId: turn.id,
+                                  })
                                 }
                                 onReformulate={() =>
                                   setComposerValue(turn.user_prompt)
@@ -1215,8 +1286,17 @@ function HomeWorkspace() {
                               /* Outcome 6: Unboxed Verified Answer Document */
                               <AnswerSheet
                                 turn={turn}
-                                activeClaimMarker={activeClaimMarker}
-                                onOpenPaneTab={handleOpenPaneTab}
+                                activeClaimMarker={
+                                  activeClaimMarker && activeClaimMarker.turnId === turn.id
+                                    ? activeClaimMarker.marker
+                                    : null
+                                }
+                                onOpenPaneTab={(tabId, opts = {}) =>
+                                  handleOpenPaneTab(tabId, {
+                                    ...opts,
+                                    turnId: opts.turnId ?? turn.id,
+                                  })
+                                }
                               />
                             )}
                           </div>
@@ -1292,10 +1372,22 @@ function HomeWorkspace() {
             handleOpenPaneTab('comparatif')
           }}
           comparePreset={comparePreset}
-          turn={currentPrimaryTurn}
+          turn={focusedTurn}
           developerMode={showDevDetails}
-          activeClaimMarker={activeClaimMarker}
-          onSelectClaimMarker={setActiveClaimMarker}
+          activeClaimMarker={
+            activeClaimMarker &&
+            focusedTurn &&
+            activeClaimMarker.turnId === focusedTurn.id
+              ? activeClaimMarker.marker
+              : null
+          }
+          onSelectClaimMarker={(marker) =>
+            setActiveClaimMarker(
+              marker != null && focusedTurn
+                ? { turnId: focusedTurn.id, marker }
+                : null
+            )
+          }
           routeKey={dismissRouteKey}
         />
       </div>
