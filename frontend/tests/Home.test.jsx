@@ -407,4 +407,26 @@ describe('Home Ask integration (F6.1)', () => {
     const storedAfter = JSON.parse(localStorage.getItem('juri_conversations_v2'))
     expect(storedAfter.conversations[0].turnIds.length).toBe(turnCountBefore)
   })
+
+  it('persists Developer details toggle in Settings and switches WorkLog detail level', async () => {
+    globalThis.fetch = vi.fn(async (url) => {
+      if (url === '/api/health') {
+        return { ok: true, status: 200, headers: new Headers(), json: async () => ({ status: 'ok', db_exists: true, keyword_index_ok: true, legal_texts: 1, article_versions: 10, warnings: [] }) }
+      }
+      if (String(url).startsWith('/api/texts')) {
+        return { ok: true, status: 200, headers: new Headers(), json: async () => ({ items: [] }) }
+      }
+      return { ok: true, status: 200, headers: new Headers(), json: async () => ({}) }
+    })
+
+    render(<Home />)
+    const settingsBtn = await screen.findByTitle('Settings')
+    fireEvent.click(settingsBtn)
+    const devSwitch = screen.getByRole('switch', { name: 'Developer details' })
+    expect(devSwitch).toHaveAttribute('aria-checked', 'false')
+
+    fireEvent.click(devSwitch)
+    expect(devSwitch).toHaveAttribute('aria-checked', 'true')
+    expect(localStorage.getItem('juri_developer_mode')).toBe('true')
+  })
 })

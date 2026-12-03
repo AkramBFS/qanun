@@ -28,6 +28,18 @@ function isNewerVersionLimitation(text) {
   )
 }
 
+// @feature F5.3  VERIFIER_CHECK_NAMES - canonical Q7 check names emitted by verifier.py
+// @tests   frontend/tests/WorkbenchTabs.test.jsx
+// @demo    npm run dev
+export const VERIFIER_CHECK_NAMES = [
+  'ref_exists',
+  'in_force',
+  'quote_substring',
+  'numbers_grounded',
+  'sentences_mapped',
+  'newer_version_stated',
+]
+
 // @feature F6.5  stagesToWorkLog - adapts backend Q0..Q8 StageTrace list into WorkLog groups
 // @tests   frontend/tests/client.test.js
 // @demo    npm run dev

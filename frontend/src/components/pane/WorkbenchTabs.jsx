@@ -486,12 +486,12 @@ export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
   )
 
   return (
-    <div className="p-5 space-y-5">
+    <div className="p-5 space-y-5 min-w-0">
       {/* Header */}
-      <div className="flex items-start justify-between gap-2 border-b border-[var(--hairline)] pb-3">
-        <div>
+      <div className="flex items-start justify-between gap-2 border-b border-[var(--hairline)] pb-3 min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="small-caps-label mb-1">{t('workbench.timeMachine.header')}</div>
-          <h3 className="font-serif-law text-[20px] leading-[26px] text-[var(--text-1)]">
+          <h3 className="font-serif-law text-[20px] leading-[26px] text-[var(--text-1)] break-words [overflow-wrap:anywhere]">
             {article.textTitle} · Article {article.number}
           </h3>
         </div>
@@ -501,10 +501,10 @@ export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
       </div>
 
       {/* Chronograph Controls + Version Ribbon */}
-      <div className="space-y-3 rounded-[12px] bg-[var(--sunken)] border border-[var(--hairline)] p-4">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
+      <div className="space-y-3 rounded-[12px] bg-[var(--sunken)] border border-[var(--hairline)] p-4 min-w-0">
+        <div className="flex items-center justify-between gap-2 flex-wrap min-w-0">
           <span className="small-caps-label">{t('workbench.timeMachine.ribbonLabel')}</span>
-          <div className="flex items-center gap-2 text-[12px]">
+          <div className="flex items-center gap-2 flex-wrap min-w-0 text-[12px]">
             <label htmlFor="tm-date-input" className="text-[var(--text-2)]">
               {t('timemachine.asOfLabel')}
             </label>
@@ -522,24 +522,26 @@ export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
             <button
               type="button"
               onClick={() => setSelectedDate(todayIso)}
-              className="btn-secondary h-7 px-2 text-[11.5px]"
+              className="btn-secondary h-7 px-2 text-[11.5px] shrink-0"
             >
               {t('timemachine.today')}
             </button>
           </div>
         </div>
 
-        {/* Version Segments Track */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 pt-1">
+        {/* Version Segments Track — layout-safe for narrow docked side panes */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 min-w-0">
           {versions.map((ver, idx) => {
             const isMatched = matchedVer?.version_id === ver.version_id
             const isCurrent = !ver.valid_to && !ver.is_abrogated_marker
+            const verLabel = `v${idx + 1} · ${ver.version_kind}`
             return (
               <button
                 key={ver.version_id}
                 type="button"
+                data-testid={`tm-version-card-${ver.version_id}`}
                 onClick={() => ver.valid_from && setSelectedDate(ver.valid_from)}
-                className={`p-2.5 rounded-[8px] border text-start transition-all cursor-pointer ${
+                className={`min-w-0 w-full overflow-hidden p-2.5 rounded-[8px] border text-start transition-all cursor-pointer ${
                   isMatched
                     ? 'bg-[var(--raised)] border-[var(--accent)] ring-2 ring-[var(--accent-wash)]'
                     : isCurrent
@@ -547,17 +549,20 @@ export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
                       : 'bg-[var(--raised)]/60 border-[var(--hairline)] hover:bg-[var(--raised)]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-mono-code text-[12px] font-semibold text-[var(--text-1)]">
-                    v{idx + 1} · {ver.version_kind}
+                <div className="flex items-center justify-between gap-1.5 min-w-0">
+                  <span
+                    title={verLabel}
+                    className="min-w-0 flex-1 truncate font-mono-code text-[12px] font-semibold text-[var(--text-1)]"
+                  >
+                    {verLabel}
                   </span>
                   <span
-                    className={`w-2 h-2 rounded-full ${
+                    className={`w-2 h-2 rounded-full shrink-0 ${
                       isCurrent ? 'bg-[var(--accent)]' : 'bg-[var(--text-3)]'
                     }`}
                   />
                 </div>
-                <div className="font-serif-law text-[12px] text-[var(--text-2)] mt-1 tabular-nums">
+                <div className="min-w-0 font-serif-law text-[12px] text-[var(--text-2)] mt-1 tabular-nums break-words [overflow-wrap:anywhere]">
                   {ver.valid_from || '—'} → {ver.valid_to || t('common.today')}
                 </div>
               </button>
@@ -566,14 +571,15 @@ export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
         </div>
 
         {boundaryDates.length > 0 && (
-          <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-[var(--hairline)] text-[11.5px] text-[var(--text-3)]">
+          <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-[var(--hairline)] text-[11.5px] text-[var(--text-3)] min-w-0">
             <span>{t('workbench.timeMachine.boundaryDates')}</span>
             {boundaryDates.map((d) => (
               <button
                 key={d}
                 type="button"
+                title={d}
                 onClick={() => setSelectedDate(d)}
-                className={`px-2 py-0.5 rounded border font-mono-code cursor-pointer ${
+                className={`px-2 py-0.5 rounded border font-mono-code cursor-pointer max-w-full truncate ${
                   selectedDate === d
                     ? 'bg-[var(--raised)] text-[var(--text-1)] border-[var(--text-2)] font-medium'
                     : 'border-[var(--hairline)] hover:text-[var(--text-1)]'
@@ -603,11 +609,11 @@ export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
           body={t('workbench.timeMachine.pickDatePrompt')}
         />
       ) : lookup.status === 'not_yet_existing' ? (
-        <div className="rounded-[12px] bg-[var(--sunken)] border border-[var(--hairline)] p-5 space-y-2 text-center">
+        <div className="rounded-[12px] bg-[var(--sunken)] border border-[var(--hairline)] p-5 space-y-2 text-center min-w-0">
           <div className="text-[14px] font-semibold text-[var(--text-1)]">
             {t('workbench.timeMachine.notYetInForceTitle')}
           </div>
-          <p className="text-[13px] text-[var(--text-2)]">
+          <p className="text-[13px] text-[var(--text-2)] break-words [overflow-wrap:anywhere]">
             {lookup.reason || t('workbench.timeMachine.notYetInForceDesc')}
           </p>
           {versions[0]?.valid_from && (
@@ -617,18 +623,18 @@ export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
           )}
         </div>
       ) : lookup.status === 'abrogated' ? (
-        <div className="rounded-[12px] bg-[var(--rouille-wash)] border border-[var(--rouille-border)] p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
+        <div className="rounded-[12px] bg-[var(--rouille-wash)] border border-[var(--rouille-border)] p-5 space-y-3 min-w-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-[14px] font-semibold text-[var(--rouille)]">
               {t('workbench.timeMachine.abrogatedTitle')}
             </span>
             <StatusPill status="abroge" label={t('status.abroge')} />
           </div>
-          <p className="text-[13px] text-[var(--text-1)]">
+          <p className="text-[13px] text-[var(--text-1)] break-words [overflow-wrap:anywhere]">
             {lookup.reason || t('workbench.timeMachine.abrogatedDesc')}
           </p>
           {(lookup.abrogated_on || lookup.abrogated_by) && (
-            <div className="text-[12.5px] text-[var(--text-2)] space-y-1">
+            <div className="text-[12.5px] text-[var(--text-2)] space-y-1 min-w-0 break-words [overflow-wrap:anywhere]">
               {lookup.abrogated_on && (
                 <div>
                   <strong>{lookup.abrogated_on}</strong>
@@ -655,10 +661,13 @@ export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
           body={lookup.reason}
         />
       ) : (
-        <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-4 space-y-4">
-          <div className="flex items-center justify-between gap-2 flex-wrap border-b border-[var(--hairline)] pb-3">
-            <div>
-              <span className="font-mono-code text-[13px] font-semibold text-[var(--text-1)]">
+        <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-4 space-y-4 min-w-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap border-b border-[var(--hairline)] pb-3 min-w-0">
+            <div className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+              <span
+                title={`v#${matchedVer.version_id} · ${matchedVer.version_kind}`}
+                className="font-mono-code text-[13px] font-semibold text-[var(--text-1)] break-words [overflow-wrap:anywhere]"
+              >
                 v#{matchedVer.version_id} · {matchedVer.version_kind}
               </span>
               <span className="text-[12.5px] text-[var(--text-2)] ms-2">
@@ -673,8 +682,8 @@ export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
             />
           </div>
 
-          <div className="text-[12.5px] text-[var(--text-2)] flex items-center justify-between flex-wrap gap-2">
-            <span>
+          <div className="text-[12.5px] text-[var(--text-2)] flex items-center justify-between flex-wrap gap-2 min-w-0">
+            <span className="min-w-0 break-words [overflow-wrap:anywhere]">
               {t('workbench.citation.introducedBy')}{' '}
               <strong>{introducing?.label || article.textTitle}</strong>
               {matchedVer.valid_to && (
@@ -697,7 +706,7 @@ export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
                     onSwitchTab('comparatif')
                   }
                 }}
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline cursor-pointer shrink-0"
               >
                 <Icon name="diff" size={13} />
                 <span>{t('workbench.timeMachine.compareWithToday')}</span>
@@ -708,10 +717,13 @@ export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
           <div
             dir={textDirection(matchedVer.language)}
             lang={matchedVer.language || 'fr'}
-            className="space-y-2.5 pt-1"
+            className="space-y-2.5 pt-1 min-w-0"
           >
             {matchedParagraphs.map((p, i) => (
-              <p key={i} className="font-serif-law text-[16px] leading-[26px] text-[var(--text-1)]">
+              <p
+                key={i}
+                className="font-serif-law text-[16px] leading-[26px] text-[var(--text-1)] break-words [overflow-wrap:anywhere]"
+              >
                 {p}
               </p>
             ))}
@@ -974,22 +986,32 @@ export function ComparatifTab({ article, comparePreset = null }) {
   )
 }
 
-// @feature F5.3  PreuveTab - Claim-to-Source Proof Trace showing real Q7 checks and VerifiedClaim quotes
+function plainCheckLabel(checkName, t) {
+  const key = `proof.check.${checkName}`
+  const translated = t(key)
+  return translated !== key ? translated : t('proof.check.unknown')
+}
+
+// @feature F5.3  PreuveTab - Claim-to-Source Proof Trace showing plain automatic checks and Developer details Q7 log
 // @tests   frontend/tests/WorkbenchTabs.test.jsx
 // @demo    npm run dev
 export function PreuveTab({
   turn,
+  developerMode = false,
   activeClaimMarker,
   onSelectClaim,
   onOpenCitation,
 }) {
   /**
-   * Render real Q7 VerificationReport checks and VerifiedClaim verbatim quotes for the active turn.
+   * Render verified claims with verbatim quotes and automatic verification checks.
+   * Default view presents a plain-language summary with expandable raw check details;
+   * Developer details mode displays the raw Q7 verifier log directly.
    *
    * Example:
-   *   <PreuveTab turn={currentTurn} onOpenCitation={openCitation} />
+   *   <PreuveTab turn={currentTurn} developerMode={false} onOpenCitation={openCitation} />
    */
   const { t } = useLocale()
+  const [expandedChecks, setExpandedChecks] = useState({})
   const answer = turn?.rawAnswer || null
   const claims = answer?.claims || []
   const verification = answer?.verification || null
@@ -1010,7 +1032,19 @@ export function PreuveTab({
 
   const verifiedClaimsCount = claims.filter((c) => c.verified).length
   const passedChecksCount = checks.filter((c) => c.passed).length
+  const failedChecks = checks.filter((c) => !c.passed)
   const repairsCount = Math.max(0, (verification?.attempt || 1) - 1)
+  const failedSummary = failedChecks
+    .map((chk) => plainCheckLabel(chk.name, t))
+    .filter((v, i, arr) => arr.indexOf(v) === i)
+    .join('; ')
+  const checksHeadline =
+    failedChecks.length === 0
+      ? t('proof.checksAllPassed', { count: checks.length })
+      : t('proof.checksSomeFailed', {
+          failed: failedChecks.length,
+          summary: failedSummary || failures.join('; '),
+        })
 
   return (
     <div className="p-5 space-y-5">
@@ -1135,15 +1169,17 @@ export function PreuveTab({
         )}
       </div>
 
-      {/* 2. Deterministic Verifier Checks (Q7) */}
+      {/* 2. Automatic Verification Checks (user-first by default, raw Q7 log in developerMode) */}
       <div className="space-y-2.5 pt-2 border-t border-[var(--hairline)]">
-        <div className="small-caps-label">{t('proof.checksTitle')}</div>
+        <div className="small-caps-label">
+          {developerMode ? t('proof.checksTitle') : t('proof.checksSummaryTitle')}
+        </div>
         {checks.length === 0 ? (
           <p className="text-[13px] text-[var(--text-3)] italic">
             {t('workbench.proof.noChecks')}
           </p>
-        ) : (
-          <div className="space-y-1.5">
+        ) : developerMode ? (
+          <div className="space-y-1.5" data-testid="proof-developer-checks">
             {checks.map((chk, idx) => (
               <div
                 key={`${chk.name}-${idx}`}
@@ -1161,11 +1197,13 @@ export function PreuveTab({
                     }
                   />
                   <div className="min-w-0 space-y-0.5">
-                    <div className="font-mono-code text-[12px] font-medium text-[var(--text-1)]">
+                    <div className="font-mono-code text-[12px] font-medium text-[var(--text-1)] break-words [overflow-wrap:anywhere]">
                       {chk.name}
                     </div>
                     {chk.detail && (
-                      <div className="text-[12px] text-[var(--text-2)]">{chk.detail}</div>
+                      <div className="text-[12px] text-[var(--text-2)] break-words [overflow-wrap:anywhere]">
+                        {chk.detail}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1177,9 +1215,87 @@ export function PreuveTab({
               </div>
             ))}
           </div>
+        ) : (
+          <div className="space-y-2" data-testid="proof-plain-checks">
+            <div
+              data-testid="proof-checks-summary"
+              className={`p-2.5 rounded-[8px] border text-[13px] font-medium ${
+                failedChecks.length === 0
+                  ? 'bg-[var(--accent-wash-subtle)] border-[var(--accent-border)] text-[var(--accent)]'
+                  : 'bg-[var(--rouille-wash)] border-[var(--rouille-border)] text-[var(--rouille)]'
+              }`}
+            >
+              {checksHeadline}
+            </div>
+            <div className="space-y-1.5">
+              {checks.map((chk, idx) => {
+                const rowKey = `${chk.name}-${idx}`
+                const isOpen = Boolean(expandedChecks[rowKey])
+                return (
+                  <div
+                    key={rowKey}
+                    className="rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] text-[12.5px] overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() =>
+                        setExpandedChecks((prev) => ({ ...prev, [rowKey]: !isOpen }))
+                      }
+                      className="w-full p-2.5 flex items-start justify-between gap-2 text-start hover:bg-[var(--hover-wash)] transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-start gap-2 min-w-0">
+                        <Icon
+                          name={chk.passed ? 'seal-verified' : 'warning'}
+                          size={14}
+                          filled={chk.passed}
+                          className={
+                            chk.passed
+                              ? 'text-[var(--accent)] mt-0.5 shrink-0'
+                              : 'text-[var(--rouille)] mt-0.5 shrink-0'
+                          }
+                        />
+                        <span className="text-[var(--text-1)] break-words [overflow-wrap:anywhere]">
+                          {plainCheckLabel(chk.name, t)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {chk.claim_index !== null && chk.claim_index !== undefined && (
+                          <span className="font-mono-code text-[11px] text-[var(--text-3)]">
+                            [{chk.claim_index + 1}]
+                          </span>
+                        )}
+                        <Icon
+                          name="chevron-right"
+                          size={11}
+                          className={`text-[var(--text-3)] transition-transform ${
+                            isOpen ? 'rotate-90' : ''
+                          }`}
+                        />
+                      </div>
+                    </button>
+                    {isOpen && (
+                      <div className="px-3 pb-2.5 pt-1.5 border-t border-[var(--hairline)] bg-[var(--raised)] text-[11.5px] text-[var(--text-2)] space-y-1">
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                          <span className="text-[var(--text-3)]">{t('proof.rawCheckName')}:</span>
+                          <code className="font-mono-code text-[var(--text-1)]">{chk.name}</code>
+                        </div>
+                        {chk.detail && (
+                          <div className="flex items-baseline gap-1.5 flex-wrap">
+                            <span className="text-[var(--text-3)]">{t('proof.rawDetail')}:</span>
+                            <span className="break-words [overflow-wrap:anywhere]">{chk.detail}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
         )}
 
-        {failures.length > 0 && (
+        {developerMode && failures.length > 0 && (
           <Callout type="warning" label={t('worklog.statusFailed')} body={failures.join('; ')} />
         )}
       </div>

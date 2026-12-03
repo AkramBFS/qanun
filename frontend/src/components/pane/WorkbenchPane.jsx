@@ -31,6 +31,7 @@ export function WorkbenchPane({
   onCompareVersions,
   comparePreset,
   turn,
+  developerMode = false,
   activeClaimMarker,
   onSelectClaimMarker,
   routeKey,
@@ -164,6 +165,7 @@ export function WorkbenchPane({
         {activeTabId === 'preuve' && (
           <PreuveTab
             turn={turn}
+            developerMode={developerMode}
             activeClaimMarker={activeClaimMarker}
             onSelectClaim={onSelectClaimMarker}
             onOpenCitation={(ref, versionId, highlightQuote) => {
