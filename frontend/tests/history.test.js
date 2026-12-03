@@ -9,6 +9,7 @@ import {
   loadConversationsState,
   migrateV1ToV2,
   newConversationId,
+  resolvePaneTurn,
   saveConversationsState,
 } from '../src/api/history'
 
@@ -126,5 +127,47 @@ describe('Conversation history & storage helpers (F6.1)', () => {
     expect(reloaded.turnsMap.orphan).toBeUndefined()
     expect(reloaded.turnsMap['t-24']).toBeUndefined()
     expect(migrateV1ToV2(null)).toEqual({ conversations: [], turnsMap: {} })
+  })
+
+  it('resolves the focused pane turn across verified and refused turns with latest-turn fallback (F6.5)', () => {
+    const verifiedTurn = {
+      id: 'turn-1',
+      outcome: 'answered',
+      rawAnswer: {
+        status: 'answered',
+        claims: [
+          { sentence: 'Fake claim alpha.', ref: 'fake-law#1', quote: 'alpha', version_id: 1, verified: true },
+          { sentence: 'Fake claim beta.', ref: 'fake-law#2', quote: 'beta', version_id: 2, verified: true },
+        ],
+        verification: {
+          passed: true,
+          attempt: 1,
+          failures: [],
+          checks: [{ name: 'ref_exists', passed: true, detail: 'ok', claim_index: 0 }],
+        },
+      },
+    }
+    const refusedTurn = {
+      id: 'turn-2',
+      outcome: 'refusal',
+      rawAnswer: {
+        status: 'refused',
+        refusal_reason: 'out_of_scope',
+        claims: [],
+        verification: null,
+      },
+    }
+    const turns = [verifiedTurn, refusedTurn]
+
+    // Unfocused defaults to latest turn
+    expect(resolvePaneTurn(turns, null)).toBe(refusedTurn)
+    // Focusing turn 1 returns turn 1 with its verification trace intact
+    const focused = resolvePaneTurn(turns, 'turn-1')
+    expect(focused).toBe(verifiedTurn)
+    expect(focused.rawAnswer.verification.passed).toBe(true)
+    expect(focused.rawAnswer.claims).toHaveLength(2)
+    // Deleted or unknown turn ID falls back cleanly to latest turn
+    expect(resolvePaneTurn(turns, 'deleted-turn')).toBe(refusedTurn)
+    expect(resolvePaneTurn([], 'turn-1')).toBeNull()
   })
 })

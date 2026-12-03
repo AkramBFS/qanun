@@ -279,3 +279,25 @@ export function findConversationForTurn(conversations = [], turnId) {
   )
   return found ? found.id : null
 }
+
+// @feature F6.5  resolvePaneTurn - resolves the Workbench pane turn by focused ID with latest-turn fallback
+// @tests   frontend/tests/history.test.js
+// @demo    npm run dev
+export function resolvePaneTurn(turns = [], focusedTurnId = null) {
+  /**
+   * Return the turn matching focusedTurnId in the active conversation, falling back to the latest turn.
+   *
+   * @param {Array<object>} turns - Ordered UI turn objects in the active conversation.
+   * @param {string|null} [focusedTurnId] - Explicitly focused turn ID, or null to default to latest.
+   * @returns {object|null} Focused turn, latest turn when unfocused/deleted, or null if empty.
+   *
+   * Example:
+   *   resolvePaneTurn([verifiedTurn, refusedTurn], verifiedTurn.id) // => verifiedTurn
+   */
+  if (!Array.isArray(turns) || turns.length === 0) return null
+  if (focusedTurnId) {
+    const matched = turns.find((turn) => turn?.id === focusedTurnId)
+    if (matched) return matched
+  }
+  return turns[turns.length - 1] || null
+}
