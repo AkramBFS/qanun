@@ -4,6 +4,7 @@ Prompts sent to the generative model (Groq `openai/gpt-oss-120b`) are managed in
 
 ## Active prompts
 
+- `condense_question.v1.txt` (`F5.1`): stateless follow-up condensation rewriting the latest user message into one standalone question from quoted conversation context (`D-029`).
 - `query_analysis.v2.txt` (`F5.1`): multilingual query analysis returning `question_language`, optional `reply_language`, `search_query_fr`, scope, difficulty, facts, concepts, and clarification. (`query_analysis.v1.txt` is kept untouched for auditability.)
 - `answer_generation.v2.txt` (`F5.2`): unified multilingual answer generator writing prose in the resolved reply language (numbers as digits) while keeping citation quotes verbatim in the original legal text. (`answer_generation.v1.txt` is kept untouched for auditability.)
 - `translate_fixed_messages.v1.txt` (`F5.5`): one-time cached localization of fixed user-facing notices (disclaimer, refusal reasons, retrieval-only notice, newer-version notice) from English into languages beyond the hand-written FR/AR/EN sets.

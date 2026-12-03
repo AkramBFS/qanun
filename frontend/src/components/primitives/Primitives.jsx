@@ -583,7 +583,7 @@ export function SignatureScrollPane({
 
   return (
     <div
-      className="relative flex flex-col min-h-0 h-full group/scroll"
+      className="relative flex flex-col flex-1 min-h-0 overflow-clip group/scroll"
       onMouseEnter={triggerActive}
       onMouseMove={triggerActive}
     >

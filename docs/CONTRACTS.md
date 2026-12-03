@@ -79,6 +79,8 @@ extra='ignore'
 | llm_calls | int | 0 |
 | cached_calls | int | 0 |
 | elapsed_ms | int | 0 |
+| standalone_question | str \| None | None |
+| follow_up | bool | False |
 
 extra='forbid'
 
@@ -120,6 +122,8 @@ extra='forbid'
 | as_of_date | str \| None | None |
 | language | str \| None | None |
 | debug | bool | False |
+| history | list[Turn] | [] |
+| conversation_id | str \| None | None |
 
 extra='forbid'
 
@@ -555,6 +559,21 @@ extra='forbid'
 | effective_date | str \| None | required |
 | status | str | required |
 | evidence_snippet | str \| None | required |
+
+extra='forbid'
+
+### Turn
+
+| Field | Type | Default |
+| --- | --- | --- |
+| question | str | required |
+| language | str \| None | None |
+| answer_status | Literal['answered', 'refused', 'needs_clarification', 'retrieval_only', 'error'] | required |
+| short_answer | str | '' |
+| clarification_question | str \| None | None |
+| cited_refs | list[str] | [] |
+| as_of_date | str \| None | None |
+| standalone_question | str \| None | None |
 
 extra='forbid'
 
@@ -1033,6 +1052,17 @@ extra='forbid'
 | AnswerComposer.clarification | `(self, *, question: str, analysis: app.common.models.Analysis, stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.5 | Lead | implemented |
 | AnswerComposer.retrieval_only | `(self, *, question: str, language: str, retrieved: collections.abc.Sequence[app.common.models.RetrievedArticle], reason: str, stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.6 | Lead | implemented |
 
+### app.f5_reasoning.condenser
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| CondensedQuestion | `(*, standalone_question: str, is_follow_up: bool, reason: str = '') -> None` | F5.1 |  | implemented |
+| CondenseResult | `(standalone_question: 'str', follow_up: 'bool', method: 'CondenseMethod', note: 'str' = '') -> None` | F5.1 |  | implemented |
+| detect_follow_up_signal | `(message: 'str', history: 'Sequence[Turn]') -> 'SignalStrength'` | F5.1 |  | implemented |
+| history_block | `(history: 'Sequence[Turn]', max_tokens: 'int' = 600) -> 'str'` | F5.1 |  | implemented |
+| QuestionCondenser | `(gateway: 'LLMGateway \| None' = None, *, use_llm: 'bool' = True, db_path: 'Path \| None' = None) -> 'None'` | F5.1 | Lead | implemented |
+| QuestionCondenser.condense | `(self, message: 'str', history: 'Sequence[Turn]', *, db_path: 'Path \| None' = None) -> 'CondenseResult'` | F5.1 |  | implemented |
+
 ### app.f5_reasoning.confidence
 
 | Class or function | Signature | Feature | Owner | Status |
@@ -1075,9 +1105,9 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| PipelineDeps | `(db_path: 'Path', gateway: 'LLMGateway', retriever: 'Retriever', version_manager: 'VersionManager', ontology: 'OntologyService', graph: 'GraphService', analyzer: 'QueryAnalyzer', generator: 'AnswerGenerator', verifier: 'CitationVerifier', composer: 'AnswerComposer', scorer: 'ConfidenceScorer', rule_engine: 'RuleEngine') -> None` | F5.5 | Lead | implemented |
+| PipelineDeps | `(db_path: 'Path', gateway: 'LLMGateway', retriever: 'Retriever', version_manager: 'VersionManager', ontology: 'OntologyService', graph: 'GraphService', analyzer: 'QueryAnalyzer', generator: 'AnswerGenerator', verifier: 'CitationVerifier', composer: 'AnswerComposer', scorer: 'ConfidenceScorer', rule_engine: 'RuleEngine', condenser: 'QuestionCondenser \| None' = None) -> None` | F5.5 | Lead | implemented |
 | AnswerPipeline | `(deps: 'PipelineDeps') -> 'None'` | F5.5 | Lead | implemented |
-| AnswerPipeline.run | `(self, request: 'AskRequest', *, today: 'str \| None' = None) -> 'Answer'` | F5.5 | Lead | implemented |
+| AnswerPipeline.run | `(self, request: 'AskRequest', *, today: 'str \| None' = None, on_event: 'Callable[[dict[str, Any]], None] \| None' = None) -> 'Answer'` | F5.5 | Lead | implemented |
 | build_pipeline | `(settings: 'Settings \| None' = None) -> 'AnswerPipeline'` | F5.5 | Lead | implemented |
 | main | `(argv: 'list[str] \| None' = None) -> 'int'` | F5.5 | Lead | implemented |
 

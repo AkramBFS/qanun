@@ -170,17 +170,61 @@ export async function getHealth({ signal } = {}) {
   return data
 }
 
+function extractPiiMeta(answer, headers) {
+  const headerWarn = headers?.get?.('X-Personal-Data-Warning') === 'true'
+  const headerCatsRaw = headers?.get?.('X-Personal-Data-Categories') || ''
+  const headerCats = headerCatsRaw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const q0 = (answer?.stages || []).find((s) => s.stage === 'Q0')
+  const q0Warn = Boolean(q0?.data?.personal_data_warning)
+  const q0Cats = Array.isArray(q0?.data?.personal_data_categories)
+    ? q0.data.personal_data_categories
+    : []
+  const personalDataCategories = headerCats.length > 0 ? headerCats : q0Cats
+  return {
+    personalDataWarning: headerWarn || q0Warn || personalDataCategories.length > 0,
+    personalDataCategories,
+  }
+}
+
+function buildAskBody({
+  question,
+  as_of_date = null,
+  language = null,
+  history = [],
+  conversation_id = null,
+  debug = true,
+}) {
+  return JSON.stringify({
+    question,
+    as_of_date,
+    language,
+    history: Array.isArray(history) ? history : [],
+    conversation_id: conversation_id || null,
+    debug,
+  })
+}
+
 // @feature F5.5  askQuestion - submits a legal question to POST /api/ask
 // @tests   frontend/tests/client.test.js
 // @demo    npm run dev
 export async function askQuestion(
-  { question, as_of_date = null, language = null, debug = true },
+  {
+    question,
+    as_of_date = null,
+    language = null,
+    history = [],
+    conversation_id = null,
+    debug = true,
+  },
   { signal } = {}
 ) {
   /**
-   * Submit a legal question to POST /api/ask and parse E22 PII headers alongside Answer.
+   * Submit a legal question (and optional history) to POST /api/ask and parse E22 PII headers.
    *
-   * @param {object} payload - AskRequest fields ({ question, as_of_date, language, debug }).
+   * @param {object} payload - AskRequest fields ({ question, as_of_date, language, history, conversation_id, debug }).
    * @param {object} [opts] - Optional AbortSignal wrapper ({ signal }).
    * @returns {Promise<{ answer: object, personalDataWarning: boolean, personalDataCategories: string[] }>}
    *
@@ -190,25 +234,127 @@ export async function askQuestion(
   const { data, headers } = await requestJson('/api/ask', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, as_of_date, language, debug }),
+    body: buildAskBody({ question, as_of_date, language, history, conversation_id, debug }),
     signal,
   })
-  const headerWarn = headers?.get?.('X-Personal-Data-Warning') === 'true'
-  const headerCatsRaw = headers?.get?.('X-Personal-Data-Categories') || ''
-  const headerCats = headerCatsRaw
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
-  const q0 = (data.stages || []).find((s) => s.stage === 'Q0')
-  const q0Warn = Boolean(q0?.data?.personal_data_warning)
-  const q0Cats = Array.isArray(q0?.data?.personal_data_categories)
-    ? q0.data.personal_data_categories
-    : []
-  const personalDataCategories = headerCats.length > 0 ? headerCats : q0Cats
   return {
     answer: data,
-    personalDataWarning: headerWarn || q0Warn || personalDataCategories.length > 0,
-    personalDataCategories,
+    ...extractPiiMeta(data, headers),
+  }
+}
+
+// @feature F5.5  askQuestionStream - streams NDJSON stage events from POST /api/ask/stream with /api/ask fallback
+// @tests   frontend/tests/client.test.js
+// @demo    npm run dev
+export async function askQuestionStream(
+  payload,
+  { signal, onEvent } = {}
+) {
+  /**
+   * Stream live Q0..Q8 stage events and final Answer from POST /api/ask/stream.
+   * Falls back silently to POST /api/ask if the stream fails before the first event.
+   *
+   * @param {object} payload - AskRequest fields ({ question, as_of_date, language, history, conversation_id, debug }).
+   * @param {object} [opts] - Optional { signal, onEvent } callbacks.
+   * @returns {Promise<{ answer: object, personalDataWarning: boolean, personalDataCategories: string[] }>}
+   *
+   * Example:
+   *   const res = await askQuestionStream({ question: 'Fake?' }, { onEvent: handleEvent })
+   */
+  let response
+  try {
+    response = await fetch('/api/ask/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: buildAskBody(payload),
+      signal,
+    })
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err
+    return askQuestion(payload, { signal })
+  }
+
+  if (!response.ok) {
+    if (response.status === 422) {
+      throw await parseErrorResponse(response)
+    }
+    return askQuestion(payload, { signal })
+  }
+
+  if (!response.body || typeof response.body.getReader !== 'function') {
+    return askQuestion(payload, { signal })
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let receivedFirstEvent = false
+  let finalAnswer = null
+
+  const processLine = (rawLine) => {
+    const trimmed = rawLine.trim()
+    if (!trimmed) return
+    const event = JSON.parse(trimmed)
+    receivedFirstEvent = true
+    if (event.type === 'stage_started' || event.type === 'stage') {
+      onEvent?.(event)
+    } else if (event.type === 'answer') {
+      finalAnswer = event.answer
+    } else if (event.type === 'error') {
+      throw new ApiError({
+        status: 500,
+        message: event.detail || 'Pipeline stream error',
+        detail: event.detail,
+      })
+    }
+  }
+
+  try {
+    while (true) {
+      if (signal?.aborted) {
+        const abortErr = new Error('Aborted')
+        abortErr.name = 'AbortError'
+        throw abortErr
+      }
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const line of lines) {
+        processLine(line)
+      }
+    }
+    buffer += decoder.decode()
+    if (buffer.trim()) {
+      processLine(buffer)
+    }
+  } catch (err) {
+    try {
+      await reader.cancel()
+    } catch {
+      /* ignore cancel error */
+    }
+    if (err?.name === 'AbortError') throw err
+    if (!receivedFirstEvent) {
+      return askQuestion(payload, { signal })
+    }
+    throw err
+  }
+
+  if (!finalAnswer) {
+    if (!receivedFirstEvent) {
+      return askQuestion(payload, { signal })
+    }
+    throw new ApiError({
+      status: 500,
+      message: 'Stream ended without an answer',
+    })
+  }
+
+  return {
+    answer: finalAnswer,
+    ...extractPiiMeta(finalAnswer, response.headers),
   }
 }
 

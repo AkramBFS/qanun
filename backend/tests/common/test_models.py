@@ -50,6 +50,7 @@ from app.common.models import (
     RunReport,
     StageTrace,
     TextRelationView,
+    Turn,
     VerificationReport,
     VerifiedClaim,
     VersionDiff,
@@ -215,6 +216,7 @@ MINIMAL_MODEL_CASES: list[tuple[type[BaseModel], dict[str, Any]]] = [
     ),
     (DerivationStep, {"kind": "fact", "label": "fake"}),
     (StageTrace, {"stage": "Q0", "name": "normalize", "feature": "F5.1", "status": "ok"}),
+    (Turn, {"question": "Fake previous question?", "answer_status": "answered"}),
     (AskRequest, {"question": "Fake question?"}),
     (
         Answer,
@@ -588,3 +590,44 @@ def test_multilingual_language_codes_and_groq_schema_simplicity() -> None:
     fmt = GroqBackend("k", "m", http_post=lambda *a, **kw: None)._response_format(Analysis)
     assert fmt["type"] == "json_schema"
     assert fmt["json_schema"]["schema"] == schema
+
+
+def test_turn_and_ask_request_history_validators() -> None:
+    """Turn caps fields cleanly; AskRequest rejects >6 turns, trims to 3, validates conv id."""
+    turn = Turn(
+        question="  Fake question?  ",
+        language="EN",
+        answer_status="answered",
+        short_answer="a" * 700,
+        clarification_question="c" * 350,
+        cited_refs=[f"fake#{i}" for i in range(8)],
+        as_of_date="2024-01-15",
+        standalone_question="  Standalone fake?  ",
+    )
+    assert turn.question == "Fake question?"
+    assert turn.language == "en"
+    assert len(turn.short_answer) == 600
+    assert turn.clarification_question is not None and len(turn.clarification_question) == 300
+    assert len(turn.cited_refs) == 5
+    assert turn.standalone_question == "Standalone fake?"
+
+    turns = [Turn(question=f"Fake {i}?", answer_status="answered") for i in range(6)]
+    req = AskRequest(question="And beta?", history=turns, conversation_id="conv_01-AZ")
+    assert [t.question for t in req.history] == ["Fake 3?", "Fake 4?", "Fake 5?"]
+    assert req.conversation_id == "conv_01-AZ"
+
+    with pytest.raises(ValidationError):
+        AskRequest(question="And beta?", history=[*turns, turns[0]])
+    with pytest.raises(ValidationError):
+        AskRequest(question="And beta?", conversation_id="invalid space")
+    with pytest.raises(ValidationError):
+        AskRequest(question="And beta?", conversation_id="x" * 65)
+    ans = Answer(
+        question="And beta?",
+        language="en",
+        status="answered",
+        confidence="high",
+        standalone_question="Fake rule for beta?",
+        follow_up=True,
+    )
+    assert ans.follow_up is True and ans.standalone_question == "Fake rule for beta?"

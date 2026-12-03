@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { LocaleProvider } from '../src/i18n/LocaleProvider'
-import { buildCitationView } from '../src/api/adapters'
+import enCatalog from '../src/i18n/en.json'
+import frCatalog from '../src/i18n/fr.json'
+import { buildCitationView, VERIFIER_CHECK_NAMES } from '../src/api/adapters'
 import {
   CitationTab,
   TimeMachineTab,
@@ -136,33 +138,37 @@ describe('WorkbenchTabs (Card 4: Citation, Source, Proof)', () => {
     expect(screen.getByText(/Inline scanned PDF page rendering is not served/)).toBeInTheDocument()
   })
 
-  it('renders PreuveTab with real Q7 verification checks and claims', () => {
+  it('renders PreuveTab with plain automatic checks by default, expandable raw detail, and raw Q7 log in developerMode', () => {
     const onOpenCitation = vi.fn()
-    render(
+    const turnProp = {
+      rawAnswer: {
+        claims: [
+          {
+            sentence: 'Fake sentence alpha.',
+            ref: 'fake-law#39',
+            quote: 'fake quote alpha',
+            version_id: 2,
+            verified: true,
+            failed_checks: [],
+          },
+        ],
+        verification: {
+          passed: true,
+          attempt: 1,
+          failures: [],
+          checks: [
+            { name: 'ref_exists', passed: true, detail: '', claim_index: 0 },
+            { name: 'in_force', passed: true, detail: 'fake-law#39: in force', claim_index: 0 },
+            { name: 'quote_substring', passed: true, detail: 'Exact span matched', claim_index: 0 },
+          ],
+        },
+      },
+    }
+    const { rerender } = render(
       <LocaleProvider defaultLocale="en">
         <PreuveTab
-          turn={{
-            rawAnswer: {
-              claims: [
-                {
-                  sentence: 'Tout travailleur a droit au congé.',
-                  ref: 'loi-90-11#39',
-                  quote: 'congé annuel rémunéré',
-                  version_id: 2,
-                  verified: true,
-                  failed_checks: [],
-                },
-              ],
-              verification: {
-                passed: true,
-                attempt: 1,
-                failures: [],
-                checks: [
-                  { name: 'quote_in_source', passed: true, detail: 'Exact span matched', claim_index: 0 },
-                ],
-              },
-            },
-          }}
+          turn={turnProp}
+          developerMode={false}
           activeClaimMarker={1}
           onSelectClaim={vi.fn()}
           onOpenCitation={onOpenCitation}
@@ -171,9 +177,54 @@ describe('WorkbenchTabs (Card 4: Citation, Source, Proof)', () => {
     )
 
     expect(screen.getByText(/1\/1 claims verified/)).toBeInTheDocument()
-    expect(screen.getByText('quote_in_source')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Loi 90-11 · art. 39'))
-    expect(onOpenCitation).toHaveBeenCalledWith('loi-90-11#39', 2, 'congé annuel rémunéré')
+    expect(screen.getByText('Automatic checks')).toBeInTheDocument()
+    expect(screen.getByTestId('proof-checks-summary')).toHaveTextContent(
+      'All 3 automatic checks passed'
+    )
+    expect(screen.queryByText(/DETERMINISTIC VERIFIER LOG/)).not.toBeInTheDocument()
+    expect(screen.queryByText('quote_substring')).not.toBeInTheDocument()
+
+    // Click plain-language check row to expand raw check name and detail
+    fireEvent.click(screen.getByText('Quoted passage matches the official article verbatim'))
+    expect(screen.getByText('quote_substring')).toBeInTheDocument()
+    expect(screen.getByText('Exact span matched')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('Fake law · art. 39'))
+    expect(onOpenCitation).toHaveBeenCalledWith('fake-law#39', 2, 'fake quote alpha')
+
+    // Developer mode reveals the raw Q7 verifier log directly
+    rerender(
+      <LocaleProvider defaultLocale="en">
+        <PreuveTab
+          turn={turnProp}
+          developerMode={true}
+          activeClaimMarker={1}
+          onSelectClaim={vi.fn()}
+          onOpenCitation={onOpenCitation}
+        />
+      </LocaleProvider>
+    )
+    expect(screen.getByTestId('proof-developer-checks')).toBeInTheDocument()
+    expect(screen.getByText(/DETERMINISTIC VERIFIER LOG \(Q7\)/)).toBeInTheDocument()
+    expect(screen.getByText('quote_substring')).toBeInTheDocument()
+  })
+
+  it('provides EN and FR plain-language translations for every check name emitted by verifier.py', () => {
+    expect(VERIFIER_CHECK_NAMES).toEqual([
+      'ref_exists',
+      'in_force',
+      'quote_substring',
+      'numbers_grounded',
+      'sentences_mapped',
+      'newer_version_stated',
+    ])
+    for (const name of VERIFIER_CHECK_NAMES) {
+      const key = `proof.check.${name}`
+      expect(typeof enCatalog[key]).toBe('string')
+      expect(enCatalog[key].trim().length).toBeGreaterThan(5)
+      expect(typeof frCatalog[key]).toBe('string')
+      expect(frCatalog[key].trim().length).toBeGreaterThan(5)
+    }
   })
 })
 
@@ -348,5 +399,83 @@ describe('TimeMachineTab & ComparatifTab (F6.3, F3.4)', () => {
       </LocaleProvider>
     )
     expect(screen.getByText('Single version in corpus')).toBeInTheDocument()
+  })
+
+  it('wraps and truncates very long unbroken refs and version kinds in TimeMachineTab without overflow', async () => {
+    const longKind = 'consolidated_snapshot_very_long_unbroken_identifier_9876543210'
+    const longTitle = 'FakeText_VeryLongUnbrokenRefIdentifier_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    const longArticle = buildCitationView(
+      {
+        ref: 'fake-long-ref#99',
+        versions: [
+          {
+            version_id: 11,
+            article_id: 99,
+            ref: 'fake-long-ref#99',
+            ref_key: 'fake-long-ref',
+            number: '99',
+            language: 'ar',
+            content: 'مادة 99 نص طويل متصل بدون مسافات_1234567890_abcdefghijklmnopqrstuvwxyz',
+            paragraphs: ['مادة 99 نص طويل متصل بدون مسافات_1234567890_abcdefghijklmnopqrstuvwxyz'],
+            heading_path: [],
+            valid_from: null,
+            valid_to: null,
+            version_kind: longKind,
+            is_abrogated_marker: false,
+            norm_rank: 2,
+          },
+        ],
+        relations: [],
+      },
+      { text: { ref_key: 'fake-long-ref', title: longTitle, kind: 'loi', norm_rank: 2 } },
+      11,
+      ''
+    )
+
+    globalThis.fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      json: async () => ({
+        ref: 'fake-long-ref#99',
+        versions: longArticle.versions,
+        relations: [],
+        lookup: {
+          status: 'in_force',
+          article_ref: 'fake-long-ref#99',
+          as_of_date: '2026-01-01',
+          reliable: true,
+          version: longArticle.versions[0],
+        },
+      }),
+    }))
+
+    render(
+      <LocaleProvider defaultLocale="en">
+        <TimeMachineTab article={longArticle} />
+      </LocaleProvider>
+    )
+
+    const card = screen.getByTestId('tm-version-card-11')
+    expect(card.className).toContain('min-w-0')
+    expect(card.className).toContain('overflow-hidden')
+    const labelSpan = screen.getByTitle(`v1 · ${longKind}`)
+    expect(labelSpan.className).toContain('truncate')
+    expect(labelSpan.className).toContain('min-w-0')
+
+    const heading = screen.getByRole('heading', { level: 3 })
+    expect(heading.className).toContain('[overflow-wrap:anywhere]')
+    expect(heading.className).toContain('break-words')
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('مادة 99 نص طويل متصل بدون مسافات_1234567890_abcdefghijklmnopqrstuvwxyz')
+      ).toBeInTheDocument()
+    })
+    const para = screen.getByText(
+      'مادة 99 نص طويل متصل بدون مسافات_1234567890_abcdefghijklmnopqrstuvwxyz'
+    )
+    expect(para.className).toContain('[overflow-wrap:anywhere]')
+    expect(para.closest('[dir="rtl"]')).toBeTruthy()
   })
 })

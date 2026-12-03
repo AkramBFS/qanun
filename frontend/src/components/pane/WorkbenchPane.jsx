@@ -31,6 +31,7 @@ export function WorkbenchPane({
   onCompareVersions,
   comparePreset,
   turn,
+  developerMode = false,
   activeClaimMarker,
   onSelectClaimMarker,
   routeKey,
@@ -164,6 +165,7 @@ export function WorkbenchPane({
         {activeTabId === 'preuve' && (
           <PreuveTab
             turn={turn}
+            developerMode={developerMode}
             activeClaimMarker={activeClaimMarker}
             onSelectClaim={onSelectClaimMarker}
             onOpenCitation={(ref, versionId, highlightQuote) => {
@@ -196,7 +198,7 @@ export function WorkbenchPane({
         style={{
           width: fullWidth ? '58vw' : 'clamp(380px, 34vw, 520px)',
         }}
-        className="hidden xl:flex h-full border-s border-[var(--hairline)] bg-[var(--raised)] flex-col shrink-0 transition-[width] duration-200 z-20"
+        className="hidden xl:flex h-full min-h-0 overflow-clip border-s border-[var(--hairline)] bg-[var(--raised)] flex-col shrink-0 transition-[width] duration-200 z-20"
       >
         {renderContent()}
       </aside>
@@ -206,7 +208,7 @@ export function WorkbenchPane({
         <aside
           ref={overlayRef}
           aria-label={t('workbench.ariaLabel')}
-          className="h-full w-full md:w-[min(480px,100vw)] bg-[var(--raised)] border-s border-[var(--hairline)] flex flex-col shadow-xl"
+          className="h-full min-h-0 overflow-clip w-full md:w-[min(480px,100vw)] bg-[var(--raised)] border-s border-[var(--hairline)] flex flex-col shadow-xl"
         >
           {renderContent()}
         </aside>
