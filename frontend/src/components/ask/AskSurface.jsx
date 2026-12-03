@@ -575,6 +575,9 @@ export function AskSurface({
   onSelectDemoQuestion,
   onOpenPage,
   renderTurn,
+  renderPending = null,
+  transientErrorTurn = null,
+  renderTransientError = null,
   onEditUserPrompt,
   routeKey,
 }) {
@@ -628,7 +631,7 @@ export function AskSurface({
   }
 
   /* Empty state (Sec. 1.4, Sec. 4.5): Heading -> Subtitle -> Composer -> ONE quiet "Try an example" block (2x2 grid + More examples) */
-  if (activeTurns.length === 0 && !(isRunning && pendingQuestion)) {
+  if (activeTurns.length === 0 && !(isRunning && pendingQuestion) && !transientErrorTurn) {
     const primaryExamples = demoQuestions.filter((dq) => dq.primary !== false).slice(0, 4)
     const extraExamples = demoQuestions.filter((dq) => dq.primary === false)
     const handlePickExample = (dq) => {
@@ -803,8 +806,22 @@ export function AskSurface({
           )
         })}
 
+        {transientErrorTurn && renderTransientError && (
+          <article className="space-y-4 scroll-mt-6" data-testid="transient-error-turn">
+            <header className="pb-3 border-b border-[var(--hairline)] space-y-2">
+              <h2
+                dir="auto"
+                className="font-serif-law text-[22px] sm:text-[24px] leading-[31px] font-medium text-[var(--text-1)]"
+              >
+                {transientErrorTurn.user_prompt}
+              </h2>
+            </header>
+            <div>{renderTransientError(transientErrorTurn)}</div>
+          </article>
+        )}
+
         {isRunning && pendingQuestion && (
-          <article className="space-y-4 scroll-mt-6" aria-busy="true">
+          <article className="space-y-4 scroll-mt-6" aria-busy="true" data-testid="pending-turn">
             <header className="pb-3 border-b border-[var(--hairline)] space-y-2">
               <h2
                 dir="auto"
@@ -813,7 +830,7 @@ export function AskSurface({
                 {pendingQuestion}
               </h2>
             </header>
-            <LoadingState label={t('state.answeringLoading')} />
+            {renderPending ? renderPending() : <LoadingState label={t('state.answeringLoading')} />}
           </article>
         )}
       </div>

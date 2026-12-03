@@ -34,6 +34,12 @@ export function WorkLog({
   const modeLabel = questionType ? formatText(pick(questionType)) : ''
   const dateLabel = retainedDate ? formatText(pick(retainedDate)) : ''
 
+  const currentStageId = workLog.current_stage || null
+  const runningStepLabel =
+    currentStageId && t(`worklog.stepRunning.${currentStageId}`) !== `worklog.stepRunning.${currentStageId}`
+      ? t(`worklog.stepRunning.${currentStageId}`)
+      : t('worklog.working')
+
   return (
     <div
       className="mb-4"
@@ -57,10 +63,7 @@ export function WorkLog({
           {isRunning ? (
             <span className="inline-flex items-center gap-2 font-medium text-[var(--text-1)]">
               <Icon name="section" size={15} animated />
-              <span>{t('worklog.working')}</span>
-              <span className="text-[var(--text-3)] font-normal">
-                {t('worklog.workingSub')}
-              </span>
+              <span>{runningStepLabel}</span>
             </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 flex-wrap">
@@ -92,7 +95,7 @@ export function WorkLog({
       </div>
 
       {/* Expanded inline pipeline steps */}
-      {(expanded || isRunning) && (
+      {expanded && (
         <div className="mt-2 ps-3.5 border-s border-[var(--hairline)] space-y-3">
           {/* Schema language, French search query, cache, and fallback trace */}
           {workLog.language_info &&
