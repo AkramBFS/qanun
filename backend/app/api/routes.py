@@ -1,11 +1,17 @@
 """API route definitions for Jurideazor backend."""
 
+import inspect
+import json
+import queue
+import threading
+from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi import Path as FastAPIPath
+from fastapi.responses import StreamingResponse
 
 from app.api.deps import (
     get_eval_runner,
@@ -32,6 +38,7 @@ from app.api.schemas import (
     SourceSummary,
     StructuralUnitView,
 )
+from app.common.app_logging import sanitize_log_text
 from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.models import (
@@ -79,6 +86,17 @@ _PUBLIC_STAGE_DATA_KEYS = frozenset(
         "repair_attempts",
         "personal_data_warning",
         "personal_data_categories",
+        "question_language",
+        "reply_language",
+        "language_fallback",
+        "search_query",
+        "translated",
+        "translation_cached",
+        "translation_fallback",
+        "translation_fallback_reason",
+        "standalone",
+        "method",
+        "follow_up",
     }
 )
 
@@ -197,6 +215,98 @@ def _filter_stage_traces(stages: list[StageTrace], *, debug: bool) -> list[Stage
     ]
 
 
+def _detect_request_pii(body: AskRequest) -> list[str]:
+    """Detect E22 personal-data categories across the question and all history questions."""
+    categories: list[str] = list(detect_personal_data(body.question))
+    for turn in body.history:
+        categories.extend(detect_personal_data(turn.question))
+    return list(dict.fromkeys(categories))
+
+
+def _filter_stage_dict(trace: dict[str, Any], *, debug: bool) -> dict[str, Any]:
+    """Filter a serialized StageTrace dictionary to public keys unless debug=True."""
+    if debug:
+        return trace
+    raw_data = trace.get("data")
+    public_data = (
+        {k: v for k, v in raw_data.items() if k in _PUBLIC_STAGE_DATA_KEYS}
+        if isinstance(raw_data, dict)
+        else {}
+    )
+    return {**trace, "data": public_data}
+
+
+def _invoke_pipeline(pipeline: AnswerPipeline, body: AskRequest, on_event: Any) -> Answer:
+    """Invoke pipeline.run passing on_event when supported by the injected implementation."""
+    params = inspect.signature(pipeline.run).parameters
+    if "on_event" in params:
+        return pipeline.run(body, on_event=on_event)
+    return pipeline.run(body)
+
+
+def _stream_ask_events(body: AskRequest, pipeline: AnswerPipeline, pii: list[str]) -> Iterator[str]:
+    """Run pipeline in a worker thread and yield NDJSON stage and terminal events."""
+    events: queue.Queue[dict[str, Any] | None] = queue.Queue()
+
+    def _on_event(event: dict[str, Any]) -> None:
+        if event.get("type") == "stage" and isinstance(event.get("trace"), dict):
+            event = {**event, "trace": _filter_stage_dict(event["trace"], debug=body.debug)}
+        events.put(event)
+
+    def _worker() -> None:
+        try:
+            answer = _invoke_pipeline(pipeline, body, _on_event)
+            if pii:
+                answer = _attach_pii_flag(answer, pii)
+            filtered = answer.model_copy(
+                update={"stages": _filter_stage_traces(answer.stages, debug=body.debug)}
+            )
+            events.put({"type": "answer", "answer": filtered.model_dump(mode="json")})
+        except Exception as exc:
+            detail = sanitize_log_text(str(exc) or type(exc).__name__)
+            events.put({"type": "error", "detail": detail})
+        finally:
+            events.put(None)
+
+    threading.Thread(target=_worker, daemon=True).start()
+    while True:
+        item = events.get()
+        if item is None:
+            break
+        yield json.dumps(item, ensure_ascii=False) + "\n"
+
+
+# @feature F5.5  ask_question_stream - streams NDJSON stage events and final Answer
+# @tests   backend/tests/test_api_contract.py
+# @demo    make demo F=F5.5
+@router.post("/ask/stream")
+def ask_question_stream(
+    body: AskRequest,
+    pipeline: Annotated[AnswerPipeline, Depends(get_pipeline)],
+) -> StreamingResponse:
+    """Stream live Q0..Q8 stage events and final Answer as application/x-ndjson.
+
+    Known limitation: the synchronous pipeline executes in a background worker thread; if
+    the client disconnects early, the in-flight run may finish in the background.
+    Inputs: AskRequest body, injected AnswerPipeline.
+    Outputs: StreamingResponse (application/x-ndjson) with E22 PII and no-cache headers.
+    Example: POST /api/ask/stream -> NDJSON lines ending with {"type":"answer",...}
+    """
+    pii = _detect_request_pii(body)
+    headers = {
+        "X-Personal-Data-Warning": "true" if pii else "false",
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",
+    }
+    if pii:
+        headers["X-Personal-Data-Categories"] = ",".join(pii)
+    return StreamingResponse(
+        _stream_ask_events(body, pipeline, pii),
+        media_type="application/x-ndjson",
+        headers=headers,
+    )
+
+
 # @feature F5.5  ask_question - executes Q0..Q8 QA pipeline on a question request
 # @tests   backend/tests/test_api_contract.py
 # @demo    make demo F=F5.5
@@ -212,7 +322,7 @@ def ask_question(
     Outputs: Answer payload; exposes public B-002/E22 trace keys or full data when debug=True.
     Example: POST /api/ask -> 200 Answer
     """
-    pii = detect_personal_data(body.question)
+    pii = _detect_request_pii(body)
     response.headers["X-Personal-Data-Warning"] = "true" if pii else "false"
     if pii:
         response.headers["X-Personal-Data-Categories"] = ",".join(pii)

@@ -13,6 +13,41 @@ export const DEFAULT_LOCALE = 'en'
 export const LOCALE_STORAGE_KEY = 'juri_locale'
 export const EN_DATE_LOCALE = 'en-GB'
 export const FR_DATE_LOCALE = 'fr-FR'
+export const RTL_LANGUAGE_CODES = new Set(['ar', 'he', 'fa', 'ur'])
+
+// @feature F6.1  isRtlLanguage - checks whether an ISO language code uses right-to-left script
+// @tests   frontend/tests/i18n.test.js
+// @demo    npm run dev
+export function isRtlLanguage(lang) {
+  /**
+   * Return true for right-to-left language codes (Arabic, Hebrew, Persian, Urdu), else false.
+   *
+   * @param {string|null|undefined} lang - ISO-639 / BCP-47 language code.
+   * @returns {boolean} True when the language is right-to-left.
+   *
+   * Example:
+   *   isRtlLanguage('ar') // => true
+   */
+  if (!lang || typeof lang !== 'string') return false
+  const base = lang.trim().toLowerCase().split(/[-_]/)[0]
+  return RTL_LANGUAGE_CODES.has(base)
+}
+
+// @feature F6.1  textDirection - maps an ISO language code to 'rtl' or 'ltr'
+// @tests   frontend/tests/i18n.test.js
+// @demo    npm run dev
+export function textDirection(lang) {
+  /**
+   * Return 'rtl' for Arabic, Hebrew, Persian, and Urdu, and 'ltr' for all other languages.
+   *
+   * @param {string|null|undefined} lang - ISO-639 / BCP-47 language code.
+   * @returns {'rtl'|'ltr'} HTML dir attribute value.
+   *
+   * Example:
+   *   textDirection('fa') // => 'rtl'
+   */
+  return isRtlLanguage(lang) ? 'rtl' : 'ltr'
+}
 
 // @feature F6.1  formatLocaleText - applies locale-specific punctuation and guillemet spacing
 // @tests   tools/tests/test_ui_revision.py

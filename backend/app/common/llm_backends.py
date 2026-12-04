@@ -99,6 +99,8 @@ def _example_string(node: dict[str, Any]) -> str:
         return "2000-01-01"
     if fmt == "date-time":
         return "2000-01-01T00:00:00Z"
+    if str(node.get("title", "")).lower().endswith("language"):
+        return "fr"
     min_length = node.get("minLength", 0)
     return "x" * min_length if min_length > 4 else "fake"
 

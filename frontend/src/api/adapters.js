@@ -28,6 +28,18 @@ function isNewerVersionLimitation(text) {
   )
 }
 
+// @feature F5.3  VERIFIER_CHECK_NAMES - canonical Q7 check names emitted by verifier.py
+// @tests   frontend/tests/WorkbenchTabs.test.jsx
+// @demo    npm run dev
+export const VERIFIER_CHECK_NAMES = [
+  'ref_exists',
+  'in_force',
+  'quote_substring',
+  'numbers_grounded',
+  'sentences_mapped',
+  'newer_version_stated',
+]
+
 // @feature F6.5  stagesToWorkLog - adapts backend Q0..Q8 StageTrace list into WorkLog groups
 // @tests   frontend/tests/client.test.js
 // @demo    npm run dev
@@ -88,6 +100,12 @@ export function stagesToWorkLog(stages = [], answer = null) {
         }
       : null
 
+  const isNotImplementedSkip = (tr) =>
+    tr?.status === 'skipped' &&
+    String(tr?.summary || '')
+      .toLowerCase()
+      .includes('not implemented')
+
   const groups = groupDefs
     .map((g) => {
       const groupStages = g.stageIds
@@ -104,6 +122,7 @@ export function stagesToWorkLog(stages = [], answer = null) {
             feature: tr.feature,
             actor: isModelStage ? 'model' : 'code',
             status: tr.status,
+            is_unimplemented_skip: isNotImplementedSkip(tr),
             duration_ms: tr.duration_ms || 0,
             duration: formatDurationMs(tr.duration_ms || 0),
             summary: tr.summary || '',
@@ -125,9 +144,13 @@ export function stagesToWorkLog(stages = [], answer = null) {
       if (groupStages.length === 0) return null
       const executed = groupStages.filter((s) => s.status === 'ok').length
       const failed = groupStages.filter((s) => s.status === 'failed').length
+      const running = groupStages.filter((s) => s.status === 'running').length
+      const groupStatus =
+        failed > 0 ? 'failed' : running > 0 ? 'running' : executed > 0 ? 'done' : 'skipped'
       return {
         id: g.id,
         titleKey: g.titleKey,
+        status: groupStatus,
         executedCount: executed,
         failedCount: failed,
         totalCount: groupStages.length,
@@ -143,6 +166,24 @@ export function stagesToWorkLog(stages = [], answer = null) {
   const cachedCalls =
     answer?.cached_calls ?? list.reduce((acc, s) => acc + (s.cached_calls || 0), 0)
   const repairRetries = answer?.verification?.attempt > 1 ? answer.verification.attempt - 1 : 0
+  const q1Data = byStage.Q1?.data || {}
+  const q3Data = byStage.Q3?.data || {}
+  const schemaLanguage = answer?.language || null
+  const languageInfo = {
+    answer_language: schemaLanguage,
+    question_language: q1Data.question_language || q3Data.question_language || null,
+    search_query: q3Data.search_query || q3Data.query || q1Data.search_query_fr || null,
+    translated: Boolean(q3Data.translated),
+    translation_cached:
+      q3Data.translation_cached !== undefined && q3Data.translation_cached !== null
+        ? Boolean(q3Data.translation_cached)
+        : q1Data.cache_hit !== undefined && q1Data.cache_hit !== null
+          ? Boolean(q1Data.cache_hit)
+          : null,
+    translation_fallback: Boolean(q3Data.translation_fallback || q1Data.language_fallback),
+    translation_fallback_reason:
+      q3Data.translation_fallback_reason || q1Data.translation_fallback_reason || null,
+  }
 
   return {
     total_ms: totalMs,
@@ -153,7 +194,61 @@ export function stagesToWorkLog(stages = [], answer = null) {
     cached_calls: cachedCalls,
     code_steps: list.filter((s) => s.status === 'ok' && s.stage !== 'Q1' && s.stage !== 'Q6').length,
     regenerations: repairRetries,
+    language_info: languageInfo,
     groups,
+  }
+}
+
+const STAGE_FEATURES = {
+  Q0: 'F5.1',
+  Q1: 'F5.1',
+  Q2: 'F4.4',
+  Q3: 'F4.3',
+  Q4: 'F4.5',
+  Q5: 'F5.4',
+  Q6: 'F5.2',
+  Q7: 'F5.3',
+  Q8: 'F5.5',
+}
+
+// @feature F6.5  buildLiveWorkLog - builds a progressive WorkLog view model from streamed stage events
+// @tests   frontend/tests/WorkLog.test.jsx
+// @demo    npm run dev
+export function buildLiveWorkLog(completedStages = [], currentStage = null) {
+  /**
+   * Merge completed StageTrace events with an optional currently-running stage for live WorkLog rendering.
+   *
+   * @param {Array<object>} completedStages - StageTrace objects already emitted by /api/ask/stream.
+   * @param {{ stage: string, name?: string } | null} [currentStage] - Active stage_started descriptor.
+   * @returns {object} WorkLog view model with current_stage and progressive groups.
+   *
+   * Example:
+   *   buildLiveWorkLog([q0Trace], { stage: 'Q1', name: 'query_analysis' })
+   */
+  const byStage = new Map()
+  ;(Array.isArray(completedStages) ? completedStages : []).forEach((tr) => {
+    if (tr?.stage) byStage.set(tr.stage, tr)
+  })
+  if (currentStage?.stage) {
+    const existing = byStage.get(currentStage.stage)
+    byStage.set(currentStage.stage, {
+      stage: currentStage.stage,
+      name: currentStage.name || existing?.name || currentStage.stage,
+      feature: existing?.feature || STAGE_FEATURES[currentStage.stage] || 'F5.5',
+      status: 'running',
+      duration_ms: existing?.duration_ms || 0,
+      summary: existing?.summary || '',
+      data: existing?.data || {},
+      llm_calls: existing?.llm_calls || 0,
+      cached_calls: existing?.cached_calls || 0,
+    })
+  }
+  const orderedIds = ['Q0', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'Q8']
+  const merged = orderedIds.map((sid) => byStage.get(sid)).filter(Boolean)
+  const base = stagesToWorkLog(merged, null)
+  return {
+    ...base,
+    current_stage: currentStage?.stage || null,
   }
 }
 
@@ -238,6 +333,8 @@ export function answerToTurn(
     piiWarning,
     piiCategories,
     hasSuperseded,
+    follow_up: Boolean(answer?.follow_up),
+    standalone_question: answer?.standalone_question || null,
     work_log: stagesToWorkLog(answer?.stages || [], answer),
     rawAnswer: answer,
     citedByRef,

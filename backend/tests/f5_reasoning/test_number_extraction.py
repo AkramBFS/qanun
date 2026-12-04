@@ -206,3 +206,81 @@ def test_french_digits_and_arabic_wordings_agree() -> None:
 )
 def test_forms_missed_by_the_first_version(text: str, expected: list[str]) -> None:
     assert sorted(extract_numbers(text)) == sorted(expected)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("fifteen days", ["15"]),
+        ("thirty-two days", ["32"]),
+        ("two hundred and fifty dinars", ["250"]),
+        ("six hundred days", ["600"]),
+        ("two million dinars", ["2000000"]),
+        ("two days and a half", ["2.5"]),
+        ("a half-day leave", ["0.5"]),
+        ("half the salary", ["word:moitié"]),
+        ("one third of wages", ["1", "word:tiers"]),
+        ("a quarter of the wage", ["word:quart"]),
+        ("first month", ["1"]),
+        ("fifth day", ["5"]),
+        ("no one is exempt", []),
+        ("once a year", []),
+        ("June 15, 1995", ["date:1995-06-15"]),
+        ("15th August 1995", ["date:1995-08-15"]),
+        ("June 1995", ["date:1995-06"]),
+        ("quince días", ["15"]),
+        ("treinta días", ["30"]),
+        ("treinta y un días", ["31"]),
+        ("doscientos cincuenta dinares", ["250"]),
+        ("un millón de dinares", ["1000000"]),
+        ("dos días y medio", ["2.5"]),
+        ("la mitad del salario", ["word:moitié"]),
+        ("un tercio del salario", ["word:tiers"]),
+        ("un cuarto del salario", ["word:quart"]),
+        ("el doble", ["word:double"]),
+        ("once días", ["11"]),
+        ("un trabajador", []),
+        ("15 de junio de 1995", ["date:1995-06-15"]),
+        ("junio de 1995", ["date:1995-06"]),
+    ],
+)
+def test_english_and_spanish_numbers_and_dates(text: str, expected: list[str]) -> None:
+    assert sorted(extract_numbers(text)) == sorted(expected)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Workers aged 16 may work", ["16"]),
+        ("Workers under 16 may not work", ["16"]),
+        ("Article 15 may apply", ["15"]),
+        ("15 May", ["date:05-15"]),
+        ("15 may", ["date:05-15"]),
+        ("15th may work", ["date:05-15"]),
+        ("before 15 may workers rest", ["date:05-15"]),
+        ("on the 15 may holiday", ["date:05-15"]),
+        ("between 10 and 15 may", ["10", "date:05-15"]),
+        ("15 May is a holiday", ["date:05-15"]),
+        ("15 may, workers rest", ["date:05-15"]),
+        ("15 may 1995 applies", ["date:1995-05-15"]),
+        ("the rule starts 15 may every year", ["date:05-15"]),
+        ("10/15 may work", ["10", "date:05-15"]),
+        ("15 June applies", ["date:06-15"]),
+        ("le 15 mai prochain", ["date:05-15"]),
+        ("May 15 applies", ["date:05-15"]),
+        ("at least one parent", ["1"]),
+        ("at least one month", ["1"]),
+        ("at least one calendar month", ["1"]),
+        ("at least one third", ["1", "word:tiers"]),
+        ("at least one hundred days", ["100"]),
+        ("one may resign", []),
+        ("one token", ["1"]),
+    ],
+)
+def test_english_may_and_one(text: str, expected: list[str]) -> None:
+    assert sorted(extract_numbers(text)) == sorted(expected)
+
+
+@pytest.mark.parametrize("word", ["on", "by", "the", "from", "since", "until", "before", "after"])
+def test_may_after_a_date_word_stays_a_month(word: str) -> None:
+    assert extract_numbers(f"{word} 15 may work") == ["date:05-15"]
