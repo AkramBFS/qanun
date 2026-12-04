@@ -779,6 +779,208 @@ def insert_article_in_order(conn: sqlite3.Connection, legal_text_id: int, number
     )
 
 
+# @feature F3.2  update_legal_text_from_source - hydrates stub legal_text metadata
+# @tests   backend/tests/f3_versions/test_ord_97_03_loader.py
+# @demo    make demo F=F3.2
+def update_legal_text_from_source(
+    conn: sqlite3.Connection,
+    *,
+    text_id: int,
+    source_document_id: int,
+    date_signed: str,
+    title: str,
+    preamble: str,
+    closing: str,
+    notes: str,
+    page_start: int,
+    page_end: int,
+) -> None:
+    """Update a legal_text row with verified source_document provenance and metadata.
+
+    Inputs: open SQLite connection, legal_text id, source_document_id, dates, texts, pages.
+    Outputs: None. Caller commits transaction.
+    Example: update_legal_text_from_source(conn, text_id=7, source_document_id=18, ...)
+    """
+    _validate_date(date_signed, "date_signed")
+    conn.execute(
+        "UPDATE legal_text SET source_document_id = ?, date_signed = ?, title = ?, "
+        "is_stub = 0, preamble = ?, closing = ?, notes = ?, page_start = ?, page_end = ? "
+        "WHERE id = ?;",
+        (
+            source_document_id,
+            date_signed,
+            title,
+            preamble,
+            closing,
+            notes,
+            page_start,
+            page_end,
+            text_id,
+        ),
+    )
+
+
+# @feature F3.2  update_legal_text_notes - updates editorial notes on a legal_text row
+# @tests   backend/tests/f3_versions/test_ord_97_03_loader.py
+# @demo    make demo F=F3.2
+def update_legal_text_notes(conn: sqlite3.Connection, ref_key: str, notes: str) -> None:
+    """Update legal_text.notes for an existing ref_key. Caller commits transaction.
+
+    Inputs: open SQLite connection, ref_key slug, notes string. Outputs: None.
+    Example: update_legal_text_notes(conn, 'loi-90-11', 'Corrected snapshot notes.')
+    """
+    conn.execute("UPDATE legal_text SET notes = ? WHERE ref_key = ?;", (notes, ref_key))
+
+
+# @feature X2  update_legal_text_snapshot_not_before - sets snapshot_not_before on a legal_text row
+# @tests   backend/tests/f3_versions/test_ord_97_03_loader.py
+# @demo    make demo F=X2
+def update_legal_text_snapshot_not_before(
+    conn: sqlite3.Connection, ref_key: str, snapshot_not_before: str | None
+) -> int:
+    """Update legal_text.snapshot_not_before for an existing ref_key and return rowcount.
+
+    Inputs: open SQLite connection, ref_key slug, ISO date YYYY-MM-DD or None.
+    Outputs: integer number of rows updated. Caller commits transaction.
+    Example: update_legal_text_snapshot_not_before(conn, 'constitution-1996-extract', '1996-12-07')
+    """
+    if snapshot_not_before is not None:
+        _validate_date(snapshot_not_before, "snapshot_not_before")
+    cur = conn.execute(
+        "UPDATE legal_text SET snapshot_not_before = ? WHERE ref_key = ?;",
+        (snapshot_not_before, ref_key),
+    )
+    return int(cur.rowcount)
+
+
+# @feature F3.2  replace_article_version_source - updates a version with verified source text
+# @tests   backend/tests/f3_versions/test_ord_97_03_loader.py
+# @demo    make demo F=F3.2
+def replace_article_version_source(
+    conn: sqlite3.Connection,
+    *,
+    version_id: int,
+    introduced_by_text_id: int,
+    version_kind: str,
+    valid_from: str,
+    content: str,
+    paragraphs: Sequence[str],
+    page_start: int,
+    page_end: int,
+) -> bool:
+    """Update an article_version with verified original source wording and return hash_changed.
+
+    Inputs: open SQLite connection, version_id, provenance fields, content, paragraphs, pages.
+    Outputs: True when content_hash changed compared to the previously stored version.
+    Example: changed = replace_article_version_source(conn, version_id=29, ...)
+    """
+    _validate_date(valid_from, "valid_from")
+    row = conn.execute(
+        "SELECT content_hash FROM article_version WHERE id = ?;", (version_id,)
+    ).fetchone()
+    if row is None:
+        raise ValueError(f"unknown article_version id: {version_id}")
+    new_hash = content_hash(content)
+    changed = str(row["content_hash"]) != new_hash
+    conn.execute(
+        "UPDATE article_version SET introduced_by_text_id = ?, version_kind = ?, "
+        "valid_from = ?, content = ?, paragraphs_json = ?, content_hash = ?, "
+        "page_start = ?, page_end = ? WHERE id = ?;",
+        (
+            introduced_by_text_id,
+            version_kind,
+            valid_from,
+            content,
+            json.dumps(list(paragraphs), ensure_ascii=False),
+            new_hash,
+            page_start,
+            page_end,
+            version_id,
+        ),
+    )
+    return changed
+
+
+# @feature F3.2  reject_text_level_stub_relations - marks text-level stub relations superseded
+# @tests   backend/tests/f3_versions/test_ord_97_03_loader.py
+# @demo    make demo F=F3.2
+def reject_text_level_stub_relations(
+    conn: sqlite3.Connection,
+    *,
+    from_text_id: int,
+    to_text_id: int,
+    validated_by: str,
+    validated_at: str,
+) -> int:
+    """Mark text-level stub relations (to_article_id IS NULL) as rejected/superseded.
+
+    Inputs: connection, from_text_id, to_text_id, reviewer name, UTC ISO timestamp.
+    Outputs: count of updated rows.
+    Example: reject_text_level_stub_relations(conn, from_text_id=7, to_text_id=2, ...)
+    """
+    cur = conn.execute(
+        "UPDATE text_relation SET status = 'rejected', validated_by = ?, validated_at = ? "
+        "WHERE from_text_id = ? AND to_text_id = ? AND to_article_id IS NULL "
+        "AND relation_type = 'modifies' AND status != 'rejected';",
+        (validated_by, validated_at, from_text_id, to_text_id),
+    )
+    return int(cur.rowcount)
+
+
+# @feature F3.2  upsert_validated_article_relation - ensures one validated article relation
+# @tests   backend/tests/f3_versions/test_ord_97_03_loader.py
+# @demo    make demo F=F3.2
+def upsert_validated_article_relation(
+    conn: sqlite3.Connection,
+    *,
+    from_text_id: int,
+    to_text_id: int,
+    to_article_id: int,
+    relation_type: str,
+    effective_date: str,
+    evidence_snippet: str,
+    validated_by: str,
+    validated_at: str,
+) -> int:
+    """Return existing or newly inserted validated article-level text_relation id.
+
+    Inputs: connection, from/to text ids, target article id, type, date, evidence, reviewer.
+    Outputs: integer text_relation primary key id.
+    Example: rid = upsert_validated_article_relation(conn, from_text_id=7, ...)
+    """
+    _validate_date(effective_date, "effective_date")
+    row = conn.execute(
+        "SELECT id FROM text_relation "
+        "WHERE from_text_id = ? AND to_article_id = ? AND relation_type = ?;",
+        (from_text_id, to_article_id, relation_type),
+    ).fetchone()
+    if row is not None:
+        rid = int(row["id"])
+        conn.execute(
+            "UPDATE text_relation SET to_text_id = ?, effective_date = ?, "
+            "evidence_snippet = ?, status = 'validated', validated_by = ?, validated_at = ? "
+            "WHERE id = ?;",
+            (to_text_id, effective_date, evidence_snippet, validated_by, validated_at, rid),
+        )
+        return rid
+    cur = conn.execute(
+        "INSERT INTO text_relation (from_text_id, to_text_id, to_article_id, "
+        "relation_type, effective_date, evidence_snippet, status, validated_by, validated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, 'validated', ?, ?);",
+        (
+            from_text_id,
+            to_text_id,
+            to_article_id,
+            relation_type,
+            effective_date,
+            evidence_snippet,
+            validated_by,
+            validated_at,
+        ),
+    )
+    return int(cur.lastrowid)
+
+
 # @feature X2  count_rows - returns total row count for an allowlisted table
 # @tests   backend/tests/common/test_repository.py
 # @demo    make demo F=X2
@@ -1416,6 +1618,65 @@ def count_embeddings_by_model(conn: sqlite3.Connection) -> list[tuple[str, int, 
         "FROM article_embedding GROUP BY model, dim ORDER BY model ASC, dim ASC;"
     ).fetchall()
     return [(str(row["model"]), int(row["dim"]), int(row["cnt"])) for row in rows]
+
+
+# @feature F4.2  list_missing_embedding_version_ids - finds version ids missing embeddings
+# @tests   backend/tests/f4_retrieval/test_dense.py
+# @demo    make demo F=F4.2
+def list_missing_embedding_version_ids(
+    conn: sqlite3.Connection,
+    model: str,
+    *,
+    languages: Sequence[str] | None = None,
+) -> list[int]:
+    """Return article_version ids with no stored embedding row for model.
+
+    Inputs: open SQLite connection, embedding model name, optional languages filter.
+    Outputs: sorted list of article_version primary keys missing from article_embedding.
+    Example: list_missing_embedding_version_ids(conn, 'BAAI/bge-m3')
+    """
+    sql = (
+        "SELECT av.id FROM article_version av "
+        "JOIN article a ON a.id = av.article_id "
+        "JOIN legal_text lt ON lt.id = a.legal_text_id "
+        "LEFT JOIN source_document sd ON sd.id = lt.source_document_id "
+        "LEFT JOIN article_embedding ae "
+        "  ON ae.article_version_id = av.id AND ae.model = ? "
+        "WHERE ae.article_version_id IS NULL "
+    )
+    params: list[Any] = [model]
+    if languages:
+        placeholders = ",".join("?" for _ in languages)
+        sql += f"AND COALESCE(sd.language, 'fr') IN ({placeholders}) "
+        params.extend(languages)
+    sql += "ORDER BY av.id ASC;"
+    rows = conn.execute(sql, params).fetchall()
+    return [int(row["id"]) for row in rows]
+
+
+# @feature F4.2  delete_article_embedding_for_version - deletes embedding for one version
+# @tests   backend/tests/f3_versions/test_ord_97_03_loader.py
+# @demo    make demo F=F4.2
+def delete_article_embedding_for_version(
+    conn: sqlite3.Connection, version_id: int, model: str | None = None
+) -> int:
+    """Delete article_embedding row(s) for one article_version id. The caller commits.
+
+    Inputs: open SQLite connection, article_version id, optional model name filter.
+    Outputs: count of deleted rows.
+    Example: delete_article_embedding_for_version(conn, 29)
+    """
+    if model is not None:
+        cur = conn.execute(
+            "DELETE FROM article_embedding WHERE article_version_id = ? AND model = ?;",
+            (version_id, model),
+        )
+    else:
+        cur = conn.execute(
+            "DELETE FROM article_embedding WHERE article_version_id = ?;",
+            (version_id,),
+        )
+    return int(cur.rowcount)
 
 
 # @feature X2  save_qa_tests - writes benchmark questions into qa_test

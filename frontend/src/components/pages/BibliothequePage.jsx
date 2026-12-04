@@ -551,6 +551,11 @@ export function BibliothequePage({
                       ? (preset) => onCompareVersions(preset, activeArticleCanonicalRef)
                       : undefined
                   }
+                  onOpenArticleRef={
+                    onOpenPaneTab
+                      ? (ref) => onOpenPaneTab('citation', { ref })
+                      : undefined
+                  }
                 />
               ) : (
                 <div className="p-5">

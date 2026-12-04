@@ -14,6 +14,7 @@ import {
   formatRefKeyLabel,
   getArticleDetail,
   getArticleDiff,
+  getVersionsDiff,
   parseArticleRef,
 } from '../../api/client'
 
@@ -400,10 +401,23 @@ export function CitationTab({
   )
 }
 
+const SUPERSEDING_ARTICLE_MAP = {
+  'loi-90-11#22->ordonnance-97-03': '2',
+  'loi-90-11#23->ordonnance-97-03': '4',
+  'loi-90-11#24->ordonnance-97-03': '5',
+  'loi-90-11#25->ordonnance-97-03': '6',
+  'loi-90-11#26->ordonnance-97-03': '7',
+}
+
 // @feature F6.3  TimeMachineTab - queries GET /api/article/{ref_key}/{number}?as_of= with E10, E11, before_snapshot and replaced states
 // @tests   frontend/tests/WorkbenchTabs.test.jsx
 // @demo    npm run dev
-export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
+export function TimeMachineTab({
+  article,
+  onSwitchTab,
+  onCompareVersions,
+  onOpenArticleRef,
+}) {
   /**
    * Query the backend version lookup for a chosen observation date and show introducing text, replacement, E10, and E11 states.
    *
@@ -420,6 +434,7 @@ export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
     error: null,
   })
   const [retryTick, setRetryTick] = useState(0)
+  const [supersedingBusy, setSupersedingBusy] = useState(false)
 
   const currentKey =
     article?.refKey && article?.number && selectedDate
@@ -647,6 +662,65 @@ export function TimeMachineTab({ article, onSwitchTab, onCompareVersions }) {
               )}
             </div>
           )}
+          {lookup.abrogated_by && (onOpenArticleRef || onCompareVersions) && (() => {
+            const mappedNum =
+              SUPERSEDING_ARTICLE_MAP[
+                `${article.refKey}#${article.number}->${lookup.abrogated_by}`
+              ]
+            if (!mappedNum) return null
+            const targetRef = `${lookup.abrogated_by}#${mappedNum}`
+            const targetLabel = `${formatRefKeyLabel(lookup.abrogated_by)} · Art. ${mappedNum}`
+            const baseVer = versions[versions.length - 1]
+            const handleCompareSuperseding = async () => {
+              if (!onCompareVersions || !baseVer || supersedingBusy) return
+              setSupersedingBusy(true)
+              try {
+                const detail = await getArticleDetail(lookup.abrogated_by, mappedNum)
+                const rightVer = detail?.versions?.[detail.versions.length - 1]
+                if (rightVer) {
+                  onCompareVersions({
+                    fromVersionId: baseVer.version_id,
+                    toVersionId: rightVer.version_id,
+                    crossArticle: true,
+                    fromLabel: `${formatRefKeyLabel(article.refKey)} · Art. ${article.number}`,
+                    toLabel: targetLabel,
+                    leftVersion: baseVer,
+                    rightVersion: rightVer,
+                  })
+                }
+              } finally {
+                setSupersedingBusy(false)
+              }
+            }
+            return (
+              <div className="flex items-center gap-3 flex-wrap pt-1">
+                {onOpenArticleRef && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenArticleRef(targetRef)}
+                    className="btn-secondary h-7 px-2.5 text-[12px] cursor-pointer"
+                  >
+                    {t('workbench.timeMachine.openSuperseding', { target: targetLabel })}
+                  </button>
+                )}
+                {onCompareVersions && baseVer && (
+                  <button
+                    type="button"
+                    disabled={supersedingBusy}
+                    onClick={handleCompareSuperseding}
+                    className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline cursor-pointer disabled:opacity-50"
+                  >
+                    <Icon name="diff" size={13} />
+                    <span>
+                      {t('workbench.timeMachine.compareWithSuperseding', {
+                        target: targetLabel,
+                      })}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )
+          })()}
         </div>
       ) : lookup.status === 'before_snapshot' ? (
         <Callout
@@ -746,6 +820,11 @@ export function ComparatifTab({ article, comparePreset = null }) {
    */
   const { t } = useLocale()
   const versions = article?.versions || []
+  const isCrossArticle = Boolean(
+    comparePreset?.crossArticle &&
+      comparePreset?.fromVersionId &&
+      comparePreset?.toVersionId
+  )
   const defaultFrom =
     comparePreset?.fromVersionId ??
     (versions.length >= 2 ? versions[versions.length - 2].version_id : versions[0]?.version_id ?? null)
@@ -760,21 +839,26 @@ export function ComparatifTab({ article, comparePreset = null }) {
   const [retryTick, setRetryTick] = useState(0)
 
   const pairKey =
-    article?.refKey &&
-    article?.number &&
-    versions.length >= 2 &&
-    fromId !== null &&
-    toId !== null &&
-    fromId !== toId
-      ? `${article.refKey}#${article.number}:${fromId}->${toId}#${retryTick}`
-      : null
+    isCrossArticle
+      ? `cross:${fromId}->${toId}#${retryTick}`
+      : article?.refKey &&
+          article?.number &&
+          versions.length >= 2 &&
+          fromId !== null &&
+          toId !== null &&
+          fromId !== toId
+        ? `${article.refKey}#${article.number}:${fromId}->${toId}#${retryTick}`
+        : null
 
   useEffect(() => {
     if (!pairKey) return
     const controller = new AbortController()
-    getArticleDiff(article.refKey, article.number, fromId, toId, {
-      signal: controller.signal,
-    })
+    const req = isCrossArticle
+      ? getVersionsDiff(fromId, toId, { signal: controller.signal })
+      : getArticleDiff(article.refKey, article.number, fromId, toId, {
+          signal: controller.signal,
+        })
+    req
       .then((res) => {
         setDiffState({ pairKey, diff: res, error: null })
       })
@@ -783,9 +867,9 @@ export function ComparatifTab({ article, comparePreset = null }) {
         setDiffState({ pairKey, diff: null, error: err })
       })
     return () => controller.abort()
-  }, [pairKey, article?.refKey, article?.number, fromId, toId])
+  }, [pairKey, isCrossArticle, article?.refKey, article?.number, fromId, toId])
 
-  if (!article || versions.length === 0) {
+  if (!isCrossArticle && (!article || versions.length === 0)) {
     return (
       <div className="p-5">
         <EmptyState
@@ -797,7 +881,7 @@ export function ComparatifTab({ article, comparePreset = null }) {
     )
   }
 
-  if (versions.length < 2) {
+  if (!isCrossArticle && versions.length < 2) {
     return (
       <div className="p-5 space-y-4">
         <EmptyState
@@ -811,9 +895,12 @@ export function ComparatifTab({ article, comparePreset = null }) {
     )
   }
 
-  const leftVer = versions.find((v) => v.version_id === fromId) || versions[0]
-  const rightVer =
-    versions.find((v) => v.version_id === toId) || versions[versions.length - 1]
+  const leftVer = isCrossArticle
+    ? comparePreset?.leftVersion || versions[0]
+    : versions.find((v) => v.version_id === fromId) || versions[0]
+  const rightVer = isCrossArticle
+    ? comparePreset?.rightVersion || versions[versions.length - 1]
+    : versions.find((v) => v.version_id === toId) || versions[versions.length - 1]
   const isLoading = Boolean(pairKey && diffState.pairKey !== pairKey)
   const diffError = diffState.pairKey === pairKey ? diffState.error : null
   const diff = diffState.pairKey === pairKey ? diffState.diff : null
@@ -853,33 +940,45 @@ export function ComparatifTab({ article, comparePreset = null }) {
 
         {/* Version selectors */}
         <div className="flex items-center justify-between gap-2 flex-wrap text-[12.5px]">
-          <div className="flex items-center gap-2">
-            <select
-              aria-label={t('workbench.compare.initialVersionAria')}
-              value={fromId ?? ''}
-              onChange={(e) => setFromId(Number(e.target.value))}
-              className="h-8 px-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] font-mono-code text-[12px] text-[var(--text-1)]"
-            >
-              {versions.map((v, i) => (
-                <option key={v.version_id} value={v.version_id}>
-                  v{i + 1} · {v.valid_from || '—'}
-                </option>
-              ))}
-            </select>
-            <span className="text-[var(--text-3)]">→</span>
-            <select
-              aria-label={t('workbench.compare.comparedVersionAria')}
-              value={toId ?? ''}
-              onChange={(e) => setToId(Number(e.target.value))}
-              className="h-8 px-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] font-mono-code text-[12px] text-[var(--text-1)]"
-            >
-              {versions.map((v, i) => (
-                <option key={v.version_id} value={v.version_id}>
-                  v{i + 1} · {v.valid_from || '—'}
-                </option>
-              ))}
-            </select>
-          </div>
+          {isCrossArticle ? (
+            <div className="flex items-center gap-2 flex-wrap font-mono-code text-[12px]">
+              <span className="px-2.5 py-1 rounded-[8px] bg-[var(--rouille-wash)] text-[var(--rouille)] border border-[var(--rouille-border)]">
+                {comparePreset?.fromLabel || `v#${fromId}`}
+              </span>
+              <span className="text-[var(--text-3)]">→</span>
+              <span className="px-2.5 py-1 rounded-[8px] bg-[var(--accent-wash-subtle)] text-[var(--accent)] border border-[var(--accent-border)]">
+                {comparePreset?.toLabel || `v#${toId}`}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <select
+                aria-label={t('workbench.compare.initialVersionAria')}
+                value={fromId ?? ''}
+                onChange={(e) => setFromId(Number(e.target.value))}
+                className="h-8 px-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] font-mono-code text-[12px] text-[var(--text-1)]"
+              >
+                {versions.map((v, i) => (
+                  <option key={v.version_id} value={v.version_id}>
+                    v{i + 1} · {v.valid_from || '—'}
+                  </option>
+                ))}
+              </select>
+              <span className="text-[var(--text-3)]">→</span>
+              <select
+                aria-label={t('workbench.compare.comparedVersionAria')}
+                value={toId ?? ''}
+                onChange={(e) => setToId(Number(e.target.value))}
+                className="h-8 px-2.5 rounded-[8px] bg-[var(--sunken)] border border-[var(--hairline)] font-mono-code text-[12px] text-[var(--text-1)]"
+              >
+                {versions.map((v, i) => (
+                  <option key={v.version_id} value={v.version_id}>
+                    v{i + 1} · {v.valid_from || '—'}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {diff && (
             <span className="text-[12px] font-medium text-[var(--text-2)] tabular-nums">

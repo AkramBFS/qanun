@@ -415,6 +415,33 @@ export async function getArticleDiff(
   return data
 }
 
+// @feature F3.4  getVersionsDiff - fetches word-level diff between any two article version IDs
+// @tests   frontend/tests/client.test.js
+// @demo    npm run dev
+export async function getVersionsDiff(
+  fromVersionId,
+  toVersionId,
+  { signal } = {}
+) {
+  /**
+   * Fetch word-level diff segments between any two article version IDs (including cross-text).
+   *
+   * @param {number} fromVersionId - Initial version ID.
+   * @param {number} toVersionId - Target version ID.
+   * @param {object} [opts] - Optional { signal }.
+   * @returns {Promise<object>} VersionDiff JSON payload.
+   *
+   * Example:
+   *   await getVersionsDiff(29, 180)
+   */
+  const qs = buildQuery({
+    from_version_id: fromVersionId,
+    to_version_id: toVersionId,
+  })
+  const { data } = await requestJson(`/api/diff${qs}`, { signal })
+  return data
+}
+
 // @feature F6.4  getGraph - fetches legal text graph nodes and edges
 // @tests   frontend/tests/client.test.js
 // @demo    npm run dev

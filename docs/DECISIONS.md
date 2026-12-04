@@ -365,6 +365,17 @@ Renumbered from D-007 (duplicate number).
   3. *Validation guardrails*: Runtime loaders (`OntologyService.load_csv`) and test suites must enforce that entries with status `validated` reject unverified or empty provenance. Fixture triples that lack statutory corpus text are quarantined until authentic JORADP issues are indexed.
 - **Consequences**: Guarantees zero unverified legal claims enter the RAG expansion and graph traversal pipeline, maintaining strict auditability for oral defense.
 
+### D-036: Ordonnance n° 97-03 ingestion, Option A1 original 1990 dating of `loi-90-11` Arts. 22–26, and Option B1 cross-article diff
+- **Status**: Accepted
+- **Context**: `loi-90-11` in the database came from a WIPO Lex consolidated PDF whose preamble listed `ordonnance-97-03` (`1997-01-11`) while keeping the 1990 44-hour text in Arts. 22–26. Visual inspection of JORADP `F1997003.pdf` pp. 6–7 (JO n° 3 of `1997-01-12`) and `F1990017.pdf` p. 4 (JO n° 17 of `1990-04-25`) confirmed that `ordonnance-97-03` set a 40-hour week (Art. 2), took effect two months after publication (`1997-03-12`, Art. 9), and explicitly abrogated Arts. 22–26 of `loi-90-11` (Art. 8) rather than amending `loi-90-11` in place.
+- **Decision**:
+  1. *Verified ingestion & provenance*: Load `ordonnance-97-03` (`legal_text.id=7`, 10 articles, `valid_from='1997-03-12'`) from `data/manifests/ordonnance-97-03.verified.json` via `app/f3_versions/ord_97_03_loader.py`.
+  2. *Option A1 — original 1990 dating + abrogation*: Update `loi-90-11` Arts. 22–26 (`article_version.id` 29–33) to verified 1990 wording from `F1990017.pdf` p. 4 (`version_kind='original'`, `valid_from='1990-04-25'`), reject text-level stub `text_relation.id=5`, record 5 Akram-validated article-level `abrogates` rows (`effective_date='1997-03-12'`), and close those versions via `VersionManager.apply_relation` (`valid_to='1997-03-11'`, `abrogated_on='1997-03-12'`).
+  3. *Option B1 — cross-article comparison endpoint*: Keep `VersionManager.diff` same-article-only and add `GET /api/diff` in `app/api/routes.py` plus Time Machine / Compare UI support for following abrogated articles to their superseding `ordonnance-97-03` version.
+  4. *Constitution snapshot alignment & incremental embeddings*: Sync `constitution-1996-extract.snapshot_not_before = '1996-12-07'` in SQLite to match `data/manifests/loi90-11.manifest.json`, and add `--only-missing` (`embed_missing_versions`) in `app/f4_retrieval/dense.py` so only new/changed versions are embedded.
+  5. *DEV benchmark updates*: With Akram's approval, update DEV `Q015` (`loi-90-11#26` → `ordonnance-97-03#7`) and `Q028` (`loi-90-11#25` → `ordonnance-97-03#6`) and keep held-out untouched.
+- **Consequences**: Undated queries retrieve `ordonnance-97-03#2` (`40 heures`) while never citing abrogated `loi-90-11#22`; dated `1995-01-01` queries on weekly hours return `loi-90-11#22` (`44 heures`), whereas pre-1997 queries on un-dated consolidated articles refuse safely.
+
 ---
 
 ## Pending Decisions

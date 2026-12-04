@@ -1312,8 +1312,8 @@ function HomeWorkspace() {
                   key={libraryInitialTextRefKey || 'index'}
                   initialTextRefKey={libraryInitialTextRefKey}
                   onOpenPaneTab={handleOpenPaneTab}
-                  onCompareVersions={({ fromVersionId, toVersionId }, ref) => {
-                    setComparePreset({ fromVersionId, toVersionId })
+                  onCompareVersions={(preset, ref) => {
+                    setComparePreset(preset)
                     handleOpenPaneTab('comparatif', ref ? { ref } : {})
                   }}
                 />
@@ -1367,8 +1367,8 @@ function HomeWorkspace() {
           onOpenArticleRef={(ref, opts = {}) =>
             handleOpenPaneTab('citation', { ref, ...opts })
           }
-          onCompareVersions={({ fromVersionId, toVersionId }) => {
-            setComparePreset({ fromVersionId, toVersionId })
+          onCompareVersions={(preset) => {
+            setComparePreset(preset)
             handleOpenPaneTab('comparatif')
           }}
           comparePreset={comparePreset}

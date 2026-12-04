@@ -896,6 +896,14 @@ extra='forbid'
 | join_wrapped_lines | `(text: str) -> str` | F3.1 |  | implemented |
 | is_complete_wording | `(text: str) -> bool` | F3.1 |  | implemented |
 
+### app.f3_versions.ord_97_03_loader
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| LoadOrd9703Report | `(ord_articles_inserted: int, loi_versions_dated: int, relations_validated: int, stub_relations_rejected: int, applied_relations: int, invalidated_embeddings: int, fts_rows: int) -> None` | F3.2 |  | implemented |
+| load_ordonnance_97_03 | `(db_path: pathlib.Path, manifest_path: pathlib.Path) -> app.f3_versions.ord_97_03_loader.LoadOrd9703Report` | F3.2 |  | implemented |
+| main | `(argv: list[str] \| None = None) -> int` | F3.2 |  | implemented |
+
 ### app.f3_versions.timeline
 
 | Class or function | Signature | Feature | Owner | Status |
@@ -967,6 +975,7 @@ extra='forbid'
 | DenseRetriever.search | `(self, query: 'str', *, as_of: 'str \| None' = None, k: 'int' = 10, languages: 'tuple[CorpusLanguage, ...] \| None' = None) -> 'list[RetrievedArticle]'` | F4.2 | Lead | implemented |
 | export_articles_jsonl | `(db_path: 'Path', out_path: 'Path', *, languages: 'tuple[CorpusLanguage, ...] \| None' = None) -> 'int'` | F4.2 | Lead | implemented |
 | embed_corpus | `(db_path: 'Path', embedder: 'TextEmbedder', *, languages: 'tuple[CorpusLanguage, ...] \| None' = None, batch_size: 'int' = 8, limit: 'int \| None' = None, progress: 'Callable[[int, int], None] \| None' = None) -> 'int'` | F4.2 | Lead | implemented |
+| embed_missing_versions | `(db_path: 'Path', embedder: 'TextEmbedder', *, languages: 'tuple[CorpusLanguage, ...] \| None' = None, batch_size: 'int' = 8, limit: 'int \| None' = None, progress: 'Callable[[int, int], None] \| None' = None) -> 'int'` | F4.2 |  | implemented |
 | dump_embeddings_npz | `(db_path: 'Path', out_path: 'Path', *, model_name: 'str', max_length: 'int' = 1024) -> 'int'` | F4.2 | Lead | implemented |
 | import_embeddings_report | `(db_path: 'Path', npz_path: 'Path', *, model_name: 'str') -> 'ImportReport'` | F4.2 | Lead | implemented |
 | import_embeddings | `(db_path: 'Path', npz_path: 'Path', *, model_name: 'str') -> 'int'` | F4.2 | Lead | implemented |

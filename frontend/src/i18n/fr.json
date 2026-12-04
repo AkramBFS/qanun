@@ -783,6 +783,8 @@
   "workbench.timeMachine.compareWithToday": "Comparer avec la version actuelle →",
   "workbench.timeMachine.beforeSnapshotTitle": "ANTÉRIEUR À L'ÉTAT CONSOLIDÉ",
   "workbench.timeMachine.abrogatedBy": "Abrogé par :",
+  "workbench.timeMachine.openSuperseding": "Ouvrir {target}",
+  "workbench.timeMachine.compareWithSuperseding": "Comparer avec {target} →",
   "workbench.timeMachine.notFoundTitle": "Aucune version enregistrée à cette date",
   "workbench.timeMachine.pickDatePrompt": "Choisissez une date d'observation pour interroger la version en vigueur.",
   "workbench.timeMachine.boundaryDates": "Dates clés :",

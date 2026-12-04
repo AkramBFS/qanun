@@ -35,7 +35,7 @@
       "norm_rank": 2,
       "is_consolidated": true,
       "snapshot_not_before": "1997-01-11",
-      "notes": "Includes the effects of the amending texts listed in the page-2 header. The PDF states no consolidation date; snapshot_not_before is the latest amending date listed there."
+      "notes": "Although the WIPO Lex page-2 header lists the amending texts through ordonnance-97-03, the consolidated body kept the original 1990 44-hour wording for Articles 22-26 instead of applying ordonnance-97-03. Stage 1 loaded ordonnance-97-03 from official JORADP F1997003.pdf pp. 6-7 (data/manifests/ordonnance-97-03.verified.json), dated loi-90-11 Arts. 22-26 to 1990-04-25..1997-03-11 from F1990017.pdf p. 4, and marked them abrogated on 1997-03-12."
     }
   },
   "amended_by": [
