@@ -1,0 +1,50 @@
+# Request URL: https://www.joradp.dz/robots.txt
+# Final URL: https://www.joradp.dz/robots.txt
+# Captured UTC: 2026-12-04T22:58:19Z
+# HTTP Status: 404 Not Found
+# Response Headers:
+Content-Type: text/html
+X-Content-Type-Options: nosniff
+Strict-Transport-Security: max-age=31536000
+X-Powered-By: " "
+Content-Security-Policy: frame-ancestors 'self'
+Referrer-Policy: strict-origin-when-cross-origin
+Permission-Policy: camera=(), microphone=(), geolocation=(), fullscreen=()
+X-Permitted-Cross-Domain-Policies: none
+Expect-CT: enforce, max-age=43200
+Feature-Policy: fullscreen 'none'
+X-Frame-Options: allow-from https://www.joradp.dz
+X-XSS-Protection: 1;mode=block
+Date: Fri, 04 Dec 2026 22:55:04 GMT
+Content-Length: 1259
+
+# Response Body (first 8000 chars):
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1"/>
+<title>404 - Fichier ou répertoire introuvable.</title>
+<style type="text/css">
+<!--
+body{margin:0;font-size:.7em;font-family:Verdana, Arial, Helvetica, sans-serif;background:#EEEEEE;}
+fieldset{padding:0 15px 10px 15px;}
+h1{font-size:2.4em;margin:0;color:#FFF;}
+h2{font-size:1.7em;margin:0;color:#CC0000;}
+h3{font-size:1.2em;margin:10px 0 0 0;color:#000000;}
+#header{width:96%;margin:0 0 0 0;padding:6px 2% 6px 2%;font-family:"trebuchet MS", Verdana, sans-serif;color:#FFF;
+background-color:#555555;}
+#content{margin:0 0 0 2%;position:relative;}
+.content-container{background:#FFF;width:96%;margin-top:8px;padding:10px;position:relative;}
+-->
+</style>
+</head>
+<body>
+<div id="header"><h1>Erreur de serveur</h1></div>
+<div id="content">
+ <div class="content-container"><fieldset>
+  <h2>404 - Fichier ou répertoire introuvable.</h2>
+  <h3>La ressource que vous recherchez a peut-être été supprimée ou renommée, ou est temporairement indisponible.</h3>
+ </fieldset></div>
+</div>
+</body>
+</html>

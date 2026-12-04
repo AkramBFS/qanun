@@ -528,3 +528,25 @@ def test_cli_eval_run_list_show_compare(tmp_path: Path, capsys: pytest.CaptureFi
     finally:
         conn.close()
     assert isinstance(build_runner(db_file, offline=True), EvalRunner)
+
+
+def test_runner_skips_unverified_constitution_extract(tmp_path: Path) -> None:
+    """Questions targeting constitution-1996-extract are marked skipped and excluded from n."""
+    db_file, questions = _seed_fake_eval_db(tmp_path)
+    const_q = EvalQuestion(
+        external_id="Q-CONST-1",
+        question="Droit au travail ?",
+        language="fr",
+        level="direct",
+        split="dev",
+        expected_article_refs=["constitution-1996-extract#55"],
+    )
+    h1 = RetrievedArticle(
+        version_id=1, ref="fake-law#1", language="fr", rank=1, score=1.0, found_by=["bm25"]
+    )
+    runner = EvalRunner(db_file, {"bm25": _StaticRetriever("bm25", {"zorbax": [h1]})})
+    rep = runner.run_all(RunConfig(name="skip-const", retriever="bm25"), [questions[0], const_q])
+    by_id = {o.external_id: o for o in rep.outcomes}
+    assert by_id["Q-CONST-1"].status == "skipped"
+    assert rep.summary.n == 1
+    assert rep.summary.skipped == 1

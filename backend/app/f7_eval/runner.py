@@ -67,6 +67,16 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_VECTORS_PATH = REPO_ROOT / "data" / "embeddings" / "bge-m3.npz"
 DEFAULT_QUESTIONS_CSV = REPO_ROOT / "data" / "questions" / "test_set_v1.csv"
 _QUOTA_ERROR_TYPES = frozenset({"QuotaExhausted", "DailyBudgetExceeded", "LLMConfigError"})
+UNVERIFIED_ORIGIN_TEXTS: frozenset[str] = frozenset({"constitution-1996-extract"})
+
+
+def _is_unverified_origin_question(q: EvalQuestion) -> bool:
+    """Return True when all expected refs belong to texts marked unverified-origin."""
+    return (
+        not q.should_refuse
+        and bool(q.expected_article_refs)
+        and all(ref.split("#", 1)[0] in UNVERIFIED_ORIGIN_TEXTS for ref in q.expected_article_refs)
+    )
 
 
 class _TopKRetriever:
@@ -491,6 +501,26 @@ class EvalRunner:
         details: dict[str, dict[str, Any]] = {}
         switched_offline = False
         for q in selected_qs:
+            if _is_unverified_origin_question(q):
+                outcome = QuestionOutcome(
+                    external_id=q.external_id,
+                    status="skipped",
+                    retrieved_refs=[],
+                    rank_of_expected=None,
+                    citation_valid=None,
+                    refused=None,
+                )
+                detail = {
+                    "answer_status": "skipped",
+                    "should_refuse": q.should_refuse,
+                    "llm_calls": 0,
+                    "cached_calls": 0,
+                    "skip_reason": "unverified_origin (constitution-1996-extract)",
+                    "answer": None,
+                }
+                outcomes.append(outcome)
+                details[q.external_id] = detail
+                continue
             outcome, detail, hit_quota = self._eval_one(q, run_pipe, config)
             outcomes.append(outcome)
             details[q.external_id] = detail

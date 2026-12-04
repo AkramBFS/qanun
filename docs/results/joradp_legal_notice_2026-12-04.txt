@@ -1,0 +1,46 @@
+# Request URL: https://www.joradp.dz/HFR/Index.htm
+# Final URL: https://www.joradp.dz/HFR/Index.htm
+# Captured UTC: 2026-12-04T22:58:25Z
+# HTTP Status: 200 OK
+# Response Headers:
+Content-Type: text/html
+Last-Modified: Tue, 27 Oct 2020 13:54:56 GMT
+Accept-Ranges: bytes
+ETag: "0f87cc068acd61:0"
+X-Content-Type-Options: nosniff
+Strict-Transport-Security: max-age=31536000
+X-Powered-By: " "
+Content-Security-Policy: frame-ancestors 'self'
+Referrer-Policy: strict-origin-when-cross-origin
+Permission-Policy: camera=(), microphone=(), geolocation=(), fullscreen=()
+X-Permitted-Cross-Domain-Policies: none
+Expect-CT: enforce, max-age=43200
+Feature-Policy: fullscreen 'none'
+X-Frame-Options: allow-from https://www.joradp.dz
+X-XSS-Protection: 1;mode=block
+Date: Fri, 04 Dec 2026 22:55:11 GMT
+Content-Length: 998
+
+# Response Body (first 8000 chars):
+<html>
+ <head>
+  <title>SGG Alg&eacute;rie</title>
+  <meta name="Description" content="Journal Officiel de la R&eacute;publique Alg&eacute;rienne">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta http-equiv="Content-Language" content="fr">
+  <meta http-equiv="PRAGMA" content="NO-CACHE">
+  <link rel="SHORTCUT ICON" href="/IMG/sgg.ico">
+ </head>
+ <frameset rows="147,*,28" frameBorder="no" border="0" frameSpacing="0">
+  <frameset cols="*,0" frameBorder="no" border="0" frameSpacing="0">
+   <frame src="FTitre.htm" noResize scrolling="no">
+  </frameset>
+  <frameset cols="180,*" frameBorder="no" border="0" frameSpacing="0">
+   <frame name=FnMen src="/SCRIPTS/Jo_Con.dll/Fr" noResize scrolling="auto">
+   <frame name=FnCli src="Accueil.htm" noResize scrolling="auto">
+  </frameset>
+  <frameset frameBorder="no" border="0" frameSpacing="0">
+   <frame name=Adresse src="Adresse.htm" noResize scrolling="no">
+  </frameset>
+ </frameset>
+</html>

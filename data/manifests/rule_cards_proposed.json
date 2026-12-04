@@ -1,0 +1,45 @@
+{
+  "manifest_version": 1,
+  "status": "proposed",
+  "note": "Pending Akram approval. Never set validated=1 in data/db/jurideazor.sqlite until Akram approves each card explicitly.",
+  "rule_cards": [
+    {
+      "name": "annual_leave_monthly_accrual",
+      "article_ref": "loi-90-11#41",
+      "source_file": "data/raw/F1990017.pdf",
+      "source_page": "5 (JO p. 491; consolidated loi90-11_1990.pdf p. 10)",
+      "verbatim_sentence": "Art. 41. — Le congé rémunéré est calculé à raison de deux jours et demi par mois de travail sans que la durée globale ne puisse excéder trente jours calendaires par année de travail.",
+      "conditions": [
+        {"field": "months_worked", "op": ">=", "value": 1}
+      ],
+      "conclusion": {
+        "field": "leave_days_per_month",
+        "value": 2.5,
+        "unit": "days",
+        "note": "annual_cap_days=30"
+      },
+      "validated": false,
+      "validated_by": null,
+      "notes": "Drives deterministic paid annual leave calculation via calculator.elapsed + rate multiplication capped at 30 calendar days per year."
+    },
+    {
+      "name": "legal_weekly_hours_normal",
+      "article_ref": "ordonnance-97-03#2",
+      "source_file": "data/raw/F1997003.pdf",
+      "source_page": "7 (JO p. 7)",
+      "verbatim_sentence": "Art. 2. — La durée légale hebdomadaire du travail est fixée à quarante (40) heures dans les conditions normales de travail.",
+      "conditions": [
+        {"field": "working_conditions", "op": "==", "value": "normal"}
+      ],
+      "conclusion": {
+        "field": "legal_weekly_hours",
+        "value": 40,
+        "unit": "hours",
+        "note": "min_working_days=5"
+      },
+      "validated": false,
+      "validated_by": null,
+      "notes": "Statutory weekly working duration in normal working conditions (replaces abrogated loi-90-11#22 since 1997-03-12)."
+    }
+  ]
+}

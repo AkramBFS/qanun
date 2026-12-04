@@ -228,3 +228,15 @@ def test_compare_hybrid_reports_embedder_unavailable() -> None:
     hybrid = HybridRetriever([bm25, dense])
     run = compare._run_method("hybrid", hybrid, [_q(1, "q1?", "direct", [1])], k=5)
     assert run.status == "unavailable (embedder unavailable)"
+
+
+def test_compare_skips_unverified_constitution_extract() -> None:
+    """Verify questions targeting constitution-1996-extract are excluded from scoring."""
+    qs = [
+        _q(1, "Droit au congé ?", "direct", [10]),
+        _q(2, "Droit au travail ?", "direct", [20]),
+    ]
+    ref_map = {10: "loi-90-11#39", 20: "constitution-1996-extract#55"}
+    scorable, skipped = compare._classify_questions(qs, ref_map=ref_map)
+    assert [q["id"] for q in scorable] == [1]
+    assert skipped == [(2, "direct", "unverified_origin")]
