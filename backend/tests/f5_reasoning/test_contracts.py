@@ -4,8 +4,6 @@ from dataclasses import fields
 from pathlib import Path
 from typing import get_args
 
-import pytest
-
 from app.common.llm_backends import FakeBackend
 from app.common.llm_gateway import LLMGateway
 from app.common.models import (
@@ -15,6 +13,7 @@ from app.common.models import (
     ConfidenceDecision,
     ConfidenceSignals,
     GeneratedAnswer,
+    RuleTrace,
     StageTrace,
     VerificationReport,
 )
@@ -76,7 +75,7 @@ def test_analyzer_generator_verifier_contracts(tmp_path: Path) -> None:
 
 
 def test_rules_and_calculator_contracts(tmp_path: Path) -> None:
-    """Verify RuleEngine, load_rule_cards and calculator signatures and Moundji stubs."""
+    """Verify RuleEngine, load_rule_cards and calculator contracts."""
     assert_params(RuleEngine.forward_chain, ["facts", "rules"])
     assert_params(load_rule_cards, ["db_path", "article_version_ids", "validated_only"])
     assert_params(elapsed, ["start", "end"])
@@ -84,15 +83,13 @@ def test_rules_and_calculator_contracts(tmp_path: Path) -> None:
     assert_params(seniority_months, ["start", "end"])
 
     eng = RuleEngine()
-    for call in (
-        lambda: eng.forward_chain({}, []),
-        lambda: load_rule_cards(tmp_path / "db.sqlite", [1]),
-        lambda: elapsed("2020-01-01", "2021-01-01"),
-        lambda: add_period("2020-01-01", 1, "day"),
-        lambda: seniority_months("2020-01-01", "2021-01-01"),
-    ):
-        with pytest.raises(NotImplementedError, match="Moundji"):
-            call()
+    trace = eng.forward_chain({}, [])
+    assert isinstance(trace, RuleTrace)
+    assert load_rule_cards(tmp_path / "absent.sqlite", [1]) == []
+
+    assert elapsed("2020-01-01", "2021-01-01").years == 1
+    assert add_period("2020-01-01", 1, "day") == "2020-01-02"
+    assert seniority_months("2020-01-01", "2021-01-01") == 12
 
 
 def test_confidence_and_composer_contracts() -> None:
