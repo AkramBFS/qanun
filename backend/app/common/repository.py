@@ -2400,3 +2400,176 @@ def fetch_text_relations_for_text(
         _RELATION_FOR_TEXT_SQL, (legal_text_id, legal_text_id, legal_text_id)
     ).fetchall()
     return _relation_rows_to_views(rows)
+
+
+# @feature X2  upsert_concept - inserts or updates an ontology concept row by label_fr
+# @tests   backend/tests/f2_structure/test_ontology_tagger.py
+# @demo    make demo F=F2.5
+def upsert_concept(
+    conn: sqlite3.Connection,
+    *,
+    label_fr: str,
+    parent_id: int | None = None,
+    label_ar: str | None = None,
+    concept_id: int | None = None,
+) -> int:
+    """Insert or update a concept row keyed by label_fr and return its id.
+
+    Inputs: open connection, label_fr, optional parent_id, label_ar, preferred concept_id.
+    Outputs: integer concept primary key.
+    Example: cid = upsert_concept(conn, label_fr="conge annuel", parent_id=1)
+    """
+    existing = conn.execute(
+        "SELECT id FROM concept WHERE label_fr = ?;",
+        (label_fr,),
+    ).fetchone()
+    if existing is not None:
+        cid = int(existing["id"])
+        conn.execute(
+            "UPDATE concept SET parent_id = ?, label_ar = COALESCE(?, label_ar) WHERE id = ?;",
+            (parent_id, label_ar, cid),
+        )
+        return cid
+    if concept_id is not None:
+        id_taken = conn.execute("SELECT 1 FROM concept WHERE id = ?;", (concept_id,)).fetchone()
+        if id_taken is None:
+            conn.execute(
+                "INSERT INTO concept (id, parent_id, label_fr, label_ar) VALUES (?, ?, ?, ?);",
+                (concept_id, parent_id, label_fr, label_ar),
+            )
+            return concept_id
+    cur = conn.execute(
+        "INSERT INTO concept (parent_id, label_fr, label_ar) VALUES (?, ?, ?);",
+        (parent_id, label_fr, label_ar),
+    )
+    if cur.lastrowid is None:
+        raise RuntimeError(f"failed to insert concept {label_fr!r}")
+    return int(cur.lastrowid)
+
+
+# @feature X2  insert_concept_synonym - idempotently inserts a concept synonym term
+# @tests   backend/tests/f2_structure/test_ontology_tagger.py
+# @demo    make demo F=F2.5
+def insert_concept_synonym(conn: sqlite3.Connection, *, concept_id: int, term: str) -> None:
+    """Insert a synonym term for concept_id if not already present.
+
+    Inputs: open connection, concept_id primary key, synonym term string.
+    Outputs: None.
+    Example: insert_concept_synonym(conn, concept_id=20, term="conge paye")
+    """
+    conn.execute(
+        "INSERT OR IGNORE INTO concept_synonym (concept_id, term) VALUES (?, ?);",
+        (concept_id, term),
+    )
+
+
+# @feature X2  list_concepts_with_synonyms - fetches all concepts and their synonyms
+# @tests   backend/tests/f2_structure/test_ontology_tagger.py
+# @demo    make demo F=F2.5
+def list_concepts_with_synonyms(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Return every concept row with its ordered list of synonym terms.
+
+    Inputs: open SQLite connection.
+    Outputs: list of dicts with id, parent_id, label_fr, label_ar, and synonyms.
+    Example: concepts = list_concepts_with_synonyms(conn)
+    """
+    rows = conn.execute(
+        "SELECT id, parent_id, label_fr, label_ar FROM concept ORDER BY id ASC;"
+    ).fetchall()
+    syn_rows = conn.execute(
+        "SELECT concept_id, term FROM concept_synonym ORDER BY id ASC;"
+    ).fetchall()
+    syns_by_id: dict[int, list[str]] = {}
+    for srow in syn_rows:
+        syns_by_id.setdefault(int(srow["concept_id"]), []).append(str(srow["term"]))
+    return [
+        {
+            "id": int(r["id"]),
+            "parent_id": int(r["parent_id"]) if r["parent_id"] is not None else None,
+            "label_fr": str(r["label_fr"]),
+            "label_ar": str(r["label_ar"]) if r["label_ar"] is not None else None,
+            "synonyms": syns_by_id.get(int(r["id"]), []),
+        }
+        for r in rows
+    ]
+
+
+# @feature X2  list_articles_for_tagging - lists article ids eligible for ontology tagging
+# @tests   backend/tests/f2_structure/test_ontology_tagger.py
+# @demo    make demo F=F2.5
+def list_articles_for_tagging(conn: sqlite3.Connection, *, only_untagged: bool = True) -> list[int]:
+    """List article primary keys ordered deterministically for concept tagging.
+
+    Inputs: open connection and only_untagged flag.
+    Outputs: sorted list of article ids.
+    Example: ids = list_articles_for_tagging(conn, only_untagged=True)
+    """
+    if only_untagged:
+        rows = conn.execute(
+            "SELECT a.id FROM article a "
+            "WHERE NOT EXISTS ("
+            "  SELECT 1 FROM article_concept ac WHERE ac.article_id = a.id"
+            ") "
+            "ORDER BY a.id ASC;"
+        ).fetchall()
+    else:
+        rows = conn.execute("SELECT id FROM article ORDER BY id ASC;").fetchall()
+    return [int(r["id"]) for r in rows]
+
+
+# @feature X2  fetch_article_tagging_text - fetches heading path and latest content for an article
+# @tests   backend/tests/f2_structure/test_ontology_tagger.py
+# @demo    make demo F=F2.5
+def fetch_article_tagging_text(conn: sqlite3.Connection, article_id: int) -> str | None:
+    """Fetch combined structural headings and latest version body for article tagging.
+
+    Inputs: open connection and article_id primary key.
+    Outputs: combined text string or None if article or versions do not exist.
+    Example: text = fetch_article_tagging_text(conn, 42)
+    """
+    row = conn.execute(
+        "SELECT a.unit_id, av.content "
+        "FROM article a "
+        "JOIN article_version av ON av.article_id = a.id "
+        "WHERE a.id = ? "
+        "ORDER BY (av.valid_to IS NULL) DESC, COALESCE(av.valid_from, '') DESC, av.id DESC "
+        "LIMIT 1;",
+        (article_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    headings = _fetch_heading_path(
+        conn, int(row["unit_id"]) if row["unit_id"] is not None else None
+    )
+    parts = [*headings, str(row["content"])]
+    return " ".join(p for p in parts if p)
+
+
+# @feature X2  replace_article_concepts - stores unvalidated concept tags for an article
+# @tests   backend/tests/f2_structure/test_ontology_tagger.py
+# @demo    make demo F=F2.5
+def replace_article_concepts(
+    conn: sqlite3.Connection,
+    *,
+    article_id: int,
+    concept_ids: Sequence[int],
+    source: str = "manual",
+) -> None:
+    """Replace unvalidated concept tags on article_id while preserving validated rows.
+
+    Inputs: open connection, article_id, sequence of concept_ids, and source ('manual'|'llm').
+    Outputs: None. Always inserts with validated=0.
+    Example: replace_article_concepts(conn, article_id=42, concept_ids=[1, 20], source="manual")
+    """
+    if source not in ("llm", "manual"):
+        raise ValueError(f"invalid article_concept source: {source!r}")
+    conn.execute(
+        "DELETE FROM article_concept WHERE article_id = ? AND validated = 0;",
+        (article_id,),
+    )
+    for cid in concept_ids:
+        conn.execute(
+            "INSERT OR IGNORE INTO article_concept (article_id, concept_id, source, validated) "
+            "VALUES (?, ?, ?, 0);",
+            (article_id, cid, source),
+        )

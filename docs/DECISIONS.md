@@ -376,6 +376,16 @@ Renumbered from D-007 (duplicate number).
   5. *DEV benchmark updates*: With Akram's approval, update DEV `Q015` (`loi-90-11#26` → `ordonnance-97-03#7`) and `Q028` (`loi-90-11#25` → `ordonnance-97-03#6`) and keep held-out untouched.
 - **Consequences**: Undated queries retrieve `ordonnance-97-03#2` (`40 heures`) while never citing abrogated `loi-90-11#22`; dated `1995-01-01` queries on weekly hours return `loi-90-11#22` (`44 heures`), whereas pre-1997 queries on un-dated consolidated articles refuse safely.
 
+### D-037: Minimal ontology population (F2.5), live Law Graph export (F4.5), and unvalidated 10-triple review queue
+- **Status**: Accepted
+- **Context**: Stage 2 required populating SQLite `concept`, `concept_synonym`, and `article_concept` from the sanitized ontology (`data/ontology/concepts_fr.csv`, guarded against held-out leakage by `D-035`), enabling `GET /api/graph` on real SQLite data with at most six relation types, preparing 10 sourced French relation triples for Akram's one-by-one review, and measuring retrieval with/without ontology and graph expansion on combined/dated DEV questions.
+- **Decision**:
+  1. *Implement `OntologyTagger` (`F2.5`)*: Persist SQLite concepts/synonyms idempotently via `upsert_concept` / `insert_concept_synonym` in `repository.py`, tag corpus articles deterministically by normalized word-boundary matching with `source='manual'` and `validated=0` (never auto-validating), keeping `data/ontology/concepts_fr.csv` and `heldout_excluded_terms.txt` strictly unchanged.
+  2. *Activate `GraphService.export` (`F4.5`)*: Wire `GraphService.export` to `_export_graph` (deduplicating identical `GraphEdge` rows across multi-article relations) so `GET /api/graph` returns HTTP 200 `GraphData`, and align `GraphePage.jsx` `ALL_RELATION_TYPES` to the 5 SQLite schema relation types (`modifies`, `abrogates`, `completes`, `applies`, `cites`; `<= 6`), removing `/api/graph` from `EXPECTED_501_PATHS` in `tools/smoke.py`.
+  3. *Quarantined 10-triple review file*: Record 10 visually verified triples from official French JORADP PDFs (`F1990017.pdf`, `F1991068.pdf`, `F1994020.pdf`, `F1996043.pdf`, `F1997003.pdf`) in `docs/results/graph_triples_review.md` as `proposed` (unvalidated) until Akram confirms them individually.
+  4. *Honest 0-gain retrieval comparison*: Document in `docs/results/ontology_graph_retrieval_dev.md` that on the 5 `combined`/`dated` DEV questions (`Q008`, `Q010`, `Q012`, `Q016`, `Q018`, `k=10`), ontology and graph expansion yield `0.000` delta (`Hit@1=0.600`, `MRR=0.600`) because `Q008`/`Q010`/`Q012` already hit rank 1 and `Q016`/`Q018` target un-dated consolidated articles while amending texts remain `is_stub=1`.
+- **Consequences**: `Law graph` renders real SQLite nodes/edges with 5 relation filters, 141 articles carry 283 unvalidated concept links without held-out leakage, and all Stage 2 claims are backed by immutable repo evidence.
+
 ---
 
 ## Pending Decisions

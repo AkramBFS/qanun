@@ -291,7 +291,7 @@ def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
     app = create_app()
     tc = TestClient(app)
     try:
-        assert tc.get("/api/graph").status_code == 501
+        assert tc.get("/api/graph").status_code == 200
         assert tc.get("/api/graph", params={"as_of": "not-a-date"}).status_code == 422
         assert tc.get("/api/graph", params={"ref_key": "BAD_KEY"}).status_code == 422
 

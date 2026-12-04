@@ -284,18 +284,24 @@ def _init_fake_export_corpus(db_path: Path) -> None:
 
 
 def test_export_resolves_all_nodes_without_dangling_stubs(tmp_path: Path) -> None:
-    """GraphService._export_graph guarantees all edge endpoints exist in nodes on fake toy data."""
+    """GraphService.export guarantees all edge endpoints exist in nodes and deduplicates edges."""
     db_file = tmp_path / "graph_fake.sqlite"
     _init_fake_export_corpus(db_file)
 
     service = GraphService(db_file)
-    graph_data = service._export_graph()
+    graph_data = service.export()
 
     node_ids = {n.id for n in graph_data.nodes}
     assert {"loi-fake-01", "loi-fake-02", "decret-fake-03"}.issubset(node_ids)
     for edge in graph_data.edges:
         assert edge.source in node_ids, f"Dangling edge source {edge.source}"
         assert edge.target in node_ids, f"Dangling edge target {edge.target}"
+    assert len(graph_data.edges) == 2
+
+    # Scoped and as_of exports work deterministically
+    pre_decree = service.export(ref_key="loi-fake-01", as_of="2001-06-01")
+    assert len(pre_decree.edges) == 1
+    assert pre_decree.edges[0].source == "loi-fake-02"
 
 
 def test_export_triples_returns_sourced_legal_sentences(tmp_path: Path) -> None:
