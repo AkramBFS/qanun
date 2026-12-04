@@ -28,19 +28,21 @@ LANGUAGES: tuple[str, ...] = ("fr", "ar")
 
 
 def _lang_level_table(questions: Sequence[EvalQuestion]) -> list[str]:
-    """Render Language x Level counts table."""
+    """Render Language x Level counts table for all languages present."""
     counts = Counter((q.language, q.level) for q in questions)
+    extra = sorted({q.language for q in questions} - set(LANGUAGES))
+    langs = (*LANGUAGES, *extra)
     lines = [
         "## Language x Level",
         "",
         "| Language | " + " | ".join(LEVELS) + " | Total |",
         "| --- | " + " | ".join("---:" for _ in LEVELS) + " | ---: |",
     ]
-    for lang in LANGUAGES:
+    for lang in langs:
         row = [str(counts[(lang, lvl)]) for lvl in LEVELS]
         total = sum(counts[(lang, lvl)] for lvl in LEVELS)
         lines.append(f"| {lang} | " + " | ".join(row) + f" | {total} |")
-    totals = [str(sum(counts[(lang, lvl)] for lang in LANGUAGES)) for lvl in LEVELS]
+    totals = [str(sum(counts[(lang, lvl)] for lang in langs)) for lvl in LEVELS]
     lines.append("| Total | " + " | ".join(totals) + f" | {len(questions)} |")
     return lines
 

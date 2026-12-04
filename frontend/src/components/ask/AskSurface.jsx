@@ -292,6 +292,7 @@ export function Composer({
         <textarea
           ref={textareaRef}
           rows={2}
+          dir="auto"
           disabled={disabled}
           value={value}
           onChange={handleTextChange}
@@ -574,6 +575,9 @@ export function AskSurface({
   onSelectDemoQuestion,
   onOpenPage,
   renderTurn,
+  renderPending = null,
+  transientErrorTurn = null,
+  renderTransientError = null,
   onEditUserPrompt,
   routeKey,
 }) {
@@ -627,7 +631,7 @@ export function AskSurface({
   }
 
   /* Empty state (Sec. 1.4, Sec. 4.5): Heading -> Subtitle -> Composer -> ONE quiet "Try an example" block (2x2 grid + More examples) */
-  if (activeTurns.length === 0 && !(isRunning && pendingQuestion)) {
+  if (activeTurns.length === 0 && !(isRunning && pendingQuestion) && !transientErrorTurn) {
     const primaryExamples = demoQuestions.filter((dq) => dq.primary !== false).slice(0, 4)
     const extraExamples = demoQuestions.filter((dq) => dq.primary === false)
     const handlePickExample = (dq) => {
@@ -754,7 +758,10 @@ export function AskSurface({
             >
               {/* Plain heading-weight question block at top of run (Sec. 6.1) */}
               <header className="group/user pb-3 border-b border-[var(--hairline)] space-y-2">
-                <h2 className="font-serif-law text-[22px] sm:text-[24px] leading-[31px] font-medium text-[var(--text-1)]">
+                <h2
+                  dir="auto"
+                  className="font-serif-law text-[22px] sm:text-[24px] leading-[31px] font-medium text-[var(--text-1)]"
+                >
                   {promptText}
                 </h2>
 
@@ -799,14 +806,31 @@ export function AskSurface({
           )
         })}
 
-        {isRunning && pendingQuestion && (
-          <article className="space-y-4 scroll-mt-6" aria-busy="true">
+        {transientErrorTurn && renderTransientError && (
+          <article className="space-y-4 scroll-mt-6" data-testid="transient-error-turn">
             <header className="pb-3 border-b border-[var(--hairline)] space-y-2">
-              <h2 className="font-serif-law text-[22px] sm:text-[24px] leading-[31px] font-medium text-[var(--text-1)]">
+              <h2
+                dir="auto"
+                className="font-serif-law text-[22px] sm:text-[24px] leading-[31px] font-medium text-[var(--text-1)]"
+              >
+                {transientErrorTurn.user_prompt}
+              </h2>
+            </header>
+            <div>{renderTransientError(transientErrorTurn)}</div>
+          </article>
+        )}
+
+        {isRunning && pendingQuestion && (
+          <article className="space-y-4 scroll-mt-6" aria-busy="true" data-testid="pending-turn">
+            <header className="pb-3 border-b border-[var(--hairline)] space-y-2">
+              <h2
+                dir="auto"
+                className="font-serif-law text-[22px] sm:text-[24px] leading-[31px] font-medium text-[var(--text-1)]"
+              >
                 {pendingQuestion}
               </h2>
             </header>
-            <LoadingState label={t('state.answeringLoading')} />
+            {renderPending ? renderPending() : <LoadingState label={t('state.answeringLoading')} />}
           </article>
         )}
       </div>

@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import {
   ApiError,
   askQuestion,
+  askQuestionStream,
   formatRefKeyLabel,
   getArticleDetail,
   getArticleDiff,
@@ -292,5 +293,72 @@ describe('Contract adapters', () => {
     expect(cmp.compatible).toBe(true)
     expect(cmp.deltas.find((d) => d.key === 'hit_at_1').delta).toBeCloseTo(0.3)
     expect(cmp.changes[0].trend).toBe('improved')
+  })
+
+  it('streams NDJSON stage events from /api/ask/stream and falls back silently on 404', async () => {
+    const encoder = new TextEncoder()
+    const ndjson = [
+      JSON.stringify({ type: 'stage_started', stage: 'Q0', name: 'normalize' }),
+      JSON.stringify({
+        type: 'stage',
+        trace: { stage: 'Q0', name: 'normalize', feature: 'F5.1', status: 'ok', duration_ms: 1, summary: 'ok', data: {} },
+      }),
+      JSON.stringify({
+        type: 'answer',
+        answer: {
+          question: 'Fake stream?',
+          language: 'en',
+          status: 'answered',
+          confidence: 'high',
+          short_answer: 'Streamed reply.',
+          stages: [],
+        },
+      }),
+    ].join('\n') + '\n'
+
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(ndjson))
+            controller.close()
+          },
+        }),
+        {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/x-ndjson',
+            'X-Personal-Data-Warning': 'false',
+          },
+        }
+      )
+    )
+
+    const seen = []
+    const res = await askQuestionStream(
+      { question: 'Fake stream?', history: [], conversation_id: 'conv-1' },
+      { onEvent: (ev) => seen.push(ev.type) }
+    )
+    expect(seen).toEqual(['stage_started', 'stage'])
+    expect(res.answer.short_answer).toBe('Streamed reply.')
+
+    // Silent fallback to /api/ask when /api/ask/stream returns 404
+    const fallbackFetch = vi.fn(async (url) => {
+      if (url === '/api/ask/stream') {
+        return new Response('Not Found', { status: 404 })
+      }
+      return jsonResponse({
+        question: 'Fallback?',
+        language: 'en',
+        status: 'answered',
+        confidence: 'high',
+        short_answer: 'From /api/ask',
+        stages: [],
+      })
+    })
+    globalThis.fetch = fallbackFetch
+    const fb = await askQuestionStream({ question: 'Fallback?' })
+    expect(fb.answer.short_answer).toBe('From /api/ask')
+    expect(fallbackFetch.mock.calls.map((c) => c[0])).toEqual(['/api/ask/stream', '/api/ask'])
   })
 })

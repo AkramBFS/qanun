@@ -8,7 +8,12 @@ import pytest
 from app.common.db import connect
 from app.common.migrate import db_init
 from app.common.models import ArticleVersionView, Claim, GeneratedAnswer, VerificationReport
-from app.common.repository import insert_article, insert_article_version, insert_legal_text
+from app.common.repository import (
+    insert_article,
+    insert_article_version,
+    insert_legal_text,
+    llm_cache_put,
+)
 from app.f5_reasoning.verifier import (
     NEWER_VERSION_NOTICES,
     CitationVerifier,
@@ -557,3 +562,97 @@ def test_invented_quantity_in_any_form_fails(quantity: str) -> None:
 def test_empty_quote_fails_even_against_an_article_without_words() -> None:
     report = _verify([_claim(quote=".")], [_view(content=".")])
     assert "claim 0: empty quote for fake-law#1" in report.failures
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "The employee receives 4 blue tokens.",
+        "The employee receives four blue tokens.",
+        "The probation period lasts thirty days.",
+        "Since June 1995, the rule applies.",
+        "The worker receives half of the bonus.",
+        "El trabajador recibe 4 fichas azules.",
+        "El trabajador recibe cuatro fichas azules.",
+        "El período de prueba dura treinta días.",
+        "Desde junio de 1995, la norma se aplica.",
+        "El trabajador recibe la mitad del bono.",
+    ],
+)
+def test_invented_numbers_in_english_and_spanish_are_caught(sentence: str) -> None:
+    report = _say(sentence, TEXT)
+    assert not _check(report, "numbers_grounded")
+    assert not report.passed
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "Under articles 1 and 2 of law 90-11, the rule applies.",
+        "Under article first, the rule applies.",
+        "Según los artículos 1 y 2 de la ley 90-11, la norma se aplica.",
+        "Según el artículo primero, la norma se aplica.",
+    ],
+)
+def test_multilingual_article_citations_are_allowed(sentence: str) -> None:
+    views = [
+        _view("fake-law-90-11#1", "Le salarié reçoit trois jetons bleus."),
+        _view("fake-law-90-11#2", "Texte beta fictif complet.", version_id=3, article_id=2),
+    ]
+    claims = [Claim(sentence=sentence, ref=view.ref, quote=view.content) for view in views]
+    assert _verify(claims, views, short_answer=sentence).passed
+
+
+def test_cjk_sentence_splitting() -> None:
+    claim = Claim(sentence="规则适用。条款有效。", ref="fake-law#1", quote=QUOTE)
+    assert _verify([claim], [_view()], short_answer="规则适用。", explanation="条款有效。").passed
+    bad = _verify([claim], [_view()], short_answer="规则适用。", explanation="未映射句子。")
+    assert not _check(bad, "sentences_mapped")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Le salarié fictif perd tous ses droits.",
+        "Existe una versión más reciente de un artículo citado.",
+    ],
+)
+@pytest.mark.parametrize("newer_exists", [True, False])
+def test_model_text_in_the_cache_is_never_a_trusted_notice(
+    fake_db: Path, text: str, newer_exists: bool
+) -> None:
+    """A sentence written by the model needs a claim, even when the cache calls it a notice."""
+    conn = connect(fake_db)
+    llm_cache_put(
+        conn,
+        cache_key="fake-key",
+        model="fake-model",
+        prompt_hash="h",
+        response=f'{{"newer_version_notice": "{text}"}}',
+        tokens_in=1,
+        tokens_out=1,
+    )
+    conn.commit()
+    conn.close()
+    if newer_exists:
+        _set_dates(fake_db, 2, "2025-01-02")
+    report = _verify([_claim()], [_view()], explanation=text)
+    assert not _check(report, "sentences_mapped")
+    assert _check(report, "newer_version_stated") is not newer_exists
+
+
+@pytest.mark.parametrize("notice", NEWER_VERSION_NOTICES.values())
+def test_every_handwritten_notice_is_accepted(fake_db: Path, notice: str) -> None:
+    _set_dates(fake_db, 2, "2025-01-02")
+    assert _verify([_claim()], [_view()], explanation=notice).passed
+
+
+def test_english_modal_may_is_not_a_date() -> None:
+    assert _say("Workers aged 16 may work.", "L'âge fictif est de 16 ans.").passed
+    wrong = _say("Workers aged 17 may work.", "L'âge fictif est de 16 ans.")
+    assert not _check(wrong, "numbers_grounded")
+
+
+def test_invented_date_in_may_is_still_caught() -> None:
+    report = _say("The rule ends on 15 May each year.", "Le délai fictif est de 15 jours.")
+    assert not _check(report, "numbers_grounded")

@@ -173,9 +173,10 @@ def test_pipeline_stages_deps_and_stubs(tmp_path: Path) -> None:
         "composer",
         "scorer",
         "rule_engine",
+        "condenser",
     ]
     assert_params(AnswerPipeline.__init__, ["deps"])
-    assert_params(AnswerPipeline.run, ["request", "today"])
+    assert_params(AnswerPipeline.run, ["request", "today", "on_event"])
     assert_params(build_pipeline, ["settings"])
     pipe = AnswerPipeline(_fake_deps(tmp_path))
     ans = pipe.run(AskRequest(question="question test"))

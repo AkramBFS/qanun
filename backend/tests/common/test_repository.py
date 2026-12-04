@@ -32,6 +32,7 @@ from app.common.repository import (
     insert_source_document,
     insert_structural_unit,
     insert_text_relation,
+    list_corpus_languages,
     list_qa_runs,
     list_qa_tests,
     list_version_ids,
@@ -1337,3 +1338,78 @@ def test_inspect_db_health_states(tmp_path: Path) -> None:
 
     degraded = inspect_db_health(db_path)
     assert degraded["keyword_index_ok"] is False and degraded["meaning_index_ok"] is False
+
+
+def test_list_corpus_languages_and_multilingual_qa_tests(repo_db: sqlite3.Connection) -> None:
+    """Verify list_corpus_languages reflects indexed editions and list_qa_tests infers 'en'."""
+    assert list_corpus_languages(repo_db) == set()
+    src = get_or_create_source(repo_db, name="fake-src")
+    doc_fr = insert_source_document(
+        repo_db,
+        source_id=src,
+        kind="jo_issue",
+        language="fr",
+        title="Doc FR",
+        url=None,
+        local_path=None,
+        sha256="1" * 64,
+        extraction_method="text_layer",
+        page_count=1,
+    )
+    lt_fr = insert_legal_text(
+        repo_db, ref_key="fake-fr", source_document_id=doc_fr, kind="loi", norm_rank=2
+    )
+    a_fr = insert_article(
+        repo_db,
+        legal_text_id=lt_fr,
+        unit_id=None,
+        number="1",
+        base_number=1,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    insert_article_version(repo_db, article_id=a_fr, content="Texte", paragraphs=["Texte"])
+    assert list_corpus_languages(repo_db) == {"fr"}
+
+    doc_ar = insert_source_document(
+        repo_db,
+        source_id=src,
+        kind="jo_issue",
+        language="ar",
+        title="Doc AR",
+        url=None,
+        local_path=None,
+        sha256="2" * 64,
+        extraction_method="ocr",
+        page_count=1,
+    )
+    lt_ar = insert_legal_text(
+        repo_db, ref_key="fake-ar", source_document_id=doc_ar, kind="loi", norm_rank=2
+    )
+    a_ar = insert_article(
+        repo_db,
+        legal_text_id=lt_ar,
+        unit_id=None,
+        number="1",
+        base_number=1,
+        sub_number=None,
+        suffix=None,
+        order_idx=1,
+    )
+    insert_article_version(repo_db, article_id=a_ar, content="نص", paragraphs=["نص"])
+    assert list_corpus_languages(repo_db) == {"fr", "ar"}
+
+    q_en = EvalQuestion(
+        external_id="QEN1",
+        question="What is the maximum probation period under labor law?",
+        language="en",
+        level="direct",
+        split="dev",
+        expected_article_refs=["fake-fr#1"],
+    )
+    save_qa_tests(repo_db, [(q_en, q_en.expected_article_refs)])
+    repo_db.commit()
+    loaded = list_qa_tests(repo_db, split="dev")
+    assert loaded[0].external_id == "QEN1"
+    assert loaded[0].language == "en"

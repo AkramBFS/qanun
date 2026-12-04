@@ -1,10 +1,12 @@
 """Core domain models for Jurideazor."""
 
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.common.temporal import parse_iso_date
+from app.common.textutil import normalize_language_code
 
 
 # @feature F2.1 ArticleDraft - draft representation of an article extracted from text
@@ -59,7 +61,8 @@ class ArticleDraft(BaseModel):
     flags: list[str] = Field(default_factory=list)
 
 
-Language = Literal["fr", "ar"]
+CorpusLanguage = Literal["fr", "ar"]
+Language = str
 Difficulty = Literal["direct", "combined", "practical", "dated", "out_of_scope"]
 AnswerStatus = Literal["answered", "refused", "needs_clarification", "retrieval_only", "error"]
 Confidence = Literal["high", "medium", "low", "insufficient"]
@@ -78,6 +81,24 @@ def _validate_iso_date(cls: type[BaseModel], value: str | None) -> str | None:
 def _date_validator(*fields: str) -> Any:
     """Attach strict ISO date validation to the named fields on a model."""
     return field_validator(*fields)(classmethod(_validate_iso_date))
+
+
+def _validate_language(cls: type[BaseModel], value: str) -> str:
+    """Validate and normalize a required ISO-639 / BCP-47 language code after parsing."""
+    return normalize_language_code(value)
+
+
+def _validate_optional_language(cls: type[BaseModel], value: str | None) -> str | None:
+    """Validate and normalize an optional ISO-639 / BCP-47 language code after parsing."""
+    if value is None:
+        return None
+    return normalize_language_code(value)
+
+
+def _language_validator(*fields: str, allow_none: bool = False) -> Any:
+    """Attach post-parse ISO-639/BCP-47 language validation without bloating JSON Schema."""
+    fn = _validate_optional_language if allow_none else _validate_language
+    return field_validator(*fields)(classmethod(fn))
 
 
 # @feature X2  Fact - extracted key-value legal fact for LLM query analysis
@@ -112,6 +133,8 @@ class Analysis(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     question_language: Language
+    reply_language: Language | None = None
+    search_query_fr: str = ""
     in_scope: bool
     difficulty: Difficulty
     scope_reason: str = ""
@@ -124,6 +147,8 @@ class Analysis(BaseModel):
     clarification_question: str | None = None
 
     _check_dates = _date_validator("as_of_date")
+    _check_question_language = _language_validator("question_language")
+    _check_reply_language = _language_validator("reply_language", allow_none=True)
 
 
 # @feature X2  Claim - sentence linked to an article reference and verbatim quote
@@ -182,7 +207,7 @@ class ArticleVersionView(BaseModel):
     ref: str
     ref_key: str
     number: str
-    language: Language
+    language: CorpusLanguage
     content: str
     paragraphs: list[str]
     heading_path: list[str]
@@ -226,7 +251,7 @@ class LegalTextView(BaseModel):
     is_stub: bool
     is_consolidated: bool
     snapshot_not_before: str | None
-    language: Language
+    language: CorpusLanguage
 
     _check_dates = _date_validator("date_signed", "snapshot_not_before")
 
@@ -373,7 +398,7 @@ class RetrievedArticle(BaseModel):
 
     version_id: int
     ref: str
-    language: Language
+    language: CorpusLanguage
     rank: int
     score: float
     found_by: list[str]
@@ -422,7 +447,7 @@ class RetrievalResult(BaseModel):
     method: str
     items: list[RetrievedArticle]
     as_of_date: str | None = None
-    languages: list[Language] = Field(default_factory=list)
+    languages: list[CorpusLanguage] = Field(default_factory=list)
     expanded_terms: list[str] = Field(default_factory=list)
     graph_additions: list[RetrievedArticle] = Field(default_factory=list)
     conflicts: list[ConflictNote] = Field(default_factory=list)
@@ -547,7 +572,7 @@ class CitedArticle(BaseModel):
 
     ref: str
     version_id: int
-    language: Language
+    language: CorpusLanguage
     text: str
     valid_from: str | None
     valid_to: str | None
@@ -606,13 +631,82 @@ class StageTrace(BaseModel):
     cached_calls: int = 0
 
 
+_CONVERSATION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_MAX_HISTORY_INPUT = 6
+_MAX_HISTORY_KEPT = 3
+
+
+# @feature X2  Turn - single previous conversation turn supplied by the client
+# @tests   backend/tests/common/test_models.py
+# @demo    make demo F=X2
+class Turn(BaseModel):
+    """Client-supplied summary of one previous turn for follow-up condensation.
+
+    Inputs: question, language, answer_status, short_answer, clarification_question,
+    cited_refs (max 5), as_of_date, standalone_question.
+    Outputs: validated Turn instance with capped text fields.
+    Example: Turn(question='Fake question?', answer_status='answered')
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    question: str
+    language: Language | None = None
+    answer_status: AnswerStatus
+    short_answer: str = ""
+    clarification_question: str | None = None
+    cited_refs: list[str] = Field(default_factory=list)
+    as_of_date: str | None = None
+    standalone_question: str | None = None
+
+    _check_dates = _date_validator("as_of_date")
+    _check_language = _language_validator("language", allow_none=True)
+
+    @field_validator("question")
+    @classmethod
+    def _validate_question(cls, value: str) -> str:
+        """Strip whitespace and enforce 1..2000 character length."""
+        stripped = value.strip()
+        if not stripped or len(stripped) > 2000:
+            raise ValueError("question must be between 1 and 2000 characters after stripping")
+        return stripped
+
+    @field_validator("short_answer")
+    @classmethod
+    def _cap_short_answer(cls, value: str) -> str:
+        """Truncate short_answer to 600 characters."""
+        return value[:600]
+
+    @field_validator("clarification_question")
+    @classmethod
+    def _cap_clarification(cls, value: str | None) -> str | None:
+        """Truncate clarification_question to 300 characters when present."""
+        return None if value is None else value[:300]
+
+    @field_validator("cited_refs")
+    @classmethod
+    def _cap_cited_refs(cls, value: list[str]) -> list[str]:
+        """Keep at most 5 non-empty cited article references."""
+        return [ref.strip() for ref in value if ref.strip()][:5]
+
+    @field_validator("standalone_question")
+    @classmethod
+    def _clean_standalone(cls, value: str | None) -> str | None:
+        """Strip optional standalone_question and cap length at 2000 characters."""
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped[:2000] if stripped else None
+
+
 # @feature X2  AskRequest - validated API input for question answering
 # @tests   backend/tests/common/test_models.py
 # @demo    make demo F=X2
 class AskRequest(BaseModel):
     """Validated user request payload for POST /api/ask.
 
-    Inputs: question (1..2000 chars stripped), optional as_of_date, language, debug flag.
+    Inputs: question (1..2000 chars stripped), optional as_of_date, language, debug,
+    history (up to 6 turns; last 3 kept), conversation_id (^[A-Za-z0-9_-]{1,64}$).
     Outputs: validated AskRequest instance.
     Example: AskRequest(question='What does fake-law say?')
     """
@@ -623,8 +717,11 @@ class AskRequest(BaseModel):
     as_of_date: str | None = None
     language: Language | None = None
     debug: bool = False
+    history: list[Turn] = Field(default_factory=list)
+    conversation_id: str | None = None
 
     _check_dates = _date_validator("as_of_date")
+    _check_language = _language_validator("language", allow_none=True)
 
     @field_validator("question")
     @classmethod
@@ -634,6 +731,24 @@ class AskRequest(BaseModel):
         if not stripped or len(stripped) > 2000:
             raise ValueError("question must be between 1 and 2000 characters after stripping")
         return stripped
+
+    @field_validator("history")
+    @classmethod
+    def _validate_history(cls, value: list[Turn]) -> list[Turn]:
+        """Reject more than 6 history turns and keep only the last 3 turns."""
+        if len(value) > _MAX_HISTORY_INPUT:
+            raise ValueError(f"history accepts at most {_MAX_HISTORY_INPUT} turns")
+        return value[-_MAX_HISTORY_KEPT:]
+
+    @field_validator("conversation_id")
+    @classmethod
+    def _validate_conversation_id(cls, value: str | None) -> str | None:
+        """Validate optional client conversation identifier."""
+        if value is None:
+            return None
+        if not _CONVERSATION_ID_RE.fullmatch(value):
+            raise ValueError("conversation_id must match ^[A-Za-z0-9_-]{1,64}$")
+        return value
 
 
 # @feature X2  Answer - complete end-to-end answer response from the pipeline
@@ -670,8 +785,11 @@ class Answer(BaseModel):
     llm_calls: int = 0
     cached_calls: int = 0
     elapsed_ms: int = 0
+    standalone_question: str | None = None
+    follow_up: bool = False
 
     _check_dates = _date_validator("as_of_date")
+    _check_language = _language_validator("language")
 
 
 # @feature X2  Condition - single symbolic condition inside a RuleCard
@@ -967,6 +1085,7 @@ class EvalQuestion(BaseModel):
     notes: str | None = None
 
     _check_dates = _date_validator("as_of_date")
+    _check_language = _language_validator("language")
 
 
 # @feature X2  MetricSummary - aggregate retrieval and answer evaluation metrics
