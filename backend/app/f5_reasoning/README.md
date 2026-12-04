@@ -12,6 +12,7 @@ Orchestrates the end-to-end Q0-Q8 legal question-answering pipeline: determinist
 
 ## Key functions
 - `F5.4` - `elapsed`, `add_period`, `seniority_months`, `seniority`, `parse_date` in [calculator.py](calculator.py) (Owner: Moundji): pure Python, calendar-correct date arithmetic, clamping, and seniority calculation.
+- `F5.4` - `RuleEngine`, `load_rule_cards`, `missing_facts` in [rule_engine.py](rule_engine.py) (Owner: Moundji): forward-chaining rule engine over declarative RuleCards with conflict preservation and fixpoint termination.
 - `F5.5` - `PipelineDeps`, `AnswerPipeline`, `AnswerPipeline.run`, `build_pipeline`, `main` in [pipeline.py](pipeline.py): Q0-Q8 orchestrator, default hybrid retrieval with BM25 fallback trace, Q4/Q5 wiring, real signal extraction (`score_margin`, `verifier_passed`, `retried`, `n_sources`, `interpretation_only`, `calculation_used`, `outside_snapshot`), and CLI entrypoint (`python tools/run.py ask`).
 - `F5.5` - `ConfidenceScorer`, `ConfidenceScorer.score` in [confidence.py](confidence.py): deterministic rule table mapping `ConfidenceSignals` to `ConfidenceDecision` (never LLM self-reported).
 - `F5.5` - `AnswerComposer.compose`, `AnswerComposer.clarification` in [composer.py](composer.py): verified answer assembly, citation filtering, snapshot/circulaire limitation notes, and clarification responses.
@@ -23,8 +24,10 @@ Orchestrates the end-to-end Q0-Q8 legal question-answering pipeline: determinist
 - Waiting on teammate module (Feature F5.4 RuleEngine, Branch 4):
   - `RuleEngine`, `load_rule_cards` in [rule_engine.py](rule_engine.py) (Owner: Moundji)
 
+
 ## Tests
 - `backend/tests/f5_reasoning/test_calculator.py`
+- `backend/tests/f5_reasoning/test_rule_engine.py`
 - `backend/tests/f5_reasoning/test_pipeline.py`
 - `backend/tests/f5_reasoning/test_confidence_composer.py`
 - `backend/tests/f5_reasoning/test_contracts.py`
@@ -36,6 +39,7 @@ Orchestrates the end-to-end Q0-Q8 legal question-answering pipeline: determinist
 
 ## Known limits
 - Until `F5.4 RuleEngine` (Moundji) lands on `dev`, real runs emit `status="skipped"` on Q5 (`rules_and_calculator`) forward-chaining and `calculation_used` stays `False`.
+- When candidate rule cards are absent in the corpus for retrieved articles, Q5 forward-chaining outputs empty derivations and `calculation_used` remains `False`.
 - `PIPELINE_MIN_TOP_SCORE` remains `0.0` by default (see `D-023` in `docs/DECISIONS.md`): the `dev` set currently contains only 2 refusal questions, both in-vocabulary (`Q020`, `Q022`), which cannot justify a non-zero retrieval score cutoff across BM25 and RRF scales.
 - `AnswerPipeline` uses `Q3`'s pre-Q4 retrieved hits (`ctx.q3_items`) for `score_margin` so Q4 graph additions do not distort retrieval separation.
 
