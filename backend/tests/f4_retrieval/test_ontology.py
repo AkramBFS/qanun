@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from app.common.models import ExpansionResult
-from app.f4_retrieval.ontology import OntologyService
+from app.f4_retrieval.ontology import OntologyService, _normalize_text
 
 
 def test_real_csv_loads_cleanly_and_without_cycles() -> None:
@@ -181,3 +181,28 @@ def test_expand_currently_uses_draft_unverified_rows(tmp_path: Path) -> None:
     terms = [t.term for t in res.added_terms]
     assert "alias racine" in terms
     assert "terme enfant" in terms
+
+
+def test_concepts_csv_excludes_heldout_origin_terms() -> None:
+    """No concept label or synonym in concepts_fr.csv may match heldout_excluded_terms.txt."""
+    repo_root = Path(__file__).resolve().parents[3]
+    excluded_path = repo_root / "data" / "ontology" / "heldout_excluded_terms.txt"
+    csv_path = repo_root / "data" / "ontology" / "concepts_fr.csv"
+    assert excluded_path.is_file()
+    assert csv_path.is_file()
+
+    excluded = {
+        _normalize_text(line)
+        for line in excluded_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    }
+    assert excluded, "Expected non-empty held-out excluded terms list"
+
+    with open(csv_path, encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            label = row.get("label_fr", "").strip()
+            syns = [s.strip() for s in row.get("synonyms", "").split("|") if s.strip()]
+            for term in [label, *syns]:
+                assert _normalize_text(term) not in excluded, (
+                    f"Row id={row['id']} contains excluded held-out term: {term!r}"
+                )

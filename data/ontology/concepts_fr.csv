@@ -2,7 +2,6 @@ id,parent_id,label_fr,synonyms,source,status
 1,,droit du travail,,data/manifests/loi90-11.manifest.json:line 23,draft
 2,1,relation de travail,,UNVERIFIED,draft-unverified
 3,2,contrat de travail,,UNVERIFIED,draft-unverified
-4,3,contrat a duree indeterminee,,UNVERIFIED,draft-unverified
 5,3,contrat a duree determinee,CDD,UNVERIFIED,draft-unverified
 6,3,periode d'essai,,UNVERIFIED,draft-unverified
 7,2,parties a la relation de travail,,UNVERIFIED,draft-unverified
@@ -17,7 +16,6 @@ id,parent_id,label_fr,synonyms,source,status
 16,11,heures supplementaires,,UNVERIFIED,draft-unverified
 17,10,repos et conges,,UNVERIFIED,draft-unverified
 18,17,repos hebdomadaire,jour de repos legal|repos legal,UNVERIFIED,draft-unverified
-19,17,repos compensateur,,UNVERIFIED,draft-unverified
 20,17,conge annuel,conge paye|conge remunere,UNVERIFIED,draft-unverified
 21,20,conge supplementaire,conge sud,UNVERIFIED,draft-unverified
 22,17,conge de maladie,,UNVERIFIED,draft-unverified
@@ -25,15 +23,12 @@ id,parent_id,label_fr,synonyms,source,status
 24,20,indemnite de conge,indemnite afferente au conge annuel,UNVERIFIED,draft-unverified
 25,10,hygiene et securite,hygiene et de securite,UNVERIFIED,draft-unverified
 26,10,remuneration,salaire,UNVERIFIED,draft-unverified
-27,1,cessation de la relation de travail,,UNVERIFIED,draft-unverified
-28,27,licenciement,licencie|renvoyer,UNVERIFIED,draft-unverified
+28,1,licenciement,licencie|renvoyer,UNVERIFIED,draft-unverified
 29,28,licenciement pour faute grave,,UNVERIFIED,draft-unverified
 30,28,compression d'effectifs,licenciement economique,UNVERIFIED,draft-unverified
 31,28,licenciement sans motif,licenciement abusif,UNVERIFIED,draft-unverified
-32,27,delai-conge,preavis,UNVERIFIED,draft-unverified
-33,27,indemnite de licenciement,,UNVERIFIED,draft-unverified
+32,1,delai-conge,preavis,UNVERIFIED,draft-unverified
 34,1,droits collectifs et contentieux,,UNVERIFIED,draft-unverified
-35,34,droit syndical,,UNVERIFIED,draft-unverified
 36,34,droit de greve,greve,UNVERIFIED,draft-unverified
 37,34,conflits de travail,litige de travail,UNVERIFIED,draft-unverified
 38,34,inspection du travail,inspecteur du travail,UNVERIFIED,draft-unverified
