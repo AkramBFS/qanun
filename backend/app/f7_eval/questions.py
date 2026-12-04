@@ -11,17 +11,18 @@ from pathlib import Path
 from typing import Any, get_args
 
 from app.common.db import connect
-from app.common.models import Difficulty, EvalQuestion, Language
+from app.common.models import Difficulty, EvalQuestion
 from app.common.refs import article_sort_key, split_article_ref
 from app.common.repository import fetch_article_versions, resolve_article_ref, save_qa_tests
 from app.common.temporal import is_in_force, parse_iso_date
+from app.common.textutil import normalize_language_code
 from app.f7_eval.f7_3_testset import ALLOWED_LEVELS, validate_test
 
 EXPECTED_CSV_COLUMNS = tuple(
     "external_id,language,level,question,expected_answer,"
     "expected_article_refs,as_of_date,should_refuse,annotated_by,notes".split(",")
 )
-_LANGS, _LEVELS = frozenset(get_args(Language)), frozenset(get_args(Difficulty))
+_LEVELS = frozenset(get_args(Difficulty))
 
 
 def _parse_refs(raw: str, row_num: int, errors: list[str]) -> tuple[list[str], bool]:
@@ -56,7 +57,12 @@ def _parse_row(
         errors.append(f"row {row_num}: duplicate external_id {g['external_id']!r}")
     else:
         seen_ids.add(g["external_id"])
-    for col, allowed in (("language", _LANGS), ("level", _LEVELS), ("should_refuse", ("0", "1"))):
+    lang_code = ""
+    try:
+        lang_code = normalize_language_code(g["language"])
+    except ValueError:
+        errors.append(f"row {row_num}: invalid language {g['language']!r}")
+    for col, allowed in (("level", _LEVELS), ("should_refuse", ("0", "1"))):
         if g[col] not in allowed:
             errors.append(f"row {row_num}: invalid {col} {g[col]!r}")
     if not g["question"]:
@@ -76,7 +82,7 @@ def _parse_row(
     return EvalQuestion(
         external_id=g["external_id"],
         question=g["question"],
-        language=g["language"],  # type: ignore[arg-type]
+        language=lang_code,
         level=g["level"],  # type: ignore[arg-type]
         expected_answer=g["expected_answer"] or None,
         expected_article_refs=refs,

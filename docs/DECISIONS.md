@@ -379,8 +379,8 @@ Renumbered from D-007 (duplicate number).
   - Retain English as the sole language for code, comments, docstrings, commit messages, and PRs per AGENTS.md, with Arabic/French reserved for legal domain text.
 - **P-004: Common model name (Resolved — see D-008)**
   - Resolved by **D-008**: the course-imposed model is `openai/gpt-oss-120b` served via Groq (`LLM_MODEL` default in `config.py`). Keep `LLM_MODE=fake` for tests and CI, and set personal `GROQ_API_KEY` in `.env` only when running real calls.
-- **P-005: UI language vs answer language (Open decision)**
-  - **UI language vs answer language**: whether the backend should return generated answer prose in the user's selected UI language (`EN` / `FR`) while keeping cited excerpts in French/Arabic, or follow the question language only (`D-009`, `B-001`, `B-009`). The UI explicitly badges legal source blocks with their source language.
+- **P-005: UI language vs answer language (Resolved — see D-028)**
+  - Resolved by **D-028**: UI interface language (`EN`/`FR`) never decides the answer language. Each message's reply language follows `request.language` (if explicitly set) > explicit language requested inside the message (`Analysis.reply_language`) > detected `question_language`, while citation quotes stay verbatim in the original legal text.
 - **P-006: Norm rank of décret législatif vs ordonnance**
   - Norm rank of `decret_legislatif` vs `ordonnance` (Status: Pending, Lead to confirm whether `decret_legislatif` should share norm rank 2 with `ordonnance` and `loi` or be ranked separately).
 - **P-007: Policy for splitting consolidated snapshots into individual article versions**
@@ -410,8 +410,8 @@ Renumbered from D-007 (duplicate number).
   - Implement `OntologyService.expand`, `GraphService.expand`, and `GraphService.rank_by_norm` on `dev` so Q2 and Q4 activate without changing `AnswerPipeline`, and add `10–15` off-topic (non-labour-law) refusal questions to the `dev` set so `PIPELINE_MIN_TOP_SCORE` can be empirically calibrated (`D-023`).
 - **B-008: Collection pipeline orchestrator (`CollectionPipeline` / `F1.5`) — Owner: Souki**
   - Provide a callable collection pipeline entrypoint (`CollectionPipeline.run`) so `POST /api/collect/run` can replace its structured `501 waiting for F1.5` response with live source collection and relevance filtering.
-- **B-009: Multilingual question handling (`F5.1`, `F5.2`) — Owner: Anas**
-  - `POST /api/ask` accepts questions in any language without E19 rejection (`D-025`). Detecting arbitrary question languages beyond FR/AR, searching the French/Arabic legal corpus effectively from another language (e.g., English), and synthesizing the answer in the user's language while preserving verbatim statutory quotes in their original French/Arabic text belong to `F5.1` (`QueryAnalyzer`) and `F5.2` (`AnswerGenerator`).
+- **B-009: Multilingual question handling (`F5.1`, `F5.2`, `F5.3`, `F5.5`, `F6`) — Resolved (see D-028)**
+  - Resolved by **D-028**: `QueryAnalyzer` (`query_analysis.v2.txt`) detects any question language, optional explicit `reply_language`, and `search_query_fr` in one call; `AnswerGenerator` (`answer_generation.v2.txt`) writes answers in the resolved language while keeping quotes verbatim; `CitationVerifier` & `number_extraction.py` check multi-script digits and FR/AR/EN/ES spelled-out numbers/dates; `fixed_messages.py` provides hand-written FR/AR/EN and cached LLM-localized notices; and the frontend renders per-block RTL/LTR + Under-the-hood language trace. Arabic native retrieval activates automatically once Arabic texts are ingested (`B-006`).
 - **B-010: PDF page facsimile endpoint for `Citation > Source` (`GET /api/source-documents/{id}/page/{n}`) — Owners: Souki (`F1`/`F2`), Lead (`X2`)**
   - `GET /api/texts/{ref_key}` returns real JORADP metadata (`source_url`, `sha256`, `extraction_method`, `page_count`), but no backend endpoint yet renders or serves raw PDF page images or page-level highlights. Until implemented, `PageSourceTab` displays verified provenance metadata, SHA-256 checksum, and an explicit note that raw PDF page rendering is not yet exposed.
 - **B-011: Optional single-text scope filter (`scope_ref_key`) on `POST /api/ask` — Owners: Lead (`X2`/`F4`), Anas (`F5`)**

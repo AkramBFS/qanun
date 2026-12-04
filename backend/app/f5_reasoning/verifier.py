@@ -19,10 +19,12 @@ from app.common.temporal import version_reliably_in_force
 from app.f5_reasoning.number_extraction import extract_numbers
 
 # Check 6: exact sentence the answer must contain when a newer version exists. The generator
-# prompt (F5.2) must use the same sentences.
+# prompt (F5.2) must use the same sentences. Existing FR/AR wording must not change.
+# Never add a text written by the model: these sentences are accepted without any claim.
 NEWER_VERSION_NOTICES = {
     "fr": "Une version plus récente d'un article cité existe.",
     "ar": "توجد نسخة أحدث من مادة مذكورة.",
+    "en": "A newer version of a cited article exists.",
 }
 
 # TODO(Lead): confirm. A quote of one or two words is found in almost any article.
@@ -34,16 +36,18 @@ _APOSTROPHES_RE = re.compile("[\u2019\u2018\u02bc\u0060\u00b4]")
 _ARABIC_MARKS_RE = re.compile("[\u0640\u064b-\u0652]")
 # In a str pattern, \s also matches NBSP (U+00A0) and narrow NBSP (U+202F).
 _WHITESPACE_RE = re.compile(r"\s+")
-_SENTENCE_END_RE = re.compile(r"(?<=[.!?\u061f\u2026])\s+|\n+")
+_SENTENCE_END_RE = re.compile(r"(?<=[.!?\u061f\u2026\u0964])\s+|(?<=[\u3002\uff01\uff1f])\s*|\n+")
 _HYPHENS_RE = re.compile("[\u2010-\u2015\u2212]")
 _ARTICLE_NUMBER = (
-    r"(?:premier|الأولى|الاولى|\d+(?:-\d+)*(?:er)?)"
+    r"(?:premier|first|primero|primera|erste|ersten|primo|prima|الأولى|الاولى"
+    r"|\d+(?:-\d+)*(?:er|st|nd|rd|th)?)"
     r"(?: (?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies))?(?!\w)"
 )
-# "article 5", "articles 5, 6 et 7" and the Arabic equivalents.
+# "article 5", "articles 5 and 6", "artículos 5 y 6" and Arabic/EU equivalents.
 _ARTICLE_LIST_RE = re.compile(
-    r"(?<!\w)(?:articles?|art\.|(?:و|ب|ل|ك|ف)?(?:ال|لل)?(?:مادة|مادتان|مادتين|مواد))\s+"
-    rf"{_ARTICLE_NUMBER}(?:\s*(?:,|،|et|ou|و|او|أو)\s*{_ARTICLE_NUMBER})*",
+    r"(?<!\w)(?:articles?|art\.|art[ií]culos?|artikel|articol[oi]|artigos?"
+    r"|(?:و|ب|ل|ك|ف)?(?:ال|لل)?(?:مادة|مادتان|مادتين|مواد))\s+"
+    rf"{_ARTICLE_NUMBER}(?:\s*(?:,|،|et|ou|and|or|y|o|e|und|oder|و|او|أو)\s*{_ARTICLE_NUMBER})*",
     re.IGNORECASE,
 )
 _ARTICLE_NUMBER_RE = re.compile(_ARTICLE_NUMBER, re.IGNORECASE)
@@ -137,7 +141,9 @@ def _split_sentences(text: str) -> list[str]:
     Example: _split_sentences("Un. Deux !") -> ["un", "deux"]
     """
     parts = [normalize_for_match(part) for part in _SENTENCE_END_RE.split(text)]
-    cleaned = [part.lstrip("-•* ").rstrip(" .!?\u061f\u2026") for part in parts]
+    cleaned = [
+        part.lstrip("-•* ").rstrip(" .!?\u061f\u2026\u3002\uff01\uff1f\u0964") for part in parts
+    ]
     return [part for part in cleaned if part]
 
 
@@ -170,9 +176,21 @@ def _without_citations(text: str, cited: Sequence[ArticleVersionView]) -> str:
 def _plain_number(number: str) -> str:
     """Write the first article as "1". Example: _plain_number("premier") -> "1"."""
     number = number.lower()
-    if number in ("premier", "الأولى", "الاولى"):
+    if number in (
+        "premier",
+        "first",
+        "primero",
+        "primera",
+        "erste",
+        "ersten",
+        "primo",
+        "prima",
+        "الأولى",
+        "الاولى",
+    ):
         return "1"
-    return number.removesuffix("er") if re.fullmatch(r"\d+er", number) else number
+    match = re.fullmatch(r"(\d+)(?:er|st|nd|rd|th)", number)
+    return match.group(1) if match else number
 
 
 def _allowed_tokens(

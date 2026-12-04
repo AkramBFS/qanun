@@ -402,3 +402,88 @@ def test_confidence_calculation_used_and_circulaire_interpretation_notes() -> No
         )
         assert ans.confidence == "low"
         assert expected_note in ans.limitations
+
+
+def test_english_handwritten_fixed_messages_and_cached_llm_localization(tmp_path) -> None:
+    """Verify hand-written EN notices, cached LLM translation for ES, and English fallback."""
+    import json
+
+    from app.common.llm_backends import CacheOnlyBackend, FakeBackend
+    from app.common.llm_gateway import LLMGateway
+    from app.common.llm_types import QuotaExhausted
+    from app.common.migrate import db_init
+    from app.f5_reasoning.fixed_messages import (
+        ENGLISH_FALLBACK_NOTE,
+        FixedMessagesBundle,
+        get_handwritten_messages,
+        resolve_fixed_messages,
+        using_fixed_messages,
+    )
+
+    en_bundle, en_fb = resolve_fixed_messages("en")
+    assert en_fb is False
+    assert en_bundle == get_handwritten_messages("en")
+    ans_en = AnswerComposer().refuse(
+        question="Out of scope?", reason="out_of_scope", language="en", closest=[], stages=[]
+    )
+    assert ans_en.language == "en"
+    assert ans_en.explanation == en_bundle.refusal_out_of_scope
+    assert ans_en.limitations == [en_bundle.disclaimer]
+
+    db = tmp_path / "loc.sqlite"
+    db_init(db)
+    es_payload = {
+        "refusal_no_result": "No encuentro una norma en el corpus disponible.",
+        "refusal_threshold": "Los artículos recuperados están demasiado lejos.",
+        "refusal_out_of_scope": (
+            "Esta pregunta está fuera del alcance del derecho laboral argelino."
+        ),
+        "retrieval_only": "El modelo no está disponible: aquí están los artículos más cercanos.",
+        "disclaimer": "Solo información, no constituye asesoramiento jurídico.",
+        "snapshot_note": "Texto consolidado: la redacción anterior a {date} es desconocida.",
+        "interpretation_note": "Una circular es una interpretación administrativa.",
+        "unverified": "El texto generado no pudo verificarse.",
+        "newer_version_notice": "Existe una versión más reciente de un artículo citado.",
+        "clarification_default": "¿Puede aclarar su situación para poder responder?",
+        "clarification_with_facts": "¿Puede aclarar la siguiente información: {facts}?",
+        "conflict_note": "Jerarquía de normas: {higher} prevalece sobre {lower} ({reason}).",
+        "date_invalid": "La fecha indicada no existe. ¿Puede corregirla?",
+        "date_future": "La fecha indicada está en el futuro. ¿Puede corregirla?",
+    }
+    backend = FakeBackend({"translate_fixed_messages": json.dumps(es_payload)})
+    gw = LLMGateway(backend=backend, db_path=db)
+    es_bundle, es_fb = resolve_fixed_messages("es", gateway=gw)
+    assert es_fb is False and isinstance(es_bundle, FixedMessagesBundle)
+    assert len(backend.calls) == 1
+
+    # Replay strictly offline via CacheOnlyBackend -> 0 real calls, exact same Spanish bundle.
+    offline_gw = LLMGateway(backend=CacheOnlyBackend(model=backend.model), db_path=db)
+    replayed, rep_fb = resolve_fixed_messages("es", gateway=offline_gw)
+    assert rep_fb is False and replayed == es_bundle
+
+    with using_fixed_messages("es", es_bundle, english_fallback=False):
+        ans_es = AnswerComposer().refuse(
+            question="¿Fuera de alcance?",
+            reason="out_of_scope",
+            language="es",
+            closest=[],
+            stages=[],
+        )
+        assert ans_es.language == "es"
+        assert ans_es.explanation == es_payload["refusal_out_of_scope"]
+        assert ans_es.limitations == [es_payload["disclaimer"]]
+
+    # Unavailable LLM -> English fallback + explicit fallback limitation note.
+    class _UnavailableBackend(FakeBackend):
+        def complete(self, request, *, json_schema=None):
+            raise QuotaExhausted("offline")
+
+    fb_gw = LLMGateway(backend=_UnavailableBackend(), db_path=db)
+    de_bundle, de_fb = resolve_fixed_messages("de", gateway=fb_gw)
+    assert de_fb is True and de_bundle == en_bundle
+    with using_fixed_messages("de", de_bundle, english_fallback=True):
+        ans_de = AnswerComposer().refuse(
+            question="Außerhalb?", reason="out_of_scope", language="de", closest=[], stages=[]
+        )
+        assert ans_de.explanation == en_bundle.refusal_out_of_scope
+        assert ENGLISH_FALLBACK_NOTE.format(language="de") in ans_de.limitations

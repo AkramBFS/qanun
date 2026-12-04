@@ -9,7 +9,7 @@ from pathlib import Path
 from app.common.app_logging import configure_logging
 from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
-from app.common.models import Language
+from app.common.models import CorpusLanguage
 from app.common.repository import count_article_embeddings
 from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval.bm25 import Bm25Retriever
@@ -38,7 +38,7 @@ def _build_retrievers(db_path: Path) -> dict[str, Retriever]:
 
 def _parse_cli_args(
     argv: list[str] | None,
-) -> tuple[str, str | None, int, str | None, tuple[Language, ...] | None]:
+) -> tuple[str, str | None, int, str | None, tuple[CorpusLanguage, ...] | None]:
     """Parse CLI arguments for unified retrieval search."""
     parser = argparse.ArgumentParser(prog="python -m app.f4_retrieval.search_cli")
     parser.add_argument("query", help="Search query string")
@@ -47,7 +47,7 @@ def _parse_cli_args(
     parser.add_argument("--as-of", dest="as_of", default=None, help="ISO date YYYY-MM-DD")
     parser.add_argument("--lang", choices=("fr", "ar", "both"), default="both")
     ns = parser.parse_args(argv)
-    langs: tuple[Language, ...] | None = None if ns.lang == "both" else (ns.lang,)
+    langs: tuple[CorpusLanguage, ...] | None = None if ns.lang == "both" else (ns.lang,)
     return ns.query, ns.method, ns.k, ns.as_of, langs
 
 

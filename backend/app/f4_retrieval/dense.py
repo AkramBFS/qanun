@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 from app.common.app_logging import configure_logging
 from app.common.config import Settings, get_settings, resolve_db_path
 from app.common.db import connect
-from app.common.models import ArticleVersionView, Language, RetrievedArticle
+from app.common.models import ArticleVersionView, CorpusLanguage, RetrievedArticle
 from app.common.repository import (
     count_article_embeddings,
     count_embeddings_by_model,
@@ -412,7 +412,7 @@ class DenseRetriever:
         *,
         as_of: str | None = None,
         k: int = 10,
-        languages: tuple[Language, ...] | None = None,
+        languages: tuple[CorpusLanguage, ...] | None = None,
     ) -> list[RetrievedArticle]:
         """Embed query and rank in-force article versions by cosine similarity.
 
@@ -448,7 +448,7 @@ def export_articles_jsonl(
     db_path: Path,
     out_path: Path,
     *,
-    languages: tuple[Language, ...] | None = None,
+    languages: tuple[CorpusLanguage, ...] | None = None,
 ) -> int:
     """Write one sorted JSON object per article version in deterministic list_version_ids order.
 
@@ -504,7 +504,7 @@ def embed_corpus(
     db_path: Path,
     embedder: TextEmbedder,
     *,
-    languages: tuple[Language, ...] | None = None,
+    languages: tuple[CorpusLanguage, ...] | None = None,
     batch_size: int = 8,
     limit: int | None = None,
     progress: Callable[[int, int], None] | None = None,
