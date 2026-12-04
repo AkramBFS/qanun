@@ -309,7 +309,6 @@ Renumbered from D-007 (duplicate number).
   2. *Target clamping*: In `add_period(start, amount, unit)`, adding months or years to a date whose day does not exist in the target month clamps to the final day of that target month (e.g., 2024-01-31 + 1 month = 2024-02-29; 2024-02-29 + 1 year = 2025-02-28).
   3. *No embedded statutory numbers*: Calculation modules perform generic date math and return input metadata along with formulas; legal thresholds (durations, caps) reside strictly in rule cards or verified corpus data.
 - **Consequences**: Arithmetic is strictly reproducible, explainable, isolated in pure Python, and protected by comprehensive unit and mutation tests.
-
 ### D-030: Forward-chaining rule engine with conflict preservation and fixpoint termination
 - **Status**: Accepted
 - **Context**: Feature F5.4 requires deterministic forward chaining over legal rule cards to derive statutory conclusions (e.g., notice duration, trial period eligibility, leave days) from user facts. In legal domains, conflicting rules must never silently overwrite established facts or loop indefinitely.
