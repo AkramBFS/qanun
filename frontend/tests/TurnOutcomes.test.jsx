@@ -41,6 +41,23 @@ describe('TurnOutcomes (F5.4, F5.6, F4.3, F6.1)', () => {
     expect(onOpenCitation).toHaveBeenCalledWith('loi-90-11#1', 1)
   })
 
+  it('says the answer could not be verified on unverified refusals instead of no rule found', () => {
+    render(
+      <LocaleProvider defaultLocale="en">
+        <RefusalCard
+          answer={{
+            short_answer: '',
+            explanation: 'The generated text could not be verified, so it is not displayed.',
+            refusal_reason: 'unverified',
+            closest_articles: [],
+          }}
+        />
+      </LocaleProvider>
+    )
+    expect(screen.getByText('The answer could not be verified.')).toBeInTheDocument()
+    expect(screen.queryByText('No rule found in the corpus.')).not.toBeInTheDocument()
+  })
+
   it('renders RetrievalOnlyTurn (E12) and triggers retry and citation inspect', () => {
     const onOpenCitation = vi.fn()
     const onRetry = vi.fn()

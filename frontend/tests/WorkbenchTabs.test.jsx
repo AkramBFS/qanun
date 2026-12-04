@@ -330,14 +330,14 @@ describe('TimeMachineTab & ComparatifTab (F6.3, F3.4)', () => {
     await waitFor(() => {
       expect(screen.getByText('Version initiale de 1990.')).toBeInTheDocument()
     })
-    expect(screen.getByText(/Replaced on 1997-01-11/)).toBeInTheDocument()
+    expect(screen.getByText(/Replaced on 11 January 1997/)).toBeInTheDocument()
     fireEvent.click(screen.getByText("Compare with today's version →"))
     expect(onCompareVersions).toHaveBeenCalledWith({
       fromVersionId: 1,
       toVersionId: 2,
     })
 
-    const dateInput = screen.getByLabelText('OBSERVATION DATE (AS_OF)')
+    const dateInput = screen.getByLabelText('Observation date')
     fireEvent.change(dateInput, { target: { value: '1985-01-01' } })
     await waitFor(() => {
       expect(screen.getByText('NOT YET IN FORCE (E10)')).toBeInTheDocument()
@@ -459,7 +459,7 @@ describe('TimeMachineTab & ComparatifTab (F6.3, F3.4)', () => {
     const card = screen.getByTestId('tm-version-card-11')
     expect(card.className).toContain('min-w-0')
     expect(card.className).toContain('overflow-hidden')
-    const labelSpan = screen.getByTitle(`v1 · ${longKind}`)
+    const labelSpan = screen.getByTitle(`v1 · ${longKind.replace(/_/g, ' ')}`)
     expect(labelSpan.className).toContain('truncate')
     expect(labelSpan.className).toContain('min-w-0')
 

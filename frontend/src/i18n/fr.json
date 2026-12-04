@@ -564,7 +564,7 @@
   "thread.detectedMode": "Détecté : {mode} · au {date}",
   "thread.editPrompt": "Modifier la question",
   "timemachine.abrogatedActive": "État Abrogé (E11) actif",
-  "timemachine.asOfLabel": "DATE D'OBSERVATION (AS_OF)",
+  "timemachine.asOfLabel": "Date d'observation",
   "timemachine.chooseDate": "Choisir une date",
   "timemachine.compareWith": "Comparer la lecture avec :",
   "timemachine.errAbrogated": "Article abrogé le 1er janvier 2000 (E11). Affiché à titre strictement historique.",
@@ -662,7 +662,7 @@
   "workbench.timeMachine.afterAbrog": "Après abrogation (E11)",
   "workbench.timeMachine.beforePub": "Avant publication (E10)",
   "workbench.timeMachine.compareWith": "Comparer avec :",
-  "workbench.timeMachine.header": "TIME MACHINE (AS_OF)",
+  "workbench.timeMachine.header": "TIME MACHINE",
   "workbench.timeMachine.inForceFrom": "En vigueur du",
   "workbench.timeMachine.notYetInForceDesc": "Aucune version de cet article n'existait à la date sélectionnée (E10).",
   "workbench.timeMachine.notYetInForceTitle": "NON ENCORE EN VIGUEUR (E10)",
@@ -897,5 +897,13 @@
   "proof.check.newer_version_stated": "L'existence éventuelle d'une version plus récente est signalée",
   "proof.check.unknown": "Vérification automatique",
   "proof.rawCheckName": "Contrôle",
-  "proof.rawDetail": "Détails"
+  "proof.rawDetail": "Détails",
+  "refusal.unverifiedHeadline": "La réponse n'a pas pu être vérifiée.",
+  "refusal.unverifiedFooter": "Le moteur n'affiche jamais une réponse non vérifiée : consultez les articles sources ci-dessous.",
+  "workbench.reopenTab": "Rouvrir l'onglet",
+  "workbench.versionKind.original": "Originale",
+  "workbench.versionKind.amendment": "Modifiée",
+  "workbench.versionKind.consolidated_snapshot": "Consolidée",
+  "workbench.timeMachine.abrogatedOnDate": "Abrogé le {date}.",
+  "library.stubStatus": "Référence (non ingérée)"
 }

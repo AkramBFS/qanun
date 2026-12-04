@@ -2,7 +2,11 @@
  * Pure contract adapters mapping Jurideazor REST payloads to UI view models.
  */
 
-import { formatRefKeyLabel, parseArticleRef } from './client'
+import {
+  formatRefKeyLabel,
+  formatTextDisplayTitle,
+  parseArticleRef,
+} from './client'
 
 function formatDurationMs(ms) {
   const n = Number(ms) || 0
@@ -376,7 +380,11 @@ export function buildCitationView(
   const refKey = parsed?.refKey || firstVer?.ref_key || ''
   const number = parsed?.number || firstVer?.number || ''
   const normRank = textSummary?.norm_rank ?? firstVer?.norm_rank ?? 2
-  const textTitle = textSummary?.title || formatRefKeyLabel(refKey)
+  const textTitle = formatTextDisplayTitle(
+    refKey,
+    textSummary?.title,
+    textSummary?.number
+  )
 
   const getIntroducingInfo = (version) => {
     if (!version) return null

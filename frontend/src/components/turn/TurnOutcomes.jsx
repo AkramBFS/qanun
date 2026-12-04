@@ -197,6 +197,7 @@ export function RefusalCard({
    */
   const { t, pick, formatText } = useLocale()
 
+  const isUnverified = answer?.refusal_reason === 'unverified'
   const reasonText =
     answer?.refusal_reason ||
     formatText(pick(refusal?.reason_options?.[0])) ||
@@ -206,7 +207,10 @@ export function RefusalCard({
     answer?.short_answer ||
     ''
   const closest = answer?.closest_articles || refusal?.closest_articles || []
-  const headlineText = answer?.short_answer || t('refusal.headline')
+  const headlineText =
+    answer?.short_answer ||
+    (isUnverified ? t('refusal.unverifiedHeadline') : t('refusal.headline'))
+  const footerText = isUnverified ? t('refusal.unverifiedFooter') : t('refusal.footer')
   const answerLang = answer?.language || null
   const answerDir = answerLang ? textDirection(answerLang) : 'ltr'
 
@@ -351,7 +355,7 @@ export function RefusalCard({
         </div>
 
         <span className="text-[12.5px] text-[var(--text-3)] italic">
-          {t('refusal.footer')}
+          {footerText}
         </span>
       </div>
     </div>

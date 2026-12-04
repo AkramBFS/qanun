@@ -564,7 +564,7 @@
   "thread.detectedMode": "Detected: {mode} · as of {date}",
   "thread.editPrompt": "Edit question",
   "timemachine.abrogatedActive": "Abrogated state (E11) active",
-  "timemachine.asOfLabel": "OBSERVATION DATE (AS_OF)",
+  "timemachine.asOfLabel": "Observation date",
   "timemachine.chooseDate": "Choose a date",
   "timemachine.compareWith": "Compare reading against:",
   "timemachine.errAbrogated": "Article abrogated on 1 January 2000 (E11). Shown for historical reference only.",
@@ -662,7 +662,7 @@
   "workbench.timeMachine.afterAbrog": "After abrogation (E11)",
   "workbench.timeMachine.beforePub": "Before publication (E10)",
   "workbench.timeMachine.compareWith": "Compare with:",
-  "workbench.timeMachine.header": "TIME MACHINE (AS_OF)",
+  "workbench.timeMachine.header": "TIME MACHINE",
   "workbench.timeMachine.inForceFrom": "In force from",
   "workbench.timeMachine.notYetInForceDesc": "No version of this article existed on the selected date (E10).",
   "workbench.timeMachine.notYetInForceTitle": "NOT YET IN FORCE (E10)",
@@ -897,5 +897,13 @@
   "proof.check.newer_version_stated": "Any newer version of a cited article is clearly disclosed",
   "proof.check.unknown": "Automatic verification check",
   "proof.rawCheckName": "Check",
-  "proof.rawDetail": "Details"
+  "proof.rawDetail": "Details",
+  "refusal.unverifiedHeadline": "The answer could not be verified.",
+  "refusal.unverifiedFooter": "The engine never displays an unverified answer: inspect the closest source articles below.",
+  "workbench.reopenTab": "Reopen tab",
+  "workbench.versionKind.original": "Original",
+  "workbench.versionKind.amendment": "Amended",
+  "workbench.versionKind.consolidated_snapshot": "Consolidated",
+  "workbench.timeMachine.abrogatedOnDate": "Abrogated on {date}.",
+  "library.stubStatus": "Reference stub"
 }

@@ -278,7 +278,7 @@ describe('Contract adapters', () => {
       1,
       'Texte'
     )
-    expect(view.textTitle).toBe('Relative aux relations de travail')
+    expect(view.textTitle).toBe('Loi n° 90-11 — Relative aux relations de travail')
     expect(view.sourceUrl).toBe('https://www.joradp.dz/sample.pdf')
 
     const cmp = compareEvalRuns(
