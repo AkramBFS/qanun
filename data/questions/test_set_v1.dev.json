@@ -87,7 +87,7 @@
     "question": "Mon chef me fait commencer très tôt le matin et finir tard le soir, avec une longue pause au milieu. Y a-t-il une limite ?",
     "level": "practical",
     "expected_version_ids": [
-      33
+      185
     ],
     "as_of_date": null,
     "should_refuse": false
@@ -163,7 +163,7 @@
     "question": "أعمل طوال اليوم دون انقطاع، ما أقصى مدة للتوقف من أجل الغداء، وهل تُحسب من وقت العمل؟",
     "level": "direct",
     "expected_version_ids": [
-      32
+      184
     ],
     "as_of_date": null,
     "should_refuse": false

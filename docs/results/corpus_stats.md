@@ -6,20 +6,20 @@ Generated deterministically by `python tools/run.py corpus-stats` (read-only DB)
 
 | ref_key | kind | number | language | snapshot_not_before | articles | versions |
 | --- | --- | --- | --- | --- | ---: | ---: |
-| constitution-1996-extract | constitution | - | fr | - | 6 | 6 |
+| constitution-1996-extract | constitution | - | fr | 1996-12-07 | 6 | 6 |
 | decret-legislatif-94-03 | decret_legislatif | 94-03 | - | - | 0 | 0 |
 | loi-90-11 | loi | 90-11 | fr | 1997-01-11 | 172 | 172 |
 | loi-91-29 | loi | 91-29 | - | - | 0 | 0 |
 | ordonnance-96-21 | ordonnance | 96-21 | - | - | 0 | 0 |
 | ordonnance-97-02 | ordonnance | 97-02 | - | - | 0 | 0 |
-| ordonnance-97-03 | ordonnance | 97-03 | - | - | 0 | 0 |
+| ordonnance-97-03 | ordonnance | 97-03 | fr | - | 10 | 10 |
 
 ## (b) Corpus per Source
 
 | source | documents | pages | articles |
 | --- | ---: | ---: | ---: |
 | JORADP | 2 | 63 | 0 |
-| Local files | 17 | 670 | 0 |
+| Local files | 17 | 670 | 10 |
 | WIPO Lex | 1 | 35 | 178 |
 
 ## (c) Article Numbering Check (Native Read-Only DB)
@@ -40,6 +40,13 @@ Note: `python tools/run.py validate-law` requires a `--json` file (`articles` / 
 - Check 2 (sub/suffix bases exist as plain): **PASS** (sub+suffix=14; orphans=[])
 - Check 3 (order_idx 1..N & monotonic base): **PASS** (order_1_to_N=True; monotonic_base=True)
 - Check 4 (count identity): **PASS** (plain=158 + sub=6 + suffix=8 = 172 vs total=172)
+
+### `ordonnance-97-03`
+
+- Check 1 (plain articles contiguous min..max): **PASS** (range 1..10, starts at 1: yes; missing=[])
+- Check 2 (sub/suffix bases exist as plain): **PASS** (sub+suffix=0; orphans=[])
+- Check 3 (order_idx 1..N & monotonic base): **PASS** (order_1_to_N=True; monotonic_base=True)
+- Check 4 (count identity): **PASS** (plain=10 + sub=0 + suffix=0 = 10 vs total=10)
 
 ## (d) `data/raw` PDF Inventory
 
@@ -68,7 +75,7 @@ Note: `python tools/run.py validate-law` requires a `--json` file (`articles` / 
 
 ## (e) JO Text Inventory Labels
 
-Source: `git: origin/chore/f1-text-inventory:data/labels/jo_text_inventory.csv`
+Source: `disk: data/labels/jo_text_inventory.csv`
 
 Header: `fichier,page_debut,type,numero,date,titre,label,raison,mentionne_90_11,page_90_11,remarque`
 
