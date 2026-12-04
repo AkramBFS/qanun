@@ -339,6 +339,15 @@ Renumbered from D-007 (duplicate number).
   3. *Runtime filtering deferred to team decision*: `OntologyService.expand` currently includes `draft-unverified` rows (documented by `test_expand_currently_uses_draft_unverified_rows`); whether `expand` should ignore `draft-unverified` rows at runtime is left as an explicit team decision.
 - **Consequences**: Prevents evaluation leakage from the held-out split while keeping provenance status transparent until the French corpus text is available.
 
+### D-035: Removal of held-out-origin ontology concepts and explicit term exclusion guard
+- **Status**: Accepted
+- **Context**: A full git-history audit of `data/ontology/concepts_fr.csv` confirmed that five concept rows (ids 4, 19, 27, 33, 35) originated solely from held-out questions in `data/questions/test_set_v1.heldout.json`, alongside three held-out-only synonyms (`CDI`, `syndicat`, `tribunal`). Keeping those rows even under `draft-unverified` preserves held-out-derived concepts in the taxonomy.
+- **Decision**:
+  1. *Remove held-out-only rows*: Concept rows 4, 19, 27, 33, and 35 are removed from `data/ontology/concepts_fr.csv`. Children of removed row 27 (ids 28 and 32) are re-attached to row 27's parent (id 1, `droit du travail`), preserving a valid acyclic tree.
+  2. *Explicit exclusion list and regression test*: All removed labels and held-out-only synonyms are listed in `data/ontology/heldout_excluded_terms.txt`, and `test_concepts_csv_excludes_heldout_origin_terms` fails if any listed term reappears as a label or synonym in `concepts_fr.csv`.
+  3. *Re-addition rule*: Removed concepts or synonyms may be re-added only when attested by a committed or locally built statutory corpus text or a dev-split question, with an explicit verified source.
+- **Consequences**: Eliminates held-out-only concepts from the ontology while guarding against accidental re-introduction during future curation.
+
 ---
 
 ## Pending Decisions
