@@ -116,7 +116,6 @@ def test_health_unchanged(
 def test_stub_routes_return_structured_501_waiting_for_feature(client: TestClient) -> None:
     """Verify unimplemented teammate endpoints return structured 501 with feature and owner."""
     cases = [
-        (client.get("/api/graph", params={"ref_key": "fake-law"}), "F4.5", "Moundji"),
         (client.get("/api/review/items", params={"kind": "relation"}), "F2.6", "Souki"),
         (
             client.post(
@@ -142,6 +141,23 @@ def test_stub_routes_return_structured_501_waiting_for_feature(client: TestClien
                 "message": f"not available yet, waiting for {feature}",
             }
         }
+
+
+def test_graph_endpoint_returns_graph_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify GET /api/graph returns 200 GraphData from SQLite."""
+    db_file = _build_article_db(tmp_path)
+    monkeypatch.setenv("DB_PATH", str(db_file))
+    get_settings.cache_clear()
+    try:
+        tc = TestClient(create_app())
+        resp = tc.get("/api/graph", params={"ref_key": "fake-law"})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert {n["id"] for n in body["nodes"]} == {"fake-law", "fake-mod"}
+        assert len(body["edges"]) == 1
+        assert body["edges"][0]["relation_type"] == "modifies"
+    finally:
+        get_settings.cache_clear()
 
 
 def test_eval_run_endpoint_200_store_and_errors(

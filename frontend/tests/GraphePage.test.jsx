@@ -86,6 +86,13 @@ describe('GraphePage (F6.4)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'modifies' }))
     expect(screen.getByText('CONNECTED RELATIONS (0)')).toBeInTheDocument()
 
+    // Ensure at most 6 relation type filters are rendered (matches schema's 5 types)
+    const relButtons = ['modifies', 'abrogates', 'completes', 'applies', 'cites'].map((name) =>
+      screen.getByRole('button', { name })
+    )
+    expect(relButtons).toHaveLength(5)
+    expect(screen.queryByRole('button', { name: 'refers_to' })).not.toBeInTheDocument()
+
     // Navigate to Library
     fireEvent.click(screen.getByText('Open in Library →'))
     expect(onOpenBibliotheque).toHaveBeenCalledWith('loi-90-11')

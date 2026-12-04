@@ -345,17 +345,16 @@ class GraphService:
         return _infer_norm_rank(ref_key)
 
     # @feature F4.5  GraphService.export - builds GraphData payload for UI visualization
-    # @tests   backend/tests/f4_retrieval/test_contracts.py
+    # @tests   backend/tests/f4_retrieval/test_graph.py
     # @demo    make demo F=F4.5
     def export(self, *, ref_key: str | None = None, as_of: str | None = None) -> GraphData:
         """Export legal text nodes and relation edges optionally scoped to ref_key and as_of.
 
         Owner: Moundji. Feature F4.5. Guarantees consistent node/edge ids without stubs dangling.
         Inputs: optional ref_key and ISO date as_of. Outputs: GraphData model.
-        Raises: NotImplementedError for F6.4 route compatibility until un-stubbed.
         Example: graph.export(ref_key="fake-law")
         """
-        raise NotImplementedError("GraphService.export: not implemented yet (Moundji, F4.5)")
+        return self._export_graph(ref_key=ref_key, as_of=as_of)
 
     def _export_graph(self, *, ref_key: str | None = None, as_of: str | None = None) -> GraphData:
         """Internal implementation of graph export for testing and visualization."""
@@ -384,6 +383,7 @@ class GraphService:
 
             edge_rows = conn.execute(sql_edges, params).fetchall()
             edges: list[GraphEdge] = []
+            seen_edges: set[tuple[str, str, str, str, str | None]] = set()
             referenced_keys: set[str] = set()
 
             for row in edge_rows:
@@ -393,13 +393,20 @@ class GraphService:
                     continue
                 if ref_key and src != ref_key and tgt != ref_key:
                     continue
+                rel_type = str(row["relation_type"])
+                status = str(row["status"])
+                eff_date = row["effective_date"]
+                edge_key = (src, tgt, rel_type, status, eff_date)
+                if edge_key in seen_edges:
+                    continue
+                seen_edges.add(edge_key)
                 edges.append(
                     GraphEdge(
                         source=src,
                         target=tgt,
-                        relation_type=str(row["relation_type"]),
-                        status=str(row["status"]),
-                        effective_date=row["effective_date"],
+                        relation_type=rel_type,
+                        status=status,
+                        effective_date=eff_date,
                     )
                 )
                 referenced_keys.add(src)

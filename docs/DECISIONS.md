@@ -384,6 +384,14 @@ Renumbered from D-007 (duplicate number).
   2. *Keep in corpus, mark unverified*: Retain `constitution-1996-extract` (`legal_text.id=1`, 6 articles) in SQLite, updating `legal_text.notes` and `data/manifests/loi90-11.manifest.json` with an explicit `UNVERIFIED ORIGIN:` marker.
   3. *Exclude from evaluation scoring*: Add `UNVERIFIED_ORIGIN_TEXTS = frozenset({"constitution-1996-extract"})` in both `app.f4_retrieval.compare` and `app.f7_eval.runner` so questions whose expected articles come exclusively from `constitution-1996-extract` (e.g. DEV `Q023`, `Q025`) are automatically marked `skipped` (`unverified_origin`) and excluded from Hit@k, MRR, refusal accuracy, and citation validity without touching `test_set_v1.heldout.json` or `test_set_v1.csv`.
 - **Consequences**: Corpus remains intact with honest provenance labels, evaluation metrics reflect strictly verified statutory texts (`n=9` scorable FR DEV questions in `retrieval_comparison_dev_v1.md`), and JORADP compliance evidence includes exact UTC timestamps and HTTP response headers.
+### D-038: Proposed symbolic rule cards and deterministic Q5 duration calculations (Stage 3)
+- **Status**: Accepted
+- **Context**: Feature F5.4 (`RuleEngine` + `calculator`) needed concrete corpus-sourced rule cards and deterministic Q5 arithmetic wiring so practical duration questions compute results in Python (`calc_outputs`) without hard-coding statutory figures in code or auto-validating legal rules without Akram's approval.
+- **Decision**:
+  1. *Manifest-driven proposed rule cards*: Store two corpus-verified rule cards (`annual_leave_monthly_accrual` from `loi-90-11#41`, `F1990017.pdf` p. 5; `legal_weekly_hours_normal` from `ordonnance-97-03#2`, `F1997003.pdf` p. 7) in `data/manifests/rule_cards_proposed.json` and load them into SQLite with `validated=0` via `app.f5_reasoning.rule_loader`. Only explicit `--approve <name> --by <reviewer>` sets `validated=1`.
+  2. *Generic Python computation step (`enrich_facts_with_dates`, `apply_rule_computations`)*: Derive `months_worked` from ISO `start_date`/`end_date` via `calculator.elapsed`, then multiply by the fired card's `leave_days_per_month` rate and apply any `annual_cap_days` recorded on the card. Zero legal constants live in Python code.
+  3. *Q6/Q7 grounding*: Emit `DerivationStep(kind="computation"|"result")` so Q6 receives `<calculation>` lines and Q7 whitelists computed outputs via `calc_outputs`.
+- **Consequences**: Practical annual-leave calculations execute deterministically in Python and pass Q7 verification on attempt 1 while leaving SQLite `rule_card.validated=0` until Akram approves each card.
 
 ---
 
