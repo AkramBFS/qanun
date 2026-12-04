@@ -80,3 +80,9 @@ Quotes are copied verbatim from the pages named. Robots files were fetched with 
 | JORADP | absent (404) | none | permitted (Lead decision, no rules found) |
 | UpGrowth index | allows `/datasets/` | CC BY 4.0 on the index only | permitted (index file) |
 | WIPO Lex | `Disallow: /edocs/lexdocs/` | explicit ban on automated queries, bulk download, scraping | prohibited (manual only) |
+
+### Dated HTTP Header Captures (2026-12-04, Stage 4)
+
+- `https://www.joradp.dz/robots.txt` -> `HTTP 404 Not Found` (`Date: Fri, 04 Dec 2026 22:55:04 GMT`, full headers + IIS 404 body): `docs/results/joradp_robots_2026-12-04.txt`
+- `https://www.joradp.dz/HFR/Index.htm` -> `HTTP 200 OK` (`Date: Fri, 04 Dec 2026 22:55:11 GMT`, full headers + frameset HTML showing no "Mentions légales" or "Conditions d'utilisation" frame): `docs/results/joradp_legal_notice_2026-12-04.txt`
+- `https://www.joradp.dz/HFR/Adresse.htm` -> `HTTP 200 OK` (SGG contact frame, full headers + body): `docs/results/joradp_adresse_2026-12-04.txt`

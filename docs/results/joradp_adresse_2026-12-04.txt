@@ -1,0 +1,43 @@
+# Request URL: https://www.joradp.dz/HFR/Adresse.htm
+# Final URL: https://www.joradp.dz/HFR/Adresse.htm
+# Captured UTC: 2026-12-04T22:59:15Z
+# HTTP Status: 200 OK
+# Response Headers:
+Content-Type: text/html
+Last-Modified: Wed, 16 Feb 2022 09:16:26 GMT
+Accept-Ranges: bytes
+ETag: "01198df1523d81:0"
+X-Content-Type-Options: nosniff
+Strict-Transport-Security: max-age=31536000
+X-Powered-By: " "
+Content-Security-Policy: frame-ancestors 'self'
+Referrer-Policy: strict-origin-when-cross-origin
+Permission-Policy: camera=(), microphone=(), geolocation=(), fullscreen=()
+X-Permitted-Cross-Domain-Policies: none
+Expect-CT: enforce, max-age=43200
+Feature-Policy: fullscreen 'none'
+X-Frame-Options: allow-from https://www.joradp.dz
+X-XSS-Protection: 1;mode=block
+Date: Fri, 04 Dec 2026 22:56:00 GMT
+Content-Length: 913
+
+# Response Body:
+<html>
+ <head>
+  <title>SGG Alg&eacute;rie</title>
+  <meta name="Description" content="Journal Officiel de la R&eacute;publique Alg&eacute;rienne">
+  <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
+  <meta http-equiv="Content-Language" content="fr">
+  <meta http-equiv="PRAGMA" content="NO-CACHE">
+  <style type=text/css>
+    body { font-family: "Verdana, Arial, Helvetica, sans-serif"; font-size: 7pt; color: black; }
+  </style>
+ </head>
+ <body background="/IMG/Backbm.jpg">
+  <marquee align="top" behavior="scroll" direction="left" loop="infinite" scrolldelay="150">
+     Pour toute information, pri&egrave;re de contacter notre
+     site &agrave; l'adresse suivante : Place Seddik Ben Yahia El-Mouradia, Alger -
+     Tel : 021.68.65.51 Postes 3813,3807 (pour information juridique) et 3251 &agrave; 3255
+     (pour information technique)</marquee>
+ </body>
+</html>
