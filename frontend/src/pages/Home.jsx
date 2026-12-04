@@ -1,14 +1,29 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import {
   ApiError,
-  askQuestion,
+  askQuestionStream,
   getArticleDetail,
   getHealth,
   getTextDetail,
   listTexts,
   parseArticleRef,
 } from '../api/client'
-import { answerToTurn, buildCitationView } from '../api/adapters'
+import {
+  answerToTurn,
+  buildCitationView,
+  buildLiveWorkLog,
+} from '../api/adapters'
+import {
+  STORAGE_KEY_V1,
+  STORAGE_KEY_V2,
+  buildHistory,
+  findConversationForTurn,
+  formatClarificationReply,
+  loadConversationsState,
+  newConversationId,
+  resolvePaneTurn,
+  saveConversationsState,
+} from '../api/history'
 
 import { LocaleProvider } from '../i18n/LocaleProvider'
 import { useLocale } from '../i18n'
@@ -40,6 +55,8 @@ import {
 } from '../components/pages/AtelierPages'
 import { SignatureScrollPane } from '../components/primitives/Primitives'
 
+const DEV_MODE_STORAGE_KEY = 'juri_developer_mode'
+
 function HomeWorkspace() {
   const { t, localize, setLocale } = useLocale()
 
@@ -67,8 +84,17 @@ function HomeWorkspace() {
       }
     })()
 
+  const initialDeveloperMode = (() => {
+    try {
+      return localStorage.getItem(DEV_MODE_STORAGE_KEY) === 'true'
+    } catch {
+      return false
+    }
+  })()
+
   const initialPage = urlParams.get('page') || 'ask'
-  const initialTurn = urlParams.get('turn')
+  const initialConvParam = urlParams.get('conv') || urlParams.get('conversation')
+  const initialTurnParam = urlParams.get('turn')
   const initialPane = urlParams.get('pane')
 
   const [palette, setPalette] = useState(
@@ -87,7 +113,10 @@ function HomeWorkspace() {
   const [soutenanceMode, setSoutenanceMode] = useState(
     urlParams.get('soutenance') === '1'
   )
+  const [developerMode, setDeveloperMode] = useState(initialDeveloperMode)
   const [storageErrorToast, setStorageErrorToast] = useState(false)
+
+  const showDevDetails = developerMode || soutenanceMode
 
   const handleSetPalette = (nextPalette) => {
     setPalette(nextPalette)
@@ -105,6 +134,18 @@ function HomeWorkspace() {
     } catch {
       setStorageErrorToast(true)
     }
+  }
+
+  const handleToggleDeveloperMode = () => {
+    setDeveloperMode((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem(DEV_MODE_STORAGE_KEY, next ? 'true' : 'false')
+      } catch {
+        setStorageErrorToast(true)
+      }
+      return next
+    })
   }
 
   /* Sync ?lang= query param if present */
@@ -205,11 +246,12 @@ function HomeWorkspace() {
     return () => controller.abort()
   }, [])
 
-  const healthStatus = healthLoading && !health && !healthError
-    ? 'loading'
-    : healthError
-      ? 'unreachable'
-      : health?.status || 'ok'
+  const healthStatus =
+    healthLoading && !health && !healthError
+      ? 'loading'
+      : healthError
+        ? 'unreachable'
+        : health?.status || 'ok'
 
   const maintenanceMode = Boolean(
     health &&
@@ -239,56 +281,137 @@ function HomeWorkspace() {
     return () => controller.abort()
   }, [])
 
-  /* Conversation & Composer state persisted per browser session in localStorage */
-  const [sessionData, setSessionData] = useState(() => {
-    try {
-      const raw = localStorage.getItem('juri_session_turns_v1')
-      if (raw) {
-        const parsed = JSON.parse(raw)
-        if (parsed && typeof parsed === 'object') {
-          return {
-            recents: Array.isArray(parsed.recents) ? parsed.recents : [],
-            turnsMap:
-              parsed.turnsMap && typeof parsed.turnsMap === 'object'
-                ? parsed.turnsMap
-                : {},
-          }
-        }
-      }
-    } catch {
-      /* ignore corrupted local storage */
-    }
-    return { recents: [], turnsMap: {} }
-  })
+  /* Conversation state persisted in v2 localStorage with one-time v1 migration */
+  const [convState, setConvState] = useState(() => loadConversationsState())
+  const conversations = convState.conversations
+  const turnsMap = convState.turnsMap
 
-  const recents = sessionData.recents
-  const turnsMap = sessionData.turnsMap
-
-  const updateSessionData = useCallback((updater) => {
-    setSessionData((prev) => {
+  const updateConvState = useCallback((updater) => {
+    setConvState((prev) => {
       const next = updater(prev)
-      try {
-        localStorage.setItem('juri_session_turns_v1', JSON.stringify(next))
-      } catch {
+      if (!saveConversationsState(next)) {
         setStorageErrorToast(true)
       }
       return next
     })
   }, [])
 
-  const [activeTurnIds, setActiveTurnIds] = useState(
-    initialTurn ? [initialTurn] : []
-  )
+  const [activeConversationId, setActiveConversationId] = useState(() => {
+    if (
+      initialConvParam &&
+      convState.conversations.some((c) => c.id === initialConvParam)
+    ) {
+      return initialConvParam
+    }
+    if (initialTurnParam) {
+      const ownerId = findConversationForTurn(
+        convState.conversations,
+        initialTurnParam
+      )
+      if (ownerId) return ownerId
+    }
+    return newConversationId()
+  })
+
   const [composerValue, setComposerValue] = useState('')
   const [retainedDate, setRetainedDate] = useState('today')
   const [scopeText, setScopeText] = useState(null)
   const [isRunning, setIsRunning] = useState(false)
   const [pendingQuestion, setPendingQuestion] = useState(null)
+  const [pendingStages, setPendingStages] = useState([])
+  const [pendingCurrentStage, setPendingCurrentStage] = useState(null)
+  const [pendingLogExpanded, setPendingLogExpanded] = useState(false)
+  const [pendingSelectedStage, setPendingSelectedStage] = useState(null)
+  const [transientErrorTurn, setTransientErrorTurn] = useState(null)
   const [validationError, setValidationError] = useState(null)
   const [expandedLogs, setExpandedLogs] = useState({})
   const [selectedStages, setSelectedStages] = useState({})
+  const [focusedTurnId, setFocusedTurnId] = useState(initialTurnParam || null)
   const [activeClaimMarker, setActiveClaimMarker] = useState(null)
   const askAbortRef = useRef(null)
+
+  const activeConversation = useMemo(
+    () => conversations.find((c) => c.id === activeConversationId) || null,
+    [conversations, activeConversationId]
+  )
+
+  const activeTurns = useMemo(
+    () =>
+      (activeConversation?.turnIds || [])
+        .map((id) => turnsMap[id])
+        .filter(Boolean),
+    [activeConversation, turnsMap]
+  )
+
+  const focusedTurn = useMemo(
+    () => resolvePaneTurn(activeTurns, focusedTurnId),
+    [activeTurns, focusedTurnId]
+  )
+
+  const focusedTurnIdx = useMemo(() => {
+    if (!focusedTurn || activeTurns.length === 0) return 0
+    const idx = activeTurns.findIndex((turn) => turn.id === focusedTurn.id)
+    return idx === -1 ? Math.max(0, activeTurns.length - 1) : idx
+  }, [activeTurns, focusedTurn])
+
+  const focusTurnByIndex = useCallback(
+    (idx) => {
+      const target = activeTurns[idx]
+      if (target) {
+        setFocusedTurnId(target.id)
+      }
+      const el = document.getElementById(`prompt-turn-${idx}`)
+      el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    },
+    [activeTurns]
+  )
+
+  const activeTurnsRef = useRef(activeTurns)
+  const activeConvIdRef = useRef(activeConversationId)
+  useEffect(() => {
+    activeTurnsRef.current = activeTurns
+    activeConvIdRef.current = activeConversationId
+  }, [activeTurns, activeConversationId])
+
+  /* Keep URL ?conv= synced with persisted active conversation (drop legacy ?turn=) */
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.history?.replaceState) return
+    try {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('turn')
+      if (activeConversation) {
+        url.searchParams.set('conv', activeConversation.id)
+      } else {
+        url.searchParams.delete('conv')
+      }
+      const nextSearch = url.searchParams.toString()
+      const nextUrl = `${url.pathname}${nextSearch ? `?${nextSearch}` : ''}${url.hash}`
+      window.history.replaceState(null, '', nextUrl)
+    } catch {
+      /* ignore history API restrictions */
+    }
+  }, [activeConversation])
+
+  /* Smoothly scroll to a newly appended turn without jumping to top */
+  const prevThreadRef = useRef({ convId: activeConversationId, count: activeTurns.length })
+  useEffect(() => {
+    const prev = prevThreadRef.current
+    if (prev.convId === activeConversationId && activeTurns.length > prev.count) {
+      const targetIdx = activeTurns.length - 1
+      const scrollNow = () => {
+        const el = document.getElementById(`prompt-turn-${targetIdx}`)
+        if (el && typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }
+      }
+      if (typeof window !== 'undefined' && window.requestAnimationFrame) {
+        window.requestAnimationFrame(scrollNow)
+      } else {
+        scrollNow()
+      }
+    }
+    prevThreadRef.current = { convId: activeConversationId, count: activeTurns.length }
+  }, [activeConversationId, activeTurns.length])
 
   /* Right Panel (WorkbenchPane) state (Sec. 4.2) */
   const [paneOpen, setPaneOpen] = useState(Boolean(initialPane))
@@ -348,14 +471,21 @@ function HomeWorkspace() {
     }
     setIsRunning(false)
     setPendingQuestion(null)
+    setPendingStages([])
+    setPendingCurrentStage(null)
+    setPendingLogExpanded(false)
+    setPendingSelectedStage(null)
+    setTransientErrorTurn(null)
     setValidationError(null)
     setActivePage('ask')
-    setActiveTurnIds([])
+    setActiveConversationId(newConversationId())
+    setFocusedTurnId(null)
+    setActiveClaimMarker(null)
     setComposerValue('')
     setRetainedDate('today')
   }, [])
 
-  /* Global keyboard shortcuts: Cmd/Ctrl+K (Search Palette), Cmd/Ctrl+Shift+O (New Question), Alt+Up/Down (Prompt Rail) */
+  /* Global keyboard shortcuts: Cmd/Ctrl+K (Search Palette), Cmd/Ctrl+Shift+O (New Chat), Alt+Up/Down (Prompt Rail) */
   useEffect(() => {
     const onKeyDown = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -369,17 +499,19 @@ function HomeWorkspace() {
         e.preventDefault()
         handleNewQuestion()
       } else if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-        if (activeTurnIds.length > 1) {
+        if (activeTurns.length > 1) {
           e.preventDefault()
-          const targetIdx = e.key === 'ArrowUp' ? 0 : activeTurnIds.length - 1
-          const el = document.getElementById(`prompt-turn-${targetIdx}`)
-          el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          const targetIdx =
+            e.key === 'ArrowUp'
+              ? Math.max(0, focusedTurnIdx - 1)
+              : Math.min(activeTurns.length - 1, focusedTurnIdx + 1)
+          focusTurnByIndex(targetIdx)
         }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeTurnIds, handleNewQuestion])
+  }, [activeTurns.length, focusedTurnIdx, focusTurnByIndex, handleNewQuestion])
 
   const handleToggleSoutenance = () => {
     setSoutenanceMode((prev) => {
@@ -430,11 +562,17 @@ function HomeWorkspace() {
     },
   ]
 
-  const handleSelectTurn = (turnId) => {
+  const handleSelectConversation = (convOrTurnId) => {
     setActivePage('ask')
     setValidationError(null)
-    if (turnsMap[turnId]) {
-      setActiveTurnIds([turnId])
+    setTransientErrorTurn(null)
+    const matched = findConversationForTurn(conversations, convOrTurnId)
+    if (matched) {
+      if (matched !== activeConversationId) {
+        setFocusedTurnId(null)
+        setActiveClaimMarker(null)
+      }
+      setActiveConversationId(matched)
     }
   }
 
@@ -455,22 +593,52 @@ function HomeWorkspace() {
         setRetainedDate(overrideDate)
       }
 
+      const targetConvId = activeConvIdRef.current
+      const historyPayload = buildHistory(activeTurnsRef.current)
+
       setValidationError(null)
+      setTransientErrorTurn(null)
       setIsRunning(true)
       setPendingQuestion(trimmed)
+      setPendingStages([])
+      setPendingCurrentStage(null)
+      setPendingLogExpanded(false)
+      setPendingSelectedStage(null)
       setComposerValue('')
+
+      const handleStreamEvent = (ev) => {
+        if (controller.signal.aborted) return
+        if (ev.type === 'stage_started') {
+          setPendingCurrentStage({ stage: ev.stage, name: ev.name })
+        } else if (ev.type === 'stage' && ev.trace) {
+          setPendingStages((prev) => {
+            const idx = prev.findIndex((s) => s.stage === ev.trace.stage)
+            if (idx === -1) return [...prev, ev.trace]
+            const copy = [...prev]
+            copy[idx] = ev.trace
+            return copy
+          })
+          setPendingCurrentStage((cur) =>
+            cur && cur.stage === ev.trace.stage ? null : cur
+          )
+        }
+      }
 
       try {
         const { answer, personalDataWarning, personalDataCategories } =
-          await askQuestion(
+          await askQuestionStream(
             {
               question: trimmed,
               as_of_date: asOfDate,
               language: null,
+              history: historyPayload,
+              conversation_id: targetConvId,
               debug: true,
             },
-            { signal: controller.signal }
+            { signal: controller.signal, onEvent: handleStreamEvent }
           )
+
+        if (controller.signal.aborted) return
 
         const refusalLow = (answer?.refusal_reason || '').toLowerCase()
         const isUnsupportedLangRefusal =
@@ -483,22 +651,44 @@ function HomeWorkspace() {
           personalDataWarning,
           personalDataCategories,
         })
-        if (isUnsupportedLangRefusal) {
-          turn.outcome = 'unsupported_language'
-          turn.errorMessage = answer.refusal_reason
+
+        if (isUnsupportedLangRefusal || answer?.status === 'error') {
+          setTransientErrorTurn({
+            ...turn,
+            outcome: isUnsupportedLangRefusal ? 'unsupported_language' : 'error',
+            errorMessage: answer?.refusal_reason || t('state.turnErrorBody'),
+          })
+          return
         }
 
-        updateSessionData((prev) => ({
-          recents: [
-            { id: turn.id, title: turn.title, created_at: turn.created_at },
-            ...prev.recents.filter((r) => r.id !== turn.id),
-          ].slice(0, 30),
-          turnsMap: {
-            ...prev.turnsMap,
-            [turn.id]: turn,
-          },
-        }))
-        setActiveTurnIds((prev) => [...prev, turn.id])
+        updateConvState((prev) => {
+          const existing = prev.conversations.find((c) => c.id === targetConvId)
+          const updatedConv = existing
+            ? {
+                ...existing,
+                updated_at: turn.created_at,
+                turnIds: [...existing.turnIds, turn.id],
+              }
+            : {
+                id: targetConvId,
+                title: turn.title,
+                created_at: turn.created_at,
+                updated_at: turn.created_at,
+                turnIds: [turn.id],
+              }
+          const otherConvs = prev.conversations.filter((c) => c.id !== targetConvId)
+          return {
+            conversations: [updatedConv, ...otherConvs],
+            turnsMap: {
+              ...prev.turnsMap,
+              [turn.id]: turn,
+            },
+          }
+        })
+        if (targetConvId === activeConvIdRef.current) {
+          setFocusedTurnId(null)
+          setActiveClaimMarker(null)
+        }
         setExpandedLogs((prev) => ({ ...prev, [turn.id]: false }))
       } catch (err) {
         if (err?.name === 'AbortError') {
@@ -515,67 +705,37 @@ function HomeWorkspace() {
             msgLow.includes('unsupported'))
 
         if (isLangError) {
-          const langTurn = {
-            id: `turn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            title:
-              trimmed.length > 64 ? `${trimmed.slice(0, 61)}...` : trimmed,
+          setTransientErrorTurn({
+            id: `err-${Date.now()}`,
             user_prompt: trimmed,
             retained_date: asOfDate,
-            created_at: new Date().toISOString(),
-            status: 'error',
             outcome: 'unsupported_language',
             errorMessage: msg,
-          }
-          updateSessionData((prev) => ({
-            recents: [
-              {
-                id: langTurn.id,
-                title: langTurn.title,
-                created_at: langTurn.created_at,
-              },
-              ...prev.recents,
-            ].slice(0, 30),
-            turnsMap: { ...prev.turnsMap, [langTurn.id]: langTurn },
-          }))
-          setActiveTurnIds((prev) => [...prev, langTurn.id])
+          })
         } else if (err instanceof ApiError && err.isValidation) {
           setComposerValue(trimmed)
           setValidationError(msg || t('composer.validationErrorTitle'))
         } else {
-          const errTurn = {
-            id: `turn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            title:
-              trimmed.length > 64 ? `${trimmed.slice(0, 61)}...` : trimmed,
+          setTransientErrorTurn({
+            id: `err-${Date.now()}`,
             user_prompt: trimmed,
             retained_date: asOfDate,
-            created_at: new Date().toISOString(),
-            status: 'error',
             outcome: 'error',
             errorMessage: msg || t('state.turnErrorBody'),
-          }
-          updateSessionData((prev) => ({
-            recents: [
-              {
-                id: errTurn.id,
-                title: errTurn.title,
-                created_at: errTurn.created_at,
-              },
-              ...prev.recents,
-            ].slice(0, 30),
-            turnsMap: { ...prev.turnsMap, [errTurn.id]: errTurn },
-          }))
-          setActiveTurnIds((prev) => [...prev, errTurn.id])
+          })
           refreshHealth()
         }
       } finally {
         setIsRunning(false)
         setPendingQuestion(null)
+        setPendingStages([])
+        setPendingCurrentStage(null)
         if (askAbortRef.current === controller) {
           askAbortRef.current = null
         }
       }
     },
-    [retainedDate, updateSessionData, t, refreshHealth]
+    [retainedDate, updateConvState, t, refreshHealth]
   )
 
   const handleSubmitQuestion = () => {
@@ -589,6 +749,8 @@ function HomeWorkspace() {
     }
     setIsRunning(false)
     setPendingQuestion(null)
+    setPendingStages([])
+    setPendingCurrentStage(null)
   }
 
   const handleOpenPaneTab = (tabId, opts = {}) => {
@@ -604,7 +766,23 @@ function HomeWorkspace() {
     } else if (opts.versionId !== undefined) {
       setSelectedVersionId(opts.versionId)
     }
-    if (opts.claimMarker !== undefined) setActiveClaimMarker(opts.claimMarker)
+    if (opts.turnId !== undefined) {
+      setFocusedTurnId(opts.turnId || null)
+    }
+    if (opts.claimMarker !== undefined) {
+      const markerTurnId = opts.turnId ?? focusedTurn?.id ?? null
+      setActiveClaimMarker(
+        opts.claimMarker != null && markerTurnId
+          ? { turnId: markerTurnId, marker: opts.claimMarker }
+          : null
+      )
+    } else if (
+      opts.turnId &&
+      activeClaimMarker &&
+      activeClaimMarker.turnId !== opts.turnId
+    ) {
+      setActiveClaimMarker(null)
+    }
     if (!openTabs.includes(tabId)) {
       setOpenTabs((prev) => [...prev, tabId])
     }
@@ -623,16 +801,65 @@ function HomeWorkspace() {
     }
   }
 
-  const activeTurns = activeTurnIds
-    .map((id) => turnsMap[id])
-    .filter(Boolean)
-  const currentPrimaryTurn = activeTurns[activeTurns.length - 1] || null
   const currentArticle = buildCitationView(
     articleDetail,
     articleTextDetail,
     selectedVersionId,
     highlightQuote
   )
+
+  const sidebarRecents = useMemo(
+    () =>
+      conversations.map((conv) => {
+        const lastTurnId = conv.turnIds[conv.turnIds.length - 1]
+        const lastTurn = turnsMap[lastTurnId]
+        return {
+          id: conv.id,
+          title: conv.title,
+          created_at: conv.updated_at || conv.created_at,
+          outcome: lastTurn?.outcome,
+        }
+      }),
+    [conversations, turnsMap]
+  )
+
+  const handleRenameConversation = (convId, newTitle) => {
+    updateConvState((prev) => ({
+      ...prev,
+      conversations: prev.conversations.map((c) =>
+        c.id === convId ? { ...c, title: newTitle } : c
+      ),
+    }))
+  }
+
+  const handleDeleteConversation = (convId) => {
+    const targetConv = conversations.find((c) => c.id === convId)
+    const deletedTurnIds = new Set(targetConv?.turnIds || [])
+    updateConvState((prev) => {
+      const target = prev.conversations.find((c) => c.id === convId)
+      const nextTurns = { ...prev.turnsMap }
+      ;(target?.turnIds || []).forEach((tid) => {
+        delete nextTurns[tid]
+      })
+      return {
+        conversations: prev.conversations.filter((c) => c.id !== convId),
+        turnsMap: nextTurns,
+      }
+    })
+    if (convId === activeConversationId || (focusedTurnId && deletedTurnIds.has(focusedTurnId))) {
+      setFocusedTurnId(null)
+    }
+    if (
+      convId === activeConversationId ||
+      (activeClaimMarker?.turnId && deletedTurnIds.has(activeClaimMarker.turnId))
+    ) {
+      setActiveClaimMarker(null)
+    }
+    if (convId === activeConversationId) {
+      setActiveConversationId(newConversationId())
+      setTransientErrorTurn(null)
+    }
+  }
 
   const handleExportAction = (kind) => {
     if (kind === 'pdf') {
@@ -645,7 +872,10 @@ function HomeWorkspace() {
       const a = tr.rawAnswer
       if (!a) return `# ${tr.user_prompt}\n`
       const refs = (a.cited_articles || [])
-        .map((c, idx) => `- [${idx + 1}] ${c.ref} (${c.valid_from || '—'} -> ${c.valid_to || 'in force'})`)
+        .map(
+          (c, idx) =>
+            `- [${idx + 1}] ${c.ref} (${c.valid_from || '—'} -> ${c.valid_to || 'in force'})`
+        )
         .join('\n')
       return [
         `# ${a.question}`,
@@ -669,7 +899,7 @@ function HomeWorkspace() {
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
-        a.download = 'jurideazor-answer.md'
+        a.download = 'jurideazor-conversation.md'
         a.click()
         URL.revokeObjectURL(url)
       } catch {
@@ -681,10 +911,19 @@ function HomeWorkspace() {
   const conversationTicks = activeTurns.map((turn, idx) => ({
     id: `tick-${idx}`,
     label: localize(turn.title),
-    percent: activeTurns.length === 1 ? 25 : 18 + idx * 45,
+    percent:
+      activeTurns.length === 1
+        ? 25
+        : 12 + (idx / (activeTurns.length - 1)) * 76,
   }))
 
-  const routeKey = `${activePage}-${activeTurnIds.join(',')}`
+  /* Dismiss key closes floating layers on page or conversation switch, never on turn append */
+  const dismissRouteKey = `${activePage}-${activeConversationId}`
+
+  const liveWorkLog = useMemo(
+    () => buildLiveWorkLog(pendingStages, pendingCurrentStage),
+    [pendingStages, pendingCurrentStage]
+  )
 
   const getBreadcrumbSection = () => {
     if (activePage === 'ask') {
@@ -700,8 +939,8 @@ function HomeWorkspace() {
 
   const getQuestionTitle = () => {
     if (activePage === 'ask') {
-      return activeTurns.length > 0
-        ? localize(currentPrimaryTurn?.title)
+      return activeConversation
+        ? localize(activeConversation.title)
         : t('topbar.newQuestionTitle')
     }
     if (activePage === 'bibliotheque') return t('topbar.pageLibrary')
@@ -713,7 +952,7 @@ function HomeWorkspace() {
   }
 
   return (
-    <div className="min-h-screen h-screen w-full overflow-hidden flex flex-col bg-[var(--canvas)] text-[var(--text-1)]">
+    <div className="min-h-screen h-screen w-full overflow-clip flex flex-col bg-[var(--canvas)] text-[var(--text-1)]">
       {/* Storage failure toast — shown ONLY if localStorage fails (Sec. 1.5) */}
       {storageErrorToast && (
         <div
@@ -733,7 +972,7 @@ function HomeWorkspace() {
         </div>
       )}
 
-      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+      <div className="flex-1 flex min-h-0 overflow-clip relative">
         {/* Left Sidebar (Sec. 4.1) */}
         <Sidebar
           collapsed={sidebarCollapsed}
@@ -744,52 +983,36 @@ function HomeWorkspace() {
           onSelectPage={(page) => setActivePage(page)}
           onNewQuestion={handleNewQuestion}
           onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-          recents={recents}
-          activeTurnId={activeTurnIds[0]}
-          onSelectTurn={handleSelectTurn}
-          onRenameTurn={(id, newTitle) => {
-            updateSessionData((prev) => ({
-              recents: prev.recents.map((r) =>
-                r.id === id ? { ...r, title: newTitle } : r
-              ),
-              turnsMap: prev.turnsMap[id]
-                ? {
-                    ...prev.turnsMap,
-                    [id]: { ...prev.turnsMap[id], title: newTitle },
-                  }
-                : prev.turnsMap,
-            }))
-          }}
-          onDeleteTurn={(id) => {
-            updateSessionData((prev) => {
-              const nextTurns = { ...prev.turnsMap }
-              delete nextTurns[id]
-              return {
-                recents: prev.recents.filter((r) => r.id !== id),
-                turnsMap: nextTurns,
-              }
-            })
-            setActiveTurnIds((prev) => prev.filter((tid) => tid !== id))
-          }}
+          recents={sidebarRecents}
+          activeTurnId={activeConversation?.id || null}
+          onSelectTurn={handleSelectConversation}
+          onRenameTurn={handleRenameConversation}
+          onDeleteTurn={handleDeleteConversation}
           reviewPendingCount={0}
           palette={palette}
           onSetPalette={handleSetPalette}
           themeMode={themeMode}
           onSetThemeMode={handleSetThemeMode}
+          developerMode={developerMode}
+          onToggleDeveloperMode={handleToggleDeveloperMode}
           onClearLocalHistory={() => {
-            setActiveTurnIds([])
-            setSessionData({ recents: [], turnsMap: {} })
+            setConvState({ conversations: [], turnsMap: {} })
+            setActiveConversationId(newConversationId())
+            setFocusedTurnId(null)
+            setActiveClaimMarker(null)
+            setTransientErrorTurn(null)
             try {
-              localStorage.removeItem('juri_session_turns_v1')
+              localStorage.removeItem(STORAGE_KEY_V2)
+              localStorage.removeItem(STORAGE_KEY_V1)
             } catch {
               setStorageErrorToast(true)
             }
           }}
-          routeKey={routeKey}
+          routeKey={dismissRouteKey}
         />
 
         {/* Center Main Region (TopBar + Canvas, min-w-0 flex-1) */}
-        <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-clip bg-[var(--canvas)]">
           <TopBar
             sidebarCollapsed={sidebarCollapsed}
             onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
@@ -797,40 +1020,15 @@ function HomeWorkspace() {
             breadcrumbGroup={getBreadcrumbSection()}
             questionTitle={getQuestionTitle()}
             onTitleChange={(newTitle) => {
-              if (currentPrimaryTurn) {
-                const targetId = currentPrimaryTurn.id
-                updateSessionData((prev) => ({
-                  recents: prev.recents.map((r) =>
-                    r.id === targetId ? { ...r, title: newTitle } : r
-                  ),
-                  turnsMap: prev.turnsMap[targetId]
-                    ? {
-                        ...prev.turnsMap,
-                        [targetId]: {
-                          ...prev.turnsMap[targetId],
-                          title: newTitle,
-                        },
-                      }
-                    : prev.turnsMap,
-                }))
+              if (activeConversation) {
+                handleRenameConversation(activeConversation.id, newTitle)
               }
             }}
             canExport={activePage === 'ask' && activeTurns.length > 0}
             onExportAction={handleExportAction}
             onDeleteActiveTurn={() => {
-              if (currentPrimaryTurn) {
-                const targetId = currentPrimaryTurn.id
-                updateSessionData((prev) => {
-                  const nextTurns = { ...prev.turnsMap }
-                  delete nextTurns[targetId]
-                  return {
-                    recents: prev.recents.filter((r) => r.id !== targetId),
-                    turnsMap: nextTurns,
-                  }
-                })
-                setActiveTurnIds((prev) =>
-                  prev.filter((tid) => tid !== targetId)
-                )
+              if (activeConversation) {
+                handleDeleteConversation(activeConversation.id)
               }
             }}
             soutenanceMode={soutenanceMode}
@@ -843,7 +1041,7 @@ function HomeWorkspace() {
               setHealthLoading(true)
               refreshHealth()
             }}
-            routeKey={routeKey}
+            routeKey={dismissRouteKey}
           />
 
           {/* Dismissible Health Banner at top of main area ONLY when degraded or unreachable (Sec. 1.2, E24) */}
@@ -882,29 +1080,23 @@ function HomeWorkspace() {
             </div>
           )}
 
-          {/* Main Canvas Area with 180ms route/turn transition (Sec. 7.3) */}
-          <ErrorBoundary key={routeKey} scope="route">
-            <main
-              className="page-fade-in flex-1 min-h-0 flex flex-col relative"
-            >
+          {/* Main Canvas Area — keyed only by activePage so appending turns never remounts */}
+          <ErrorBoundary key={activePage} scope="route">
+            <main className="page-fade-in flex-1 min-h-0 overflow-clip flex flex-col relative">
               {activePage === 'ask' && (
                 <>
                   <PromptRail
                     turns={activeTurns}
-                    activeTurnIdx={0}
-                    onJumpToTurn={(idx) => {
-                      const el = document.getElementById(`prompt-turn-${idx}`)
-                      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                    }}
+                    activeTurnIdx={focusedTurnIdx}
+                    onJumpToTurn={focusTurnByIndex}
                   />
 
                   <SignatureScrollPane
                     ticks={conversationTicks}
-                    activeTickId="tick-0"
+                    activeTickId={`tick-${focusedTurnIdx}`}
                     onTickClick={(tick) => {
-                      const idx = tick.id.split('-')[1]
-                      const el = document.getElementById(`prompt-turn-${idx}`)
-                      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                      const idx = Number(tick.id.split('-')[1])
+                      if (!Number.isNaN(idx)) focusTurnByIndex(idx)
                     }}
                     className="flex flex-col"
                   >
@@ -932,9 +1124,47 @@ function HomeWorkspace() {
                       }
                       onOpenPage={(p) => setActivePage(p)}
                       onEditUserPrompt={(txt) => setComposerValue(txt)}
-                      routeKey={routeKey}
+                      routeKey={dismissRouteKey}
+                      transientErrorTurn={transientErrorTurn}
+                      renderTransientError={(errTurn) =>
+                        errTurn.outcome === 'unsupported_language' ? (
+                          <UnsupportedLanguageCard
+                            detail={errTurn.errorMessage}
+                            onReformulate={() => {
+                              setComposerValue(errTurn.user_prompt)
+                              setTransientErrorTurn(null)
+                            }}
+                          />
+                        ) : (
+                          <TurnErrorCard
+                            message={errTurn.errorMessage}
+                            onRetry={() =>
+                              submitPrompt(errTurn.user_prompt, errTurn.retained_date)
+                            }
+                          />
+                        )
+                      }
+                      renderPending={() => (
+                        <WorkLog
+                          workLog={liveWorkLog}
+                          isRunning={true}
+                          developerMode={showDevDetails}
+                          expanded={pendingLogExpanded}
+                          onToggleExpand={() => setPendingLogExpanded((v) => !v)}
+                          selectedStageId={pendingSelectedStage}
+                          onSelectStage={setPendingSelectedStage}
+                          onOpenCitation={(ref) =>
+                            handleOpenPaneTab('citation', { ref })
+                          }
+                        />
+                      )}
                       renderTurn={(turn) => {
                         const isExpanded = expandedLogs[turn.id] ?? false
+                        const interpreted =
+                          turn.rawAnswer?.follow_up &&
+                          turn.rawAnswer?.standalone_question
+                            ? turn.rawAnswer.standalone_question
+                            : null
                         return (
                           <div className="space-y-4">
                             {turn.work_log && (
@@ -942,55 +1172,76 @@ function HomeWorkspace() {
                                 workLog={turn.work_log}
                                 questionType={turn.question_type}
                                 retainedDate={turn.retained_date}
-                                isRunning={isRunning}
-                                soutenanceMode={soutenanceMode}
+                                isRunning={false}
+                                developerMode={showDevDetails}
                                 expanded={isExpanded}
-                                onToggleExpand={() =>
+                                onToggleExpand={() => {
+                                  setFocusedTurnId(turn.id)
                                   setExpandedLogs((prev) => ({
                                     ...prev,
                                     [turn.id]: !isExpanded,
                                   }))
-                                }
+                                }}
                                 selectedStageId={selectedStages[turn.id]}
-                                onSelectStage={(stId) =>
+                                onSelectStage={(stId) => {
+                                  setFocusedTurnId(turn.id)
                                   setSelectedStages((prev) => ({
                                     ...prev,
                                     [turn.id]: stId,
                                   }))
-                                }
+                                }}
                                 onOpenCitation={(ref) =>
-                                  handleOpenPaneTab('citation', { ref })
+                                  handleOpenPaneTab('citation', { ref, turnId: turn.id })
                                 }
                               />
+                            )}
+
+                            {interpreted && (
+                              <div
+                                data-testid="interpreted-as-line"
+                                className="text-[12.5px] text-[var(--text-3)] flex items-baseline gap-1.5 flex-wrap"
+                              >
+                                <span className="shrink-0">
+                                  {t('turn.interpretedAs')}
+                                </span>
+                                <span
+                                  dir="auto"
+                                  className="text-[var(--text-2)] italic break-words [overflow-wrap:anywhere]"
+                                >
+                                  {interpreted}
+                                </span>
+                              </div>
                             )}
 
                             {/* Outcome 1: Retrieval-only mode (E12) */}
                             {turn.outcome === 'retrieval_only' ? (
                               <RetrievalOnlyTurn
                                 articles={turn.rawAnswer?.retrieved || []}
+                                language={turn.rawAnswer?.language}
+                                explanation={turn.rawAnswer?.explanation}
                                 onOpenCitation={(ref, versionId) =>
-                                  handleOpenPaneTab('citation', { ref, versionId })
+                                  handleOpenPaneTab('citation', {
+                                    ref,
+                                    versionId,
+                                    turnId: turn.id,
+                                  })
                                 }
                                 onRetry={() =>
                                   submitPrompt(turn.user_prompt, turn.retained_date)
                                 }
                               />
                             ) : turn.outcome === 'clarifying' ? (
-                              /* Outcome 2: Clarifying question (E17) */
+                              /* Outcome 2: Clarifying question (E17) — server-side condensation */
                               <ClarificationCard
+                                language={turn.rawAnswer?.language}
                                 clarificationQuestion={
                                   turn.rawAnswer?.clarification_question
                                 }
                                 onSubmitClarification={(vals) => {
-                                  const detail =
-                                    vals.freeText ||
-                                    Object.entries(vals)
-                                      .map(([k, v]) => `${k}: ${v}`)
-                                      .join(', ')
-                                  submitPrompt(
-                                    `${turn.user_prompt} (${detail})`,
-                                    turn.retained_date
-                                  )
+                                  const reply = formatClarificationReply(vals)
+                                  if (reply) {
+                                    submitPrompt(reply, turn.retained_date)
+                                  }
                                 }}
                               />
                             ) : turn.outcome === 'unsupported_language' ? (
@@ -1017,7 +1268,11 @@ function HomeWorkspace() {
                               <RefusalCard
                                 answer={turn.rawAnswer}
                                 onOpenCitation={(ref, versionId) =>
-                                  handleOpenPaneTab('citation', { ref, versionId })
+                                  handleOpenPaneTab('citation', {
+                                    ref,
+                                    versionId,
+                                    turnId: turn.id,
+                                  })
                                 }
                                 onReformulate={() =>
                                   setComposerValue(turn.user_prompt)
@@ -1031,8 +1286,17 @@ function HomeWorkspace() {
                               /* Outcome 6: Unboxed Verified Answer Document */
                               <AnswerSheet
                                 turn={turn}
-                                activeClaimMarker={activeClaimMarker}
-                                onOpenPaneTab={handleOpenPaneTab}
+                                activeClaimMarker={
+                                  activeClaimMarker && activeClaimMarker.turnId === turn.id
+                                    ? activeClaimMarker.marker
+                                    : null
+                                }
+                                onOpenPaneTab={(tabId, opts = {}) =>
+                                  handleOpenPaneTab(tabId, {
+                                    ...opts,
+                                    turnId: opts.turnId ?? turn.id,
+                                  })
+                                }
                               />
                             )}
                           </div>
@@ -1061,7 +1325,7 @@ function HomeWorkspace() {
                     setLibraryInitialTextRefKey(refKey || null)
                     setActivePage('bibliotheque')
                   }}
-                  routeKey={routeKey}
+                  routeKey={dismissRouteKey}
                 />
               )}
 
@@ -1072,9 +1336,7 @@ function HomeWorkspace() {
               )}
 
               {activePage === 'revue' && (
-                <RevuePage
-                  paneOpen={paneOpen}
-                />
+                <RevuePage paneOpen={paneOpen} />
               )}
 
               {activePage === 'evaluation' && <EvaluationPage />}
@@ -1110,10 +1372,23 @@ function HomeWorkspace() {
             handleOpenPaneTab('comparatif')
           }}
           comparePreset={comparePreset}
-          turn={currentPrimaryTurn}
-          activeClaimMarker={activeClaimMarker}
-          onSelectClaimMarker={setActiveClaimMarker}
-          routeKey={routeKey}
+          turn={focusedTurn}
+          developerMode={showDevDetails}
+          activeClaimMarker={
+            activeClaimMarker &&
+            focusedTurn &&
+            activeClaimMarker.turnId === focusedTurn.id
+              ? activeClaimMarker.marker
+              : null
+          }
+          onSelectClaimMarker={(marker) =>
+            setActiveClaimMarker(
+              marker != null && focusedTurn
+                ? { turnId: focusedTurn.id, marker }
+                : null
+            )
+          }
+          routeKey={dismissRouteKey}
         />
       </div>
 
@@ -1122,9 +1397,9 @@ function HomeWorkspace() {
         open={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
         questions={starterQuestions}
-        recents={recents}
+        recents={sidebarRecents}
         texts={liveTexts}
-        onSelectTurn={handleSelectTurn}
+        onSelectTurn={handleSelectConversation}
         onSelectQuestion={(dq) => submitPrompt(dq.prompt, dq.asOf || null)}
         onOpenText={(refKey) => {
           setLibraryInitialTextRefKey(refKey)
@@ -1137,7 +1412,7 @@ function HomeWorkspace() {
         onToggleTheme={() =>
           handleSetThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark')
         }
-        routeKey={routeKey}
+        routeKey={dismissRouteKey}
       />
     </div>
   )

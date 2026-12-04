@@ -50,10 +50,17 @@ from app.f5_reasoning.verifier import CitationVerifier
 
 
 class _DemoAnalyzer(QueryAnalyzer):
-    """Fake analyzer marking the demo question in-scope."""
+    """Fake analyzer marking the demo question in-scope (French or English)."""
 
     def analyze(self, question: str, *, today: str) -> Analysis:
-        _ = question, today
+        _ = today
+        if "morning" in question.lower():
+            return Analysis(
+                question_language="en",
+                search_query_fr="zorbax matin",
+                in_scope=True,
+                difficulty="direct",
+            )
         return Analysis(question_language="fr", in_scope=True, difficulty="direct")
 
 
@@ -74,7 +81,14 @@ class _DemoGenerator(AnswerGenerator):
         trace: RuleTrace | None = None,
         failures: Sequence[str] = (),
     ) -> GeneratedAnswer:
-        _ = question, analysis, articles, trace, failures
+        _ = question, articles, trace, failures
+        lang = analysis.reply_language or analysis.question_language
+        if lang == "en":
+            return GeneratedAnswer(
+                short_answer=f"Fake English answer under {self._ref}.",
+                explanation=f"Fake English explanation grounded in {self._ref}.",
+                claims=[Claim(sentence="S1.", ref=self._ref, quote=self._quote)],
+            )
         return GeneratedAnswer(
             short_answer=f"Réponse factice selon {self._ref}.",
             explanation=f"Explication factice fondée sur {self._ref}.",
@@ -311,6 +325,12 @@ def main(argv: list[str] | None = None) -> int:
         _print_case(
             "5. Refused (no result)",
             fallback_pipe.run(AskRequest(question="introuvablexyz")),
+        )
+        _print_case(
+            "6. Multilingual English question -> French search query + English reply",
+            _make_hybrid_pipeline(
+                db_path, hybrid, ref="fake-demo#1", quote="zorbax", verifier_outcomes=[True]
+            ).run(AskRequest(question="What does the morning rule say?")),
         )
     print("F5.5 demo finished")
     return 0

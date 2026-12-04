@@ -35,6 +35,7 @@ Manages curated benchmark test questions and ground-truth citations, validates a
 ## CSV Format and Split Rule (D-021)
 - CSV columns (`data/questions/test_set_v1.csv`, UTF-8 with optional BOM): `external_id`, `language` (`fr`/`ar`), `level` (`direct`/`combined`/`practical`/`dated`/`out_of_scope`), `question`, `expected_answer`, `expected_article_refs` (`;` separated `<ref_key>#<number>`), `as_of_date` (`YYYY-MM-DD` or empty), `should_refuse` (`0`/`1`), `annotated_by`, `notes`.
 - Split rule (**D-021**): within each `level`, order questions by `external_id`; using 1-based positions, `(pos mod 5) in {2, 4}` go to `heldout` (40%) and all others go to `dev` (60%). Held-out questions are never evaluated during development.
+- Arabic questions (`Q026`-`Q030`): each `expected_answer` is copied from the hand-typed, signed-off page `data/ocr_reference/A1990017_p005.txt` (JO 17/1990, p. 565); a test checks the quote is inside the cited article. They resolve to the French version of the same article because the Arabic edition is not ingested. AI-drafted wording, reviewed by Anas against the printed page.
 
 ## Tests
 - `backend/tests/f7_eval/test_runner.py` (F7.2)

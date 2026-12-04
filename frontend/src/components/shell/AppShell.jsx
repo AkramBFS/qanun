@@ -41,6 +41,8 @@ export function Sidebar({
   onSetPalette,
   themeMode = 'system',
   onSetThemeMode,
+  developerMode = false,
+  onToggleDeveloperMode,
   onClearLocalHistory,
   routeKey,
 }) {
@@ -160,7 +162,7 @@ export function Sidebar({
           } text-[13px] font-medium cursor-pointer min-w-0`}
         >
           <Icon name="plus" size={15} />
-          {!isCollapsedView && <span className="truncate">{t('nav.newQuestion')}</span>}
+          {!isCollapsedView && <span className="truncate">{t('chat.new')}</span>}
         </button>
 
         {!isCollapsedView && (
@@ -538,6 +540,38 @@ export function Sidebar({
                 ))}
               </div>
             </div>
+
+            {/* Developer details toggle */}
+            {onToggleDeveloperMode && (
+              <div className="pt-2 border-t border-[var(--hairline)] space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-medium text-[var(--text-1)]">
+                    {t('settings.developerDetails')}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={developerMode}
+                    aria-label={t('settings.developerDetails')}
+                    onClick={() => onToggleDeveloperMode()}
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
+                      developerMode
+                        ? 'bg-[var(--accent)] border-[var(--accent)]'
+                        : 'bg-[var(--sunken)] border-[var(--hairline)]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                        developerMode ? 'translate-x-4' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
+                <p className="text-[11px] leading-[15px] text-[var(--text-3)]">
+                  {t('settings.developerDetailsHint')}
+                </p>
+              </div>
+            )}
 
             {/* Clear local history */}
             <div className="pt-2 border-t border-[var(--hairline)]">
