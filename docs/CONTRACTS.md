@@ -1141,6 +1141,15 @@ extra='forbid'
 | RuleEngine.forward_chain | `(self, facts: collections.abc.Mapping[str, str \| int \| float \| bool], rules: collections.abc.Sequence[app.common.models.RuleCard]) -> app.common.models.RuleTrace` | F5.4 | Moundji | implemented |
 | load_rule_cards | `(db_path: pathlib.Path, article_version_ids: collections.abc.Sequence[int], *, validated_only: bool = True) -> list[app.common.models.RuleCard]` | F5.4 | Moundji | implemented |
 
+### app.f5_reasoning.rule_loader
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| enrich_facts_with_dates | `(facts: 'Mapping[str, Scalar]') -> 'tuple[dict[str, Scalar], list[DerivationStep]]'` | F5.4 |  | implemented |
+| apply_rule_computations | `(trace: 'RuleTrace', *, pre_steps: 'Sequence[DerivationStep]' = ()) -> 'RuleTrace'` | F5.4 |  | implemented |
+| load_rule_cards_manifest | `(db_path: 'Path', manifest_path: 'Path', *, approve_names: 'Sequence[str]' = (), validated_by: 'str \| None' = None) -> 'list[RuleCard]'` | F5.4 |  | implemented |
+| main | `(argv: 'list[str] \| None' = None) -> 'int'` | F5.4 |  | implemented |
+
 ### app.f5_reasoning.verifier
 
 | Class or function | Signature | Feature | Owner | Status |
