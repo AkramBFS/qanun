@@ -22,19 +22,16 @@ def test_relation_extractor_contract() -> None:
 
 
 def test_ontology_tagger_contract(tmp_path: Path) -> None:
-    """Verify OntologyTagger signatures and Moundji NotImplementedError stubs."""
+    """Verify OntologyTagger signatures and behavior on missing or empty DB."""
     assert_params(OntologyTagger.__init__, ["db_path", "gateway"])
     assert_params(OntologyTagger.load_concepts_csv, ["path"])
     assert_params(OntologyTagger.tag_article, ["article_id"])
     assert_params(OntologyTagger.tag_all, ["only_untagged"])
     tagger = OntologyTagger(tmp_path / "fake.sqlite")
-    for call in (
-        lambda: tagger.load_concepts_csv(tmp_path / "concepts.csv"),
-        lambda: tagger.tag_article(1),
-        lambda: tagger.tag_all(),
-    ):
-        with pytest.raises(NotImplementedError, match="Moundji"):
-            call()
+    assert tagger.tag_article(1) == []
+    assert tagger.tag_all() == 0
+    with pytest.raises(FileNotFoundError):
+        tagger.load_concepts_csv(tmp_path / "concepts.csv")
 
 
 def test_review_queue_contract(tmp_path: Path) -> None:
