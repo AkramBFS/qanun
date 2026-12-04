@@ -75,7 +75,7 @@ def test_analyzer_generator_verifier_contracts(tmp_path: Path) -> None:
 
 
 def test_rules_and_calculator_contracts(tmp_path: Path) -> None:
-    """Verify RuleEngine, load_rule_cards and calculator signatures and Moundji stubs."""
+    """Verify RuleEngine, load_rule_cards and calculator contracts."""
     assert_params(RuleEngine.forward_chain, ["facts", "rules"])
     assert_params(load_rule_cards, ["db_path", "article_version_ids", "validated_only"])
     assert_params(elapsed, ["start", "end"])
