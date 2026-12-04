@@ -35,6 +35,7 @@ DEFAULT_OUT_PATH = REPO_ROOT / "docs" / "results" / "retrieval_comparison.md"
 DEFAULT_VECTORS_PATH = REPO_ROOT / "data" / "embeddings" / "bge-m3.npz"
 METHODS: tuple[str, ...] = ("bm25", "dense", "hybrid")
 LEVELS: tuple[str, ...] = ("direct", "combined", "practical")
+UNVERIFIED_ORIGIN_TEXTS: frozenset[str] = frozenset({"constitution-1996-extract"})
 
 
 @dataclass(frozen=True)
@@ -66,18 +67,24 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 def _classify_questions(
     questions: Sequence[dict[str, Any]],
+    ref_map: dict[int, str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[tuple[int, str, str]]]:
     """Split loaded questions into French scorable items and skipped (id, level, reason)."""
     scorable_qs: list[dict[str, Any]] = []
     skipped: list[tuple[int, str, str]] = []
     for item in questions:
         qid, level = int(item["id"]), str(item["level"])
+        expected_vids = [int(v) for v in item["expected_version_ids"]]
         if detect_language(str(item["question"])) == "ar":
             skipped.append((qid, level, "not ingested yet"))
         elif item["as_of_date"] is not None:
             skipped.append((qid, level, "needs F3"))
-        elif item["should_refuse"] or not item["expected_version_ids"]:
+        elif item["should_refuse"] or not expected_vids:
             skipped.append((qid, level, "should_refuse"))
+        elif ref_map is not None and all(
+            ref_map.get(v, "").split("#", 1)[0] in UNVERIFIED_ORIGIN_TEXTS for v in expected_vids
+        ):
+            skipped.append((qid, level, "unverified_origin"))
         else:
             scorable_qs.append(item)
     return scorable_qs, skipped
@@ -284,12 +291,11 @@ def main(argv: list[str] | None = None) -> int:
     if not db_path.is_file():
         print("database not found: run python tools/run.py db-init and db-load")
         return 2
-    scorable_qs, skipped = _classify_questions(questions)
+    all_ref_map = _resolve_ref_labels(db_path, questions)
+    scorable_qs, skipped = _classify_questions(questions, ref_map=all_ref_map)
     retrievers = _build_retrievers(db_path)
     runs = {name: _run_method(name, retrievers[name], scorable_qs, ns.k) for name in METHODS}
-    report = _render_report(
-        ns.questions, scorable_qs, skipped, runs, _resolve_ref_labels(db_path, scorable_qs)
-    )
+    report = _render_report(ns.questions, scorable_qs, skipped, runs, all_ref_map)
     ns.out.parent.mkdir(parents=True, exist_ok=True)
     ns.out.write_text(report, encoding="utf-8", newline="\n")
     print(report, end="")
