@@ -349,45 +349,232 @@ def test_article_endpoint_200_404_and_422(
         get_settings.cache_clear()
 
 
-def test_openapi_lists_all_14_paths_methods_and_schemas() -> None:
-    """Verify OpenAPI specification advertises all 14 routes and typed response schemas."""
-    openapi = create_app().openapi()
-    expected_methods = {
-        "/api/health": {"get"},
-        "/api/ask": {"post"},
-        "/api/article/{ref_key}/{number}": {"get"},
-        "/api/article/{ref_key}/{number}/diff": {"get"},
-        "/api/graph": {"get"},
-        "/api/eval/run": {"post"},
-        "/api/eval/runs": {"get"},
-        "/api/eval/runs/{run_id}": {"get"},
-        "/api/review/items": {"get"},
-        "/api/review/{kind}/{item_id}": {"post"},
-        "/api/collect/run": {"post"},
-        "/api/corpus/stats": {"get"},
-        "/api/texts": {"get"},
-        "/api/texts/{ref_key}": {"get"},
-    }
-    assert set(openapi["paths"].keys()) == set(expected_methods.keys())
-    for path, methods in expected_methods.items():
-        assert set(openapi["paths"][path].keys()) == methods
+_EXPECTED_OPENAPI_METHODS: dict[str, set[str]] = {
+    "/api/health": {"get"},
+    "/api/ask": {"post"},
+    "/api/ask/stream": {"post"},
+    "/api/article/{ref_key}/{number}": {"get"},
+    "/api/article/{ref_key}/{number}/diff": {"get"},
+    "/api/graph": {"get"},
+    "/api/eval/run": {"post"},
+    "/api/eval/runs": {"get"},
+    "/api/eval/runs/{run_id}": {"get"},
+    "/api/review/items": {"get"},
+    "/api/review/{kind}/{item_id}": {"post"},
+    "/api/collect/run": {"post"},
+    "/api/corpus/stats": {"get"},
+    "/api/texts": {"get"},
+    "/api/texts/{ref_key}": {"get"},
+}
 
-    expected_schemas = {
-        ("/api/health", "get"): "HealthResponse",
-        ("/api/ask", "post"): "Answer",
-        ("/api/article/{ref_key}/{number}", "get"): "ArticleDetailResponse",
-        ("/api/article/{ref_key}/{number}/diff", "get"): "VersionDiff",
-        ("/api/graph", "get"): "GraphData",
-        ("/api/eval/run", "post"): "RunReport",
-        ("/api/eval/runs", "get"): "EvalRunsListResponse",
-        ("/api/eval/runs/{run_id}", "get"): "RunReport",
-        ("/api/review/items", "get"): "ReviewItemsResponse",
-        ("/api/review/{kind}/{item_id}", "post"): "ReviewItem",
-        ("/api/collect/run", "post"): "CollectRunResponse",
-        ("/api/corpus/stats", "get"): "CorpusStatsResponse",
-        ("/api/texts", "get"): "CorpusTextsResponse",
-        ("/api/texts/{ref_key}", "get"): "LegalTextDetailResponse",
-    }
-    for (path, method), schema_name in expected_schemas.items():
+_EXPECTED_OPENAPI_SCHEMAS: dict[tuple[str, str], str] = {
+    ("/api/health", "get"): "HealthResponse",
+    ("/api/ask", "post"): "Answer",
+    ("/api/article/{ref_key}/{number}", "get"): "ArticleDetailResponse",
+    ("/api/article/{ref_key}/{number}/diff", "get"): "VersionDiff",
+    ("/api/graph", "get"): "GraphData",
+    ("/api/eval/run", "post"): "RunReport",
+    ("/api/eval/runs", "get"): "EvalRunsListResponse",
+    ("/api/eval/runs/{run_id}", "get"): "RunReport",
+    ("/api/review/items", "get"): "ReviewItemsResponse",
+    ("/api/review/{kind}/{item_id}", "post"): "ReviewItem",
+    ("/api/collect/run", "post"): "CollectRunResponse",
+    ("/api/corpus/stats", "get"): "CorpusStatsResponse",
+    ("/api/texts", "get"): "CorpusTextsResponse",
+    ("/api/texts/{ref_key}", "get"): "LegalTextDetailResponse",
+}
+
+
+def test_openapi_lists_all_15_paths_methods_and_schemas() -> None:
+    """Verify OpenAPI specification advertises all 15 routes and typed response schemas."""
+    openapi = create_app().openapi()
+    assert set(openapi["paths"].keys()) == set(_EXPECTED_OPENAPI_METHODS.keys())
+    for path, methods in _EXPECTED_OPENAPI_METHODS.items():
+        assert set(openapi["paths"][path].keys()) == methods
+    for (path, method), schema_name in _EXPECTED_OPENAPI_SCHEMAS.items():
         assert _expected_response_schema(openapi, path, method) == schema_name
         assert schema_name in openapi["components"]["schemas"]
+
+
+def test_ask_accepts_any_language_and_exposes_public_multilingual_trace_keys() -> None:
+    """POST /api/ask accepts arbitrary ISO codes and keeps public multilingual trace keys."""
+
+    class _MultiPipeline:
+        def run(self, request: AskRequest, *, today: str | None = None) -> Answer:
+            _ = today
+            return Answer(
+                question=request.question,
+                language=request.language or "en",
+                status="answered",
+                confidence="high",
+                short_answer="Rule applies.",
+                stages=[
+                    StageTrace(
+                        stage="Q1",
+                        name="query_analysis",
+                        feature="F5.1",
+                        status="ok",
+                        data={
+                            "question_language": "en",
+                            "reply_language": request.language or "en",
+                            "language_fallback": False,
+                            "cache_hit": True,
+                            "private_secret_key": "strip_me",
+                        },
+                    ),
+                    StageTrace(
+                        stage="Q3",
+                        name="retrieve",
+                        feature="F4.3",
+                        status="ok",
+                        data={
+                            "search_query": "duree conge annuel",
+                            "translated": True,
+                            "translation_cached": True,
+                            "translation_fallback": False,
+                            "internal_only": "strip_me",
+                        },
+                    ),
+                ],
+            )
+
+    app = create_app()
+    app.dependency_overrides[get_pipeline] = lambda: _MultiPipeline()
+    with TestClient(app) as tc:
+        resp = tc.post(
+            "/api/ask",
+            json={"question": "What is the annual leave?", "language": "es", "debug": False},
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["language"] == "es"
+    q1 = next(s for s in body["stages"] if s["stage"] == "Q1")
+    q3 = next(s for s in body["stages"] if s["stage"] == "Q3")
+    assert q1["data"]["question_language"] == "en"
+    assert q1["data"]["reply_language"] == "es"
+    assert "private_secret_key" not in q1["data"]
+    assert q3["data"]["search_query"] == "duree conge annuel"
+    assert q3["data"]["translated"] is True
+    assert q3["data"]["translation_cached"] is True
+    assert "internal_only" not in q3["data"]
+
+
+def _build_stream_pipeline(tmp_path: Path) -> object:
+    """Build an offline fake AnswerPipeline with deterministic clock for streaming tests."""
+    from app.common.config import Settings
+    from app.common.llm_backends import FakeBackend
+    from app.common.llm_gateway import LLMGateway
+    from app.f3_versions.version_manager import VersionManager
+    from app.f4_retrieval.graph import GraphService
+    from app.f4_retrieval.ontology import OntologyService
+    from app.f5_reasoning.composer import AnswerComposer
+    from app.f5_reasoning.condenser import QuestionCondenser
+    from app.f5_reasoning.confidence import ConfidenceScorer
+    from app.f5_reasoning.generator import AnswerGenerator
+    from app.f5_reasoning.pipeline import AnswerPipeline, PipelineDeps
+    from app.f5_reasoning.query_analyzer import QueryAnalyzer
+    from app.f5_reasoning.rule_engine import RuleEngine
+    from app.f5_reasoning.verifier import CitationVerifier
+
+    db_file = _build_article_db(tmp_path)
+    gw = LLMGateway(backend=FakeBackend(), db_path=db_file)
+    deps = PipelineDeps(
+        db_path=db_file,
+        gateway=gw,
+        retriever=Bm25Retriever(db_file),
+        version_manager=VersionManager(db_file),
+        ontology=OntologyService(db_file),
+        graph=GraphService(db_file),
+        analyzer=QueryAnalyzer(gw),
+        generator=AnswerGenerator(gw),
+        verifier=CitationVerifier(db_file),
+        composer=AnswerComposer(),
+        scorer=ConfidenceScorer(),
+        rule_engine=RuleEngine(),
+        condenser=QuestionCondenser(gw, use_llm=False, db_path=db_file),
+    )
+    pipe = AnswerPipeline(deps)
+    pipe._settings = Settings(db_path=str(db_file), llm_mode="fake")
+    pipe.clock = lambda: 100.0  # type: ignore[method-assign]
+    return pipe
+
+
+def test_ask_stream_order_headers_filtering_and_parity_with_ask(tmp_path: Path) -> None:
+    """POST /api/ask/stream emits ordered NDJSON events and matches POST /api/ask answer."""
+    import json
+
+    dir_a, dir_b = tmp_path / "sync", tmp_path / "stream"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    app = create_app()
+    payload = {"question": "v2 fake question", "debug": False}
+    try:
+        tc = TestClient(app)
+        app.dependency_overrides[get_pipeline] = lambda: _build_stream_pipeline(dir_a)
+        sync_resp = tc.post("/api/ask", json=payload)
+        app.dependency_overrides[get_pipeline] = lambda: _build_stream_pipeline(dir_b)
+        stream_resp = tc.post("/api/ask/stream", json=payload)
+        assert sync_resp.status_code == 200 and stream_resp.status_code == 200
+        assert stream_resp.headers["content-type"].startswith("application/x-ndjson")
+        assert stream_resp.headers["cache-control"] == "no-cache"
+        assert stream_resp.headers["x-accel-buffering"] == "no"
+        assert stream_resp.headers["x-personal-data-warning"] == "false"
+
+        events = [json.loads(line) for line in stream_resp.text.splitlines() if line.strip()]
+        terminals = [ev for ev in events if ev["type"] in ("answer", "error")]
+        assert len(terminals) == 1 and terminals[0]["type"] == "answer"
+        assert events[-1]["type"] == "answer"
+        started = [ev["stage"] for ev in events if ev["type"] == "stage_started"]
+        finished = [ev["trace"]["stage"] for ev in events if ev["type"] == "stage"]
+        assert started == finished and started[0] == "Q0"
+        q0_ev = next(ev for ev in events if ev["type"] == "stage" and ev["trace"]["stage"] == "Q0")
+        assert "history_turns_used" not in q0_ev["trace"]["data"]
+        assert terminals[0]["answer"] == sync_resp.json()
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_ask_stream_emits_error_event_on_pipeline_crash() -> None:
+    """Unhandled pipeline exception yields a single terminal error event on /api/ask/stream."""
+    import json
+
+    class _CrashingPipeline:
+        def run(
+            self, request: AskRequest, *, today: str | None = None, on_event: object = None
+        ) -> Answer:
+            _ = request, today, on_event
+            raise RuntimeError("synthetic stream crash")
+
+    app = create_app()
+    app.dependency_overrides[get_pipeline] = lambda: _CrashingPipeline()
+    try:
+        tc = TestClient(app)
+        resp = tc.post(
+            "/api/ask/stream",
+            json={"question": "Contact user@example.dz about fake rule?"},
+        )
+        assert resp.status_code == 200
+        assert resp.headers["x-personal-data-warning"] == "true"
+        events = [json.loads(line) for line in resp.text.splitlines() if line.strip()]
+        assert len(events) == 1 and events[0]["type"] == "error"
+        assert "synthetic stream crash" in events[0]["detail"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_pipeline_observer_exception_swallowed_and_answer_identical(tmp_path: Path) -> None:
+    """A failing on_event observer never affects the returned Answer."""
+    dir_a, dir_b = tmp_path / "base", tmp_path / "obs"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    req = AskRequest(question="v2 fake question")
+    baseline = _build_stream_pipeline(dir_a).run(req, today="2026-01-15")  # type: ignore[attr-defined]
+    seen: list[str] = []
+
+    def _bad_observer(ev: dict) -> None:
+        seen.append(str(ev["type"]))
+        raise RuntimeError("observer failed")
+
+    observed = _build_stream_pipeline(dir_b).run(req, today="2026-01-15", on_event=_bad_observer)  # type: ignore[attr-defined]
+    assert len(seen) >= 2
+    assert observed == baseline

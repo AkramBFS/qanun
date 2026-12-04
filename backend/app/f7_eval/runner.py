@@ -23,6 +23,7 @@ from app.common.models import (
     Answer,
     ArticleVersionView,
     AskRequest,
+    CorpusLanguage,
     EvalQuestion,
     GeneratedAnswer,
     Language,
@@ -83,7 +84,7 @@ class _TopKRetriever:
         *,
         as_of: str | None = None,
         k: int = 10,
-        languages: tuple[Language, ...] | None = None,
+        languages: tuple[CorpusLanguage, ...] | None = None,
     ) -> list[RetrievedArticle]:
         _ = k
         hits = self._inner.search(query, as_of=as_of, k=self._k, languages=languages)
