@@ -2,6 +2,7 @@ id,parent_id,label_fr,synonyms,source,status
 1,,droit du travail,,data/manifests/loi90-11.manifest.json:line 23,draft
 2,1,relation de travail,,UNVERIFIED,draft-unverified
 3,2,contrat de travail,,UNVERIFIED,draft-unverified
+4,3,contrat a duree indeterminee,,UNVERIFIED,draft-unverified
 5,3,contrat a duree determinee,CDD,UNVERIFIED,draft-unverified
 6,3,periode d'essai,,UNVERIFIED,draft-unverified
 7,2,parties a la relation de travail,,UNVERIFIED,draft-unverified
@@ -16,6 +17,7 @@ id,parent_id,label_fr,synonyms,source,status
 16,11,heures supplementaires,,UNVERIFIED,draft-unverified
 17,10,repos et conges,,UNVERIFIED,draft-unverified
 18,17,repos hebdomadaire,jour de repos legal|repos legal,UNVERIFIED,draft-unverified
+19,17,repos compensateur,,UNVERIFIED,draft-unverified
 20,17,conge annuel,conge paye|conge remunere,UNVERIFIED,draft-unverified
 21,20,conge supplementaire,conge sud,UNVERIFIED,draft-unverified
 22,17,conge de maladie,,UNVERIFIED,draft-unverified

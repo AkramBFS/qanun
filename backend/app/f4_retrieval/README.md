@@ -43,10 +43,11 @@ Performs hybrid search combining BM25 keyword matching via SQLite FTS5 and dense
 - `backend/tests/f4_retrieval/test_dense.py` (F4.2)
 - `backend/tests/f4_retrieval/test_fusion.py` (F4.3)
 - `backend/tests/f4_retrieval/test_ontology.py` (F4.4)
+- `backend/tests/f4_retrieval/test_graph.py` (F4.5)
 - `backend/tests/f4_retrieval/test_contracts.py` (F4.1-F4.5)
 - `backend/tests/f4_retrieval/test_compare.py` (F4.6)
-- `backend/tests/f4_retrieval/test_metrics.py`
-- `backend/tests/f4_retrieval/test_eval.py`
+- `backend/tests/f4_retrieval/test_metrics.py` (F4.6)
+- `backend/tests/f4_retrieval/test_eval.py` (F4.6)
 
 ## Demo
 - `make demo F=F4.1` / `python tools/run.py demo F4.1` (BM25 keyword retrieval)

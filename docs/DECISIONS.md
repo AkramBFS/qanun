@@ -346,6 +346,44 @@ Renumbered from D-007 (duplicate number).
   3. *Re-addition rule*: Removed concepts or synonyms may be re-added only when attested by a committed or locally built statutory corpus text or a dev-split question, with an explicit verified source.
 - **Consequences**: Eliminates held-out-only concepts from the ontology while guarding against accidental re-introduction during future curation.
 
+### D-031: Downward-only ontology query expansion without sibling pollution
+- **Status**: Accepted
+- **Context**: Feature F4.4 expands retrieval queries using a domain ontology (concepts and synonyms) derived from Algerian labour law texts. Broadening queries with parent or sibling concepts causes semantic drift and introduces unrelated statutory topics (e.g., expanding "conge annuel" into sibling "conge de maladie").
+- **Decision**:
+  1. *Downward-only expansion*: A matched concept expands to its registered synonyms and all recursive descendant concepts (children, grandchildren) in the taxonomy tree. It never expands upwards to ancestors or sideways to siblings.
+  2. *Accent and whitespace normalization*: Query matching and token comparisons use NFKD diacritic removal and word-boundary regexes, ensuring queries without accents match accented statutory terms and vice versa.
+  3. *Zero query duplication*: Terms already present in the user query or already emitted are excluded from `added_terms`.
+  4. *Corpus traceability*: Every ontology concept and synonym is backed by a verified legal source citation (e.g., Loi 90-11 articles) and initialized in `draft` status.
+- **Consequences**: Query expansion increases recall for specific sub-categories and synonym variants while strictly preventing topical drift.
+
+### D-032: Lex superior norm hierarchy ranking and cross-text graph expansion
+- **Status**: Accepted
+- **Context**: Feature F4.5 resolves multi-text citation networks and statutory precedence in Algerian labour law. When multiple texts regulate a topic or when lower-tier texts contradict higher-tier texts, the retrieval and generation pipeline must resolve precedence deterministically and flag norm conflicts.
+- **Decision**:
+  1. *Lex superior ordering*: Texts are ranked by statutory norm level (1: Constitution, 2: Loi / Ordonnance / Decret legislatif, 3: Decret executif / presidentiel, 4: Arrete, 5: Circulaire). Items retrieved with higher norm levels precede lower-tier norms.
+  2. *Circulaire non-derogation*: Circulaires (norm rank 5) are administrative interpretations only; they never win over or modify statutory rules. Conflicting pairs with rank 5 generate dedicated conflict notes explaining administrative interpretation status.
+  3. *Cross-text graph expansion*: Retrieved articles are expanded with applying, completing, or modifying texts from `text_relation`. Relations with future `effective_date` relative to `as_of` or `rejected` status are excluded.
+  4. *Dangling stub prevention*: Graph export (`GraphService.export`) guarantees that every source and target endpoint present in exported edges resolves to a valid node in `GraphData.nodes`, synthesizing stub nodes for external references when needed.
+- **Consequences**: Complex legal queries with multi-text amendments or hierarchical conflicts produce deterministic norm-ranked citations with explicit conflict audit notes.
+
+### D-033: Strict repository provenance and quarantine for legal knowledge data
+- **Status**: Accepted
+- **Context**: In legal question-answering systems, ungrounded legal assertions or triples authored from model memory violate AGENTS.md rule 10 ("Never write legal facts from memory"). When legal concepts or relational triples lack verbatim textual backing in the committed repository corpus or manifests, they present a risk of hallucinations or ungrounded reasoning.
+- **Decision**:
+  1. *Mandatory provenance requirement*: Every legal concept, synonym, or relational triple marked as validated must point to a verified file path and line number within committed repository corpus files (e.g., `data/manifests/loi90-11.manifest.json` or OCR reference files in `data/ocr_reference/`).
+  2. *Explicit quarantine status*: Any entry derived solely from heuristic questions, draft test sets, or external uncommitted statutes must be marked with status `draft-unverified` and explicitly tagged as `UNVERIFIED` in its source provenance field.
+  3. *Validation guardrails*: Runtime loaders (`OntologyService.load_csv`) and test suites must enforce that entries with status `validated` reject unverified or empty provenance. Fixture triples that lack statutory corpus text are quarantined until authentic JORADP issues are indexed.
+- **Consequences**: Guarantees zero unverified legal claims enter the RAG expansion and graph traversal pipeline, maintaining strict auditability for oral defense.
+
+### D-034: Prohibition of held-out leakage in ontology data and unverified status labelling
+- **Status**: Accepted
+- **Context**: An audit of `data/ontology/concepts_fr.csv` revealed that earlier draft entries cited question IDs belonging to the held-out split (`data/questions/test_set_v1.heldout.json`), including synonyms derived solely from held-out questions. Using held-out questions to construct ontology entries biases final retrieval evaluation.
+- **Decision**:
+  1. *No held-out leakage*: Ontology concepts and synonyms must never be derived from or cite held-out evaluation questions (`test_set_v1.heldout.json`). Synonyms justified only by held-out questions are removed, and a regression test (`test_concepts_csv_has_no_heldout_question_ids`) enforces that no held-out question ID appears in the CSV `source` column.
+  2. *Unverified status labelling*: Any ontology row without a literal French statutory source in the repository is marked `source=UNVERIFIED` and `status=draft-unverified`.
+  3. *Runtime filtering deferred to team decision*: `OntologyService.expand` currently includes `draft-unverified` rows (documented by `test_expand_currently_uses_draft_unverified_rows`); whether `expand` should ignore `draft-unverified` rows at runtime is left as an explicit team decision.
+- **Consequences**: Prevents evaluation leakage from the held-out split while keeping provenance status transparent until the French corpus text is available.
+
 ---
 
 ## Pending Decisions
