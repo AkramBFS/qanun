@@ -19,9 +19,6 @@ const ALL_RELATION_TYPES = [
   'completes',
   'applies',
   'cites',
-  'refers_to',
-  'interprets',
-  'enacts',
 ]
 
 function canUseCanvas() {
@@ -44,13 +41,13 @@ function readCssToken(name, fallback) {
   return val || fallback
 }
 
-// @feature F6.4  GraphePage - Cytoscape.js normative hierarchy graph wired to GET /api/graph with F4.5 501 state
+// @feature F6.4  GraphePage - Cytoscape.js normative hierarchy graph wired to GET /api/graph
 // @tests   frontend/tests/GraphePage.test.jsx
 // @demo    npm run dev
 export function GraphePage({ onOpenBibliotheque, routeKey }) {
   /**
    * Render the normative text relationship graph via Cytoscape.js using GET /api/graph,
-   * or display an honest F4.5 pending state when the endpoint returns HTTP 501.
+   * with client-side filtering by norm rank, relation type, ref_key scope, and as_of date.
    *
    * Example:
    *   <GraphePage onOpenBibliotheque={(refKey) => openLibrary(refKey)} routeKey={routeKey} />
@@ -269,7 +266,7 @@ export function GraphePage({ onOpenBibliotheque, routeKey }) {
           },
         },
         {
-          selector: 'edge[relationType = "applies"], edge[relationType = "interprets"]',
+          selector: 'edge[relationType = "applies"]',
           style: {
             'line-style': 'dashed',
             'line-color': ambre,
@@ -277,7 +274,7 @@ export function GraphePage({ onOpenBibliotheque, routeKey }) {
           },
         },
         {
-          selector: 'edge[relationType = "cites"], edge[relationType = "refers_to"]',
+          selector: 'edge[relationType = "cites"]',
           style: {
             'line-style': 'dotted',
           },
