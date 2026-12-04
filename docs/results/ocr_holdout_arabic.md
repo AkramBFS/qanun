@@ -5,7 +5,7 @@ Question from the week 3 feedback: does the OCR configuration chosen on two tuni
 ## Setup
 
 - Configuration: the one already chosen in `data/manifests/ocr.chosen.json` (`d200_denoise_clahe_x1.5_psm3`), unchanged. The pipeline default model is `ara`; `ara_best` is shown for comparison only.
-- Engine: Tesseract 5.4.0.20240606. Model, PDF and output hashes are in `data/ocr_reference/holdout/manifest.json`.
+- Engine: Tesseract 5.4.0.20240606. Model, PDF and output hashes are in `data/ocr_reference/holdout/manifest.json` (written at OCR time, when the outputs were named `<page>.<model>.txt`; they were renamed `<page>.<model>.ocr.txt` here, content unchanged).
 - OCR was run once, on 2026-12-01, and the outputs were frozen (`*.ocr.txt`) before any scoring. Nothing was tuned on these pages.
 - Pages: `data/raw/A1990001.pdf` page 4 and `data/raw/A1990057.pdf` page 5 (1-based PDF pages), chosen because they are dense in article numbers, dates and amounts.
 - Reference: one file per page listing every number printed on the page, one per line, in reading order (`*.numbers.txt`). Numbers written in words are not included.
