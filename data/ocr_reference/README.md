@@ -20,3 +20,11 @@ Hand-typed ground-truth reference pages used by `python tools/run.py ocr-eval` t
 | file | typed by | checked by | date | notes |
 | A1990017_p002.txt | AkramBFS | AnasGT | 2026-11-25 | LGTM |
 | A1990017_p005.txt| AkramBFS | AnasGT | 2026-11-25 | LGTM |
+
+## Held-Out Number Lists (`holdout/`)
+
+`holdout/` holds the week 3 correction 2 check: for each held-out page, a list of every printed number (`*.numbers.txt`, one per line, reading order) and the OCR output frozen once with the chosen variant (`*.ara.ocr.txt`, `*.ara_best.ocr.txt`). These pages are never used to choose a variant, and `ocr-eval` does not read this folder. Score them with `python tools/ocr_holdout_score.py`; method and results are in `docs/results/ocr_holdout_arabic.md`.
+
+| file | drafted by | checked by | date | notes |
+| A1990001_p004.numbers.txt | AI agent (Claude Code) | AnasGT | 2026-12-04 | checked against the page image, no change |
+| A1990057_p005.numbers.txt | AI agent (Claude Code) | AnasGT | 2026-12-04 | `28` and `1/307` fixed before scoring; order of two rows fixed in review |

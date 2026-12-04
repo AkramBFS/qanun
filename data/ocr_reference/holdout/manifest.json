@@ -1,0 +1,20 @@
+{
+ "variant": "OcrVariant(dpi=200, preprocess='denoise_clahe_x1.5', psm=3)",
+ "tesseract": "5.4.0.20240606",
+ "opencv": "4.11.0 (pinned 5.1.0.95)",
+ "commit": "74e1e160cfed15b66f05826bf71a363ad5371de6",
+ "files": {
+  "A1990001_p004.ara_best.txt": "75349cc389c94562943698fb1588b91fc769e2475645d97f3fa2ea422a7fba84",
+  "A1990057_p005.ara_best.txt": "3d4f78d1050c3fb0da86b15a7821c8995b23265f9f8cab58e6675f094beb342b",
+  "A1990001_p004.ara.txt": "f8fd7aa5a43ef494c728ccfb5f31ef2b3bd51bab082271881fce06a42b00cb89",
+  "A1990057_p005.ara.txt": "0ee7f1c1811876efa53adc188c01f10b0f4b0ca7049fa95653d333bab440664b"
+ },
+ "models": {
+  "ara_best": "ab9d157d8e38ca00e7e39c7d5363a5239e053f5b0dbdb3167dde9d8124335896",
+  "ara": "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729"
+ },
+ "pdfs": {
+  "A1990001": "fcc957bd48ff0fd1151bea9e9e46c4c5d9f225cb894c167f9a55529b46f06909",
+  "A1990057": "52a7ad5741955b3cf70e2884cea6ba533f07839c553c370e45132b6be9bf3aa1"
+ }
+}
