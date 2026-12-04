@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections import Counter
 from pathlib import Path
@@ -116,7 +117,7 @@ def test_load_questions_csv_header_bom_and_errors(tmp_path: Path) -> None:
             [
                 _HEADER,
                 'Q001,fr,direct,"Fake 1?","A","fake-law#1",,0,Anas,',
-                'Q001,xx,bogus,"","A","badref;fake-law#1;",1995-99-99,1,Anas,',
+                'Q001,123,bogus,"","A","badref;fake-law#1;",1995-99-99,1,Anas,',
                 'Q002,fr,out_of_scope,"Refusal with ref?",,"fake-law#1",,1,Anas,',
                 'Q003,ar,dated,"Missing ref?",,,1995-01-01,0,Anas,',
             ]
@@ -178,6 +179,24 @@ def test_load_real_test_set_v1_csv_and_split() -> None:
         "out_of_scope": 3,
     }
     assert Counter(q.split for q in qs) == {"dev": 18, "heldout": 12}
+
+
+def test_arabic_answers_quote_the_cited_article_of_loi_90_11() -> None:
+    """Each Arabic answer is verbatim inside its cited article on JO 17/1990 page 565."""
+    repo_root = Path(__file__).resolve().parents[3]
+    page = (repo_root / "data" / "ocr_reference" / "A1990017_p005.txt").read_text(encoding="utf-8")
+    parts = re.split(r"^المادة (\d+) :", page, flags=re.MULTILINE)
+    articles = {
+        f"loi-90-11#{number}": " ".join(text.split())
+        for number, text in zip(parts[1::2], parts[2::2], strict=True)
+    }
+    questions = load_questions_csv(repo_root / "data" / "questions" / "test_set_v1.csv")
+    arabic = [q for q in questions if q.language == "ar"]
+    assert len(arabic) == 5
+    for q in arabic:
+        assert len(q.expected_article_refs) == 1
+        assert q.expected_answer
+        assert q.expected_answer in articles[q.expected_article_refs[0]], q.external_id
 
 
 def test_resolve_refs_temp_db(tmp_path: Path) -> None:
@@ -270,3 +289,25 @@ def test_export_testset_json_and_build_testset_cli(tmp_path: Path) -> None:
         and [x["id"] for x in load_tests(dev_p)] == [1]
         and load_tests(held_p) == []
     )
+
+
+def test_load_questions_csv_and_report_accept_any_language_code(tmp_path: Path) -> None:
+    """CSV loader and testset report handle non-fr/ar ISO language codes cleanly."""
+    from tools.testset_build import render_testset_report
+
+    csv_path = tmp_path / "multi.csv"
+    csv_path.write_text(
+        "\n".join(
+            [
+                _HEADER,
+                'Q001,en,direct,"What is the rule?","Ans","fake-law#1",,0,Lead,',
+                'Q002,es,direct,"¿Cuál es la regla?","Ans","fake-law#1",,0,Lead,',
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    qs = load_questions_csv(csv_path)
+    assert [q.language for q in qs] == ["en", "es"]
+    report = render_testset_report(qs, {"Q001": ([1], []), "Q002": ([1], [])}, "multi.csv")
+    assert "| en |" in report and "| es |" in report

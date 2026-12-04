@@ -15,19 +15,43 @@ _MONTHS = {
     "جانفي": 1, "يناير": 1, "فيفري": 2, "فبراير": 2, "مارس": 3, "افريل": 4, "ابريل": 4,
     "ماي": 5, "مايو": 5, "جوان": 6, "يونيو": 6, "جويلية": 7, "يوليو": 7, "اوت": 8,
     "اغسطس": 8, "سبتمبر": 9, "اكتوبر": 10, "نوفمبر": 11, "ديسمبر": 12,
+    "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
+    "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
+    "enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6,
+    "julio": 7, "agosto": 8, "septiembre": 9, "setiembre": 9, "octubre": 10,
+    "noviembre": 11, "diciembre": 12,
 }  # fmt: skip
 _NAMES = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _YEAR = r"(1[89]\d\d|20\d\d)"
 _ISO_RE = re.compile(rf"(?<!\d){_YEAR}-(\d{{1,2}})-(\d{{1,2}})(?!\d)")
 _NUMERIC_RE = re.compile(rf"(?<!\d)(\d{{1,2}})[/.-](\d{{1,2}})[/.-]{_YEAR}(?!\d)")
-_NAMED_RE = re.compile(rf"(?<!\d)(\d{{1,2}})\s*(?:er)?\s+({_NAMES})\s+{_YEAR}(?!\d)")
-_MONTH_RE = re.compile(rf"(?<!\w)({_NAMES})\s+{_YEAR}(?!\d)")
+_NAMED_RE = re.compile(
+    rf"(?<!\d)(\d{{1,2}})\s*(?:er|st|nd|rd|th)?\s+(?:de\s+)?({_NAMES})\s+(?:de\s+)?{_YEAR}(?!\d)"
+)
+_US_NAMED_RE = re.compile(rf"(?<!\w)({_NAMES})\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+{_YEAR}(?!\d)")
+_MONTH_RE = re.compile(rf"(?<!\w)({_NAMES})\s+(?:de\s+)?{_YEAR}(?!\d)")
 _YEAR_RE = re.compile(rf"(?<![\d\-/n°.]){_YEAR}(?![\d\-/])")
 _AGO_RE = re.compile(
     r"il y a (\d{1,2}|un|une|deux|trois|quatre|cinq|six|dix) (an|mois|semaine|jour)"
 )
-_WORDS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "dix": 10}
-# Expression -> (unit, quantity) before today.
+_EN_AGO_RE = re.compile(
+    r"\b(\d{1,2}|one|two|three|four|five|six|ten)\s+(year|month|week|day)s?\s+ago\b"
+)
+_ES_AGO_RE = re.compile(
+    r"\bhace\s+(\d{1,2}|un|una|dos|tres|cuatro|cinco|seis|diez)\s+"
+    r"(año|ano|mes|semana|día|dia)(?:e?s)?\b"
+)
+_WORDS = {
+    "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "dix": 10,
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ten": 10,
+    "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "diez": 10,
+}  # fmt: skip
+_UNIT_MAP = {
+    "an": "an", "mois": "mois", "semaine": "semaine", "jour": "jour",
+    "year": "an", "month": "mois", "week": "semaine", "day": "jour",
+    "año": "an", "ano": "an", "mes": "mois", "semana": "semaine", "día": "jour", "dia": "jour",
+}  # fmt: skip
+# Expression -> (unit, quantity) before today (longer phrases first).
 _RELATIVE = {
     "aujourd'hui": ("jour", 0), "avant-hier": ("jour", 2), "hier": ("jour", 1),
     "la semaine dernière": ("semaine", 1), "la semaine passée": ("semaine", 1),
@@ -35,6 +59,11 @@ _RELATIVE = {
     "l'année dernière": ("an", 1), "l'an dernier": ("an", 1), "l'année passée": ("an", 1),
     "اليوم": ("jour", 0), "امس": ("jour", 1), "الاسبوع الماضي": ("semaine", 1),
     "الشهر الماضي": ("mois", 1), "العام الماضي": ("an", 1), "السنة الماضية": ("an", 1),
+    "the day before yesterday": ("jour", 2), "yesterday": ("jour", 1), "today": ("jour", 0),
+    "last week": ("semaine", 1), "last month": ("mois", 1), "last year": ("an", 1),
+    "anteayer": ("jour", 2), "ayer": ("jour", 1), "hoy": ("jour", 0),
+    "la semana pasada": ("semaine", 1), "el mes pasado": ("mois", 1),
+    "el año pasado": ("an", 1), "el ano pasado": ("an", 1),
 }  # fmt: skip
 
 
@@ -114,7 +143,7 @@ def _before(today: datetime.date, unit: str, quantity: int) -> DateMention:
 # @tests   backend/tests/f5_reasoning/test_date_mentions.py
 # @demo    make demo F=F5.1
 def find_date_mentions(question: str, *, today: str) -> list[DateMention]:
-    """List every day, month or year named in a French or Arabic question.
+    """List every day, month or year named in a user question (FR, AR, EN, ES).
 
     Raises InvalidDateMention for an impossible date, ValueError for a malformed today.
     Inputs: question, ISO date of today. Outputs: periods, most precise forms first.
@@ -131,12 +160,16 @@ def find_date_mentions(question: str, *, today: str) -> list[DateMention]:
     for match in _NAMED_RE.finditer(text):
         found.append(_day(int(match[3]), _MONTHS[match[2]], int(match[1])))
     text = _NAMED_RE.sub(" ; ", text)
+    for match in _US_NAMED_RE.finditer(text):
+        found.append(_day(int(match[3]), _MONTHS[match[1]], int(match[2])))
+    text = _US_NAMED_RE.sub(" ; ", text)
     found += [_month(int(m[2]), _MONTHS[m[1]]) for m in _MONTH_RE.finditer(text)]
     text = _MONTH_RE.sub(" ; ", text)
     found += [DateMention(f"{m[1]}-01-01", f"{m[1]}-12-31") for m in _YEAR_RE.finditer(text)]
-    for match in _AGO_RE.finditer(text):
-        quantity = _WORDS.get(match[1]) or int(match[1])
-        found.append(_before(now, match[2], quantity))
+    for ago_re in (_AGO_RE, _EN_AGO_RE, _ES_AGO_RE):
+        for match in ago_re.finditer(text):
+            quantity = _WORDS.get(match[1]) or int(match[1])
+            found.append(_before(now, _UNIT_MAP[match[2]], quantity))
     for expression, (unit, quantity) in _RELATIVE.items():
         if re.search(rf"(?<![\w-]){re.escape(expression)}(?!\w)", text):
             found.append(_before(now, unit, quantity))

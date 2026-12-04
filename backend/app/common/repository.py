@@ -12,7 +12,7 @@ from typing import Any
 
 from app.common.models import ArticleVersionView, EvalQuestion, TextRelationView
 from app.common.refs import article_sort_key, format_article_ref
-from app.common.textutil import detect_language
+from app.common.textutil import detect_language_offline
 
 REF_KEY_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
@@ -1476,7 +1476,7 @@ def list_qa_tests(conn: sqlite3.Connection, *, split: str | None = None) -> list
     """Return EvalQuestion rows from qa_test ordered by external_id.
 
     Inputs: open SQLite connection and optional split filter ('dev' or 'heldout').
-    Outputs: list of EvalQuestion models with language inferred via detect_language.
+    Outputs: list of EvalQuestion models with language inferred via detect_language_offline.
     Example: list_qa_tests(conn, split='dev')
     """
     _validate_eval_split(split)
@@ -1492,7 +1492,7 @@ def list_qa_tests(conn: sqlite3.Connection, *, split: str | None = None) -> list
         EvalQuestion(
             external_id=str(row["external_id"]),
             question=str(row["question"]),
-            language=detect_language(str(row["question"])),
+            language=detect_language_offline(str(row["question"])),
             level=row["level"],
             split=row["split"],
             expected_answer=row["expected_answer"],
@@ -1702,7 +1702,7 @@ def _qa_result_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
         "test_id": int(row["test_id"]),
         "external_id": str(row["external_id"]),
         "question": str(row["question"]),
-        "language": detect_language(str(row["question"])),
+        "language": detect_language_offline(str(row["question"])),
         "level": str(row["level"]),
         "split": str(row["split"]),
         "expected_answer": row["expected_answer"],
@@ -1854,6 +1854,25 @@ def fetch_corpus_stats(conn: sqlite3.Connection) -> dict[str, Any]:
         "kinds": _group_counts(conn, "SELECT kind, COUNT(*) FROM legal_text GROUP BY kind;"),
         "languages": _group_counts(conn, lang_sql),
     }
+
+
+# @feature X2  list_corpus_languages - returns distinct languages present in article_version
+# @tests   backend/tests/common/test_repository.py
+# @demo    make demo F=X2
+def list_corpus_languages(conn: sqlite3.Connection) -> set[str]:
+    """Return the set of language codes currently indexed in article_version.
+
+    Inputs: open SQLite connection.
+    Outputs: set of corpus language strings (e.g. {'fr'} or {'fr', 'ar'}).
+    Example: list_corpus_languages(conn) -> {'fr'}
+    """
+    rows = conn.execute(
+        "SELECT DISTINCT COALESCE(sd.language, 'fr') FROM article_version av "
+        "JOIN article a ON a.id = av.article_id "
+        "JOIN legal_text lt ON lt.id = a.legal_text_id "
+        "LEFT JOIN source_document sd ON sd.id = lt.source_document_id;"
+    ).fetchall()
+    return {str(row[0]) for row in rows}
 
 
 # @feature X2  list_sources - lists configured collection sources with document counts

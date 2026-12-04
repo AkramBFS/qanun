@@ -7,7 +7,7 @@ import {
   ConfidenceMeter,
 } from '../primitives/Primitives'
 import { ResultTile, DerivationLadder } from './DerivationLadder'
-import { useLocale } from '../../i18n'
+import { useLocale, textDirection } from '../../i18n'
 import { formatRefKeyLabel, parseArticleRef } from '../../api/client'
 
 function splitInlineClaims(shortAnswer, claims = []) {
@@ -80,70 +80,80 @@ export function ClaimMarker({
     ? `${formatRefKeyLabel(parsed.refKey)} · art. ${parsed.number}`
     : claim.ref
 
-  return (
-    <span
-      className="relative inline-flex items-center align-super ms-1"
-      onMouseEnter={handleEnter}
-      onMouseLeave={handleLeave}
-    >
-      <button
-        type="button"
-        onClick={() => onClick && onClick(claim.ref, claim.version_id, claim.quote, claim.marker)}
-        aria-label={t('claim.aria', { marker: claim.marker, label: refLabel })}
-        className={`inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-[4px] text-[10.5px] font-semibold tabular-nums leading-none transition-all duration-150 cursor-pointer ${
-          isCirculaire ? 'border border-dashed' : 'border'
-        } ${highlighted ? 'scale-110 ring-2 ring-[var(--accent-wash)]' : ''}`}
-        style={{
-          backgroundColor: verified && !isCirculaire ? color : 'transparent',
-          color: verified && !isCirculaire ? '#FAF9F6' : color,
-          borderColor: color,
-        }}
-      >
-        {claim.marker}
-      </button>
+  const quoteLang = citation?.language || 'fr'
+  const quoteDir = textDirection(quoteLang)
 
-      {hovered && (
-        <div
-          role="tooltip"
-          className="absolute bottom-full start-0 mb-2 z-50 w-[330px] sm:w-[350px] p-3 rounded-[10px] bg-[var(--raised)] border border-[var(--hairline)] text-start pointer-events-none"
-          style={{ boxShadow: 'var(--float-shadow)' }}
+  return (
+    <bdi dir="ltr" className="inline-block">
+      <span
+        className="relative inline-flex items-center align-super ms-1"
+        onMouseEnter={handleEnter}
+        onMouseLeave={handleLeave}
+      >
+        <button
+          type="button"
+          onClick={() => onClick && onClick(claim.ref, claim.version_id, claim.quote, claim.marker)}
+          aria-label={t('claim.aria', { marker: claim.marker, label: refLabel })}
+          className={`inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-[4px] text-[10.5px] font-semibold tabular-nums leading-none transition-all duration-150 cursor-pointer ${
+            isCirculaire ? 'border border-dashed' : 'border'
+          } ${highlighted ? 'scale-110 ring-2 ring-[var(--accent-wash)]' : ''}`}
+          style={{
+            backgroundColor: verified && !isCirculaire ? color : 'transparent',
+            color: verified && !isCirculaire ? '#FAF9F6' : color,
+            borderColor: color,
+          }}
         >
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <RankDot rank={rankNum} />
-              <span className="text-[12px] font-semibold text-[var(--text-1)] truncate">
-                {refLabel}
+          {claim.marker}
+        </button>
+
+        {hovered && (
+          <div
+            role="tooltip"
+            dir="ltr"
+            className="absolute bottom-full start-0 mb-2 z-50 w-[330px] sm:w-[350px] p-3 rounded-[10px] bg-[var(--raised)] border border-[var(--hairline)] text-start pointer-events-none"
+            style={{ boxShadow: 'var(--float-shadow)' }}
+          >
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <RankDot rank={rankNum} />
+                <bdi dir="ltr" className="text-[12px] font-semibold text-[var(--text-1)] truncate">
+                  {refLabel}
+                </bdi>
+              </div>
+              <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--accent)] shrink-0">
+                <Icon name="seal-verified" size={11} filled={verified} />
+                <span>
+                  {verified ? t('claim.validated') : t('claim.unvalidated')}
+                </span>
               </span>
             </div>
-            <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--accent)] shrink-0">
-              <Icon name="seal-verified" size={11} filled={verified} />
-              <span>
-                {verified ? t('claim.validated') : t('claim.unvalidated')}
-              </span>
-            </span>
+            {citation && (
+              <div className="text-[11px] text-[var(--text-3)] mb-1.5 flex items-center justify-between gap-2">
+                <span>
+                  {citation.valid_from || '—'} → {citation.valid_to || t('answer.inForce')}
+                </span>
+                <span className="px-1.5 py-0.2 rounded bg-[var(--sunken)] text-[10px]">
+                  {citation.language === 'ar' ? 'AR' : t('common.sourceTextFr')}
+                </span>
+              </div>
+            )}
+            {claim.quote && (
+              <div
+                dir={quoteDir}
+                lang={quoteLang}
+                className="font-serif-law text-[14px] leading-[21px] text-[var(--text-1)] bg-[var(--accent-wash)] px-2 py-1 rounded-[5px] line-clamp-3"
+              >
+                «&nbsp;{claim.quote}&nbsp;»
+              </div>
+            )}
+            <div className="mt-1.5 text-[11px] text-[var(--text-3)] flex justify-between">
+              <span>{claim.version_id ? `v#${claim.version_id}` : ''}</span>
+              <span className="text-[var(--accent)]">{t('claim.clickToOpen')}</span>
+            </div>
           </div>
-          {citation && (
-            <div className="text-[11px] text-[var(--text-3)] mb-1.5 flex items-center justify-between gap-2">
-              <span>
-                {citation.valid_from || '—'} → {citation.valid_to || t('answer.inForce')}
-              </span>
-              <span className="px-1.5 py-0.2 rounded bg-[var(--sunken)] text-[10px]">
-                {citation.language === 'ar' ? 'AR' : t('common.sourceTextFr')}
-              </span>
-            </div>
-          )}
-          {claim.quote && (
-            <div className="font-serif-law text-[14px] leading-[21px] text-[var(--text-1)] bg-[var(--accent-wash)] px-2 py-1 rounded-[5px] line-clamp-3">
-              «&nbsp;{claim.quote}&nbsp;»
-            </div>
-          )}
-          <div className="mt-1.5 text-[11px] text-[var(--text-3)] flex justify-between">
-            <span>{claim.version_id ? `v#${claim.version_id}` : ''}</span>
-            <span className="text-[var(--accent)]">{t('claim.clickToOpen')}</span>
-          </div>
-        </div>
-      )}
-    </span>
+        )}
+      </span>
+    </bdi>
   )
 }
 
@@ -169,6 +179,9 @@ export function AnswerSheet({
   const [copiedNotice, setCopiedNotice] = useState(null)
 
   if (!answer) return null
+
+  const answerLang = answer.language || turn?.language || 'fr'
+  const answerDir = textDirection(answerLang)
 
   const retrievedByRef = turn.retrievedByRef || {}
   const citedList = [...(answer.cited_articles || [])]
@@ -322,7 +335,12 @@ export function AnswerSheet({
           )}
 
           {answer.short_answer ? (
-            <div className="font-serif-law text-[19px] leading-[30px] text-[var(--text-1)]">
+            <div
+              dir={answerDir}
+              lang={answerLang}
+              data-testid="answer-short-prose"
+              className="font-serif-law text-[19px] leading-[30px] text-[var(--text-1)]"
+            >
               {segments.map((seg, idx) => (
                 <span key={idx}>
                   {seg.text}
@@ -366,7 +384,12 @@ export function AnswerSheet({
               ))}
             </div>
           ) : (
-            <div className="font-serif-law text-[19px] leading-[30px] text-[var(--text-1)] space-y-1">
+            <div
+              dir={answerDir}
+              lang={answerLang}
+              data-testid="answer-short-prose"
+              className="font-serif-law text-[19px] leading-[30px] text-[var(--text-1)] space-y-1"
+            >
               {claimsWithMarkers.map((cl) => (
                 <span key={cl.marker} className="inline">
                   {cl.sentence}
@@ -437,8 +460,14 @@ export function AnswerSheet({
 
           {explanationParagraphs.length > 0 ? (
             explanationParagraphs.map((para, idx) => (
-              <p key={idx} className="text-[15px] leading-[25px] text-[var(--text-1)]">
-                {formatText(para)}
+              <p
+                key={idx}
+                dir={answerDir}
+                lang={answerLang}
+                data-testid="answer-explanation-prose"
+                className="text-[15px] leading-[25px] text-[var(--text-1)]"
+              >
+                {answerLang === 'fr' ? formatText(para) : para}
               </p>
             ))
           ) : (
@@ -476,6 +505,7 @@ export function AnswerSheet({
                   : `${cit.valid_from || '—'} · ${t('answer.inForce')}`
                 const langBadge =
                   cit.language === 'ar' ? 'AR' : t('common.sourceTextFr')
+                const citDir = textDirection(cit.language || 'fr')
 
                 return (
                   <div
@@ -505,9 +535,9 @@ export function AnswerSheet({
                           {cit.marker}
                         </span>
                         <RankDot rank={cit.norm_rank} />
-                        <span className="font-medium text-[13.5px] text-[var(--text-1)]">
+                        <bdi dir="ltr" className="font-medium text-[13.5px] text-[var(--text-1)]">
                           {titleText}
-                        </span>
+                        </bdi>
                         <span className="px-2 py-0.5 rounded-full bg-[var(--sunken)] text-[11.5px] text-[var(--text-2)]">
                           {validityRange}
                         </span>
@@ -535,7 +565,12 @@ export function AnswerSheet({
                     </div>
 
                     {cit.text && (
-                      <p className="font-serif-law text-[14.5px] leading-[22px] text-[var(--text-2)] ps-7 line-clamp-2">
+                      <p
+                        dir={citDir}
+                        lang={cit.language || 'fr'}
+                        data-testid="cited-article-quote"
+                        className="font-serif-law text-[14.5px] leading-[22px] text-[var(--text-2)] ps-7 line-clamp-2"
+                      >
                         «&nbsp;{cit.text}&nbsp;»
                       </p>
                     )}
@@ -564,6 +599,8 @@ export function AnswerSheet({
                 : [{ label: t('confidence.noSignals'), value: `${passedChecks}/${totalChecks}` }]
             }
             limits={answer.limitations || []}
+            limitsDir={answerDir}
+            limitsLang={answerLang}
           />
         </section>
       </div>
