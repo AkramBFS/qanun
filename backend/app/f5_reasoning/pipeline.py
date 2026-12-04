@@ -60,6 +60,7 @@ from app.f5_reasoning.fixed_messages import (
 from app.f5_reasoning.generator import AnswerGenerator
 from app.f5_reasoning.query_analyzer import _DATE_QUESTIONS, QueryAnalyzer
 from app.f5_reasoning.rule_engine import RuleEngine, load_rule_cards
+from app.f5_reasoning.rule_loader import apply_rule_computations, enrich_facts_with_dates
 from app.f5_reasoning.verifier import CitationVerifier
 
 STAGES: tuple[tuple[str, str, str], ...] = (
@@ -822,7 +823,9 @@ class AnswerPipeline:
             )
             if not rules:
                 return None, "no matching validated rule cards", {"rule_cards": 0, "fired": 0}
-            rtrace = self.deps.rule_engine.forward_chain(facts, rules)
+            enriched_facts, pre_steps = enrich_facts_with_dates(facts)
+            rtrace = self.deps.rule_engine.forward_chain(enriched_facts, rules)
+            rtrace = apply_rule_computations(rtrace, pre_steps=pre_steps)
             summary = (
                 f"{len(rtrace.fired)} rule(s) fired, {len(rtrace.missing_facts)} missing fact(s)"
             )
