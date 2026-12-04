@@ -365,6 +365,15 @@ Renumbered from D-007 (duplicate number).
   3. *Re-addition rule*: Removed concepts or synonyms may be re-added only when attested by a committed or locally built statutory corpus text or a dev-split question, with an explicit verified source.
 - **Consequences**: Eliminates held-out-only concepts from the ontology while guarding against accidental re-introduction during future curation.
 
+### D-036: Mechanical validation rule for Arabic preamble citation triples with human reread
+- **Status**: Accepted
+- **Context**: `data/fixtures/legal_graph_triples.json` includes 15 preamble citation triples (`source_kind: "ocr_reference_visa"`, predicate `"cites"`) extracted from `data/ocr_reference/A1990017_p002.txt` (lines 6-50) alongside 10 quarantined `draft-unverified` triples.
+- **Decision**:
+  1. *Mechanical textual validation*: A preamble citation triple (`ocr_reference_visa`) is set to `status: "validated"` with `validation_rule: "exact_line_and_visa_opener"` when (a) its whitespace-normalised `evidence_snippet` equals the exact text of the cited line range in `data/ocr_reference/A1990017_p002.txt`, and (b) after stripping a leading `"- "`, the snippet starts literally with `"بناء على"` or `"وبمقتضى"`.
+  2. *Automated test enforcement*: `backend/tests/f4_retrieval/test_graph.py` verifies both (a) and (b) dynamically against the repository file for every `validated` `ocr_reference_visa` triple.
+  3. *Human reread as final check*: Mechanical validation guarantees literal fidelity to the committed Arabic reference page; a human reread of the Arabic lines by the student remains the final semantic check.
+- **Consequences**: All 15 preamble citation triples are verified deterministically without translating Arabic text or inventing legal content, while the 10 unverified amending/applying triples remain quarantined as `draft-unverified`.
+
 ---
 
 ## Pending Decisions

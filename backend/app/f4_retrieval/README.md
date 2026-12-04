@@ -17,7 +17,7 @@ Performs hybrid search combining BM25 keyword matching via SQLite FTS5 and dense
 
 ## Key functions
 - **F4.4 Ontology Expansion (Moundji):** `OntologyService` (`expand`) in [ontology.py](ontology.py): expands queries with synonyms and downward narrower concepts without sibling pollution; strictly validates corpus provenance.
-- **F4.5 Legal Graph and Norm Ranking (Moundji):** `GraphService` (`neighbors`, `expand`, `rank_by_norm`, `export`, `export_triples`) in [graph.py](graph.py): citation and amendment graph traversal, lex superior norm ranking with conflict notes, and JSON graph export for UI visualization.
+- **F4.5 Legal Graph and Norm Ranking (Moundji):** `GraphService` (`neighbors`, `expand`, `rank_by_norm`, `export`, `export_triples`) in [graph.py](graph.py): citation and amendment graph traversal, lex superior norm ranking with conflict notes, and JSON graph export for UI visualization. Preamble citation triples in `data/fixtures/legal_graph_triples.json` (`ocr_reference_visa`) are validated mechanically by exact line match plus literal Arabic visa opener (`D-036`), with a human reread of the Arabic lines remaining the final check.
 - **F4.6 Retrieval Evaluation (Moundji):**
 - `# @feature F4.6  Case - single retrieval evaluation case with expected and retrieved IDs`
 - `# @feature F4.6  first_rank - find 1-based rank of the first expected ID in retrieved results`

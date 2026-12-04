@@ -311,7 +311,7 @@ def test_export_triples_returns_sourced_legal_sentences(tmp_path: Path) -> None:
         assert t["status"] == "validated"
         assert "[FAKE]" in t["evidence"]
 
-    # Committed fixture fallback has 10 draft-unverified + 15 pending-student-review triples
+    # Committed fixture fallback has 10 draft-unverified + 15 validated preamble triples
     empty_service = GraphService(tmp_path / "nonexistent.sqlite")
     fixture_triples = empty_service.export_triples()
     assert len(fixture_triples) == 25
@@ -319,7 +319,7 @@ def test_export_triples_returns_sourced_legal_sentences(tmp_path: Path) -> None:
     assert len(predicates) <= 6
     assert predicates.issubset({"modifies", "abrogates", "completes", "applies", "cites"})
     for t in fixture_triples:
-        assert t["status"] in ("draft-unverified", "pending-student-review")
+        assert t["status"] in ("draft-unverified", "pending-student-review", "validated")
         snippet = t.get("evidence_snippet") or t.get("evidence")
         assert snippet, f"Missing evidence sentence in triple {t}"
 
@@ -333,6 +333,7 @@ def test_validated_triples_require_verified_corpus_provenance() -> None:
     def _norm_ws(text: str) -> str:
         return " ".join(text.split())
 
+    visa_openers = ("بناء على", "وبمقتضى")
     triples = json.loads(fixture_path.read_text(encoding="utf-8"))
     for t in triples:
         status = t.get("status")
@@ -361,17 +362,23 @@ def test_validated_triples_require_verified_corpus_provenance() -> None:
             assert snippet == cited_text, (
                 f"{status} triple snippet does not match {source}: {snippet!r} != {cited_text!r}"
             )
+            if status == "validated" and t.get("source_kind") == "ocr_reference_visa":
+                stripped = snippet[2:] if snippet.startswith("- ") else snippet
+                assert stripped.startswith(visa_openers), (
+                    f"Validated visa triple {t['object']} must start with visa opener: {snippet!r}"
+                )
+                assert t.get("validation_rule") == "exact_line_and_visa_opener"
 
 
-def test_pending_student_review_triples_use_cites_predicate() -> None:
-    """Every pending-student-review preamble triple must use predicate 'cites'."""
+def test_ocr_reference_visa_triples_use_cites_predicate() -> None:
+    """Every ocr_reference_visa preamble triple (validated or pending) must use 'cites'."""
     repo_root = Path(__file__).resolve().parents[3]
     fixture_path = repo_root / "data" / "fixtures" / "legal_graph_triples.json"
     triples = json.loads(fixture_path.read_text(encoding="utf-8"))
-    pending = [t for t in triples if t.get("status") == "pending-student-review"]
-    assert len(pending) == 15
-    for t in pending:
+    visa_triples = [t for t in triples if t.get("source_kind") == "ocr_reference_visa"]
+    assert len(visa_triples) == 15
+    for t in visa_triples:
         assert t.get("predicate") == "cites", (
-            f"Pending triple {t['subject']} -> {t['object']} has predicate {t.get('predicate')!r}"
+            f"Visa triple {t['subject']} -> {t['object']} has predicate {t.get('predicate')!r}"
         )
-        assert t.get("source_kind") == "ocr_reference_visa"
+        assert t.get("status") in ("validated", "pending-student-review")
