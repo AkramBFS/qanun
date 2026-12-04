@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from app.common.models import ArticleVersionView, Language, RetrievedArticle
+from app.common.models import ArticleVersionView, CorpusLanguage, RetrievedArticle
 from app.common.temporal import parse_iso_date, today_iso, version_reliably_in_force
 from app.f3_versions.version_manager import VersionManager
 
@@ -15,7 +15,7 @@ from app.f3_versions.version_manager import VersionManager
 def validate_search_args(
     as_of: str | None,
     k: int,
-    languages: tuple[Language, ...] | None,
+    languages: tuple[CorpusLanguage, ...] | None,
 ) -> str:
     """Validate search parameters and return the resolved ISO as-of date.
 
@@ -54,7 +54,7 @@ def _view_in_force(view: ArticleVersionView, on: str) -> bool:
 def _versions_in_force(
     version_manager: VersionManager | None,
     as_of: str,
-    languages: tuple[Language, ...] | None,
+    languages: tuple[CorpusLanguage, ...] | None,
 ) -> set[int] | None:
     """Delegate in-force lookup to VersionManager, falling back if F3.3 is still a stub."""
     if version_manager is None:
@@ -73,7 +73,7 @@ def filter_candidates(
     views_by_id: Mapping[int, ArticleVersionView],
     *,
     as_of: str,
-    languages: tuple[Language, ...] | None,
+    languages: tuple[CorpusLanguage, ...] | None,
     version_manager: VersionManager | None,
 ) -> list[tuple[ArticleVersionView, float]]:
     """Filter candidate (version_id, score) rows by language and in-force status on as_of.
@@ -165,7 +165,7 @@ def build_results(
     views: Mapping[int, ArticleVersionView],
     *,
     as_of: str,
-    languages: tuple[Language, ...] | None,
+    languages: tuple[CorpusLanguage, ...] | None,
     version_manager: VersionManager | None,
     k: int,
 ) -> list[RetrievedArticle]:

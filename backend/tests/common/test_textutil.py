@@ -1,6 +1,13 @@
 """Tests for script-based language detection helper (Feature X2)."""
 
-from app.common.textutil import detect_language, detect_personal_data
+import pytest
+
+from app.common.textutil import (
+    detect_language,
+    detect_language_offline,
+    detect_personal_data,
+    normalize_language_code,
+)
 
 
 def test_detect_language_french_and_arabic_questions() -> None:
@@ -56,3 +63,33 @@ def test_detect_personal_data_categories_and_no_false_positives() -> None:
         "phone",
         "national_id_or_account",
     ]
+
+
+def test_normalize_language_code_valid_and_invalid() -> None:
+    """Normalize valid ISO-639 / BCP-47 language codes and reject malformed inputs."""
+    assert normalize_language_code("FR") == "fr"
+    assert normalize_language_code("  en_US ") == "en-us"
+    assert normalize_language_code("kab") == "kab"
+    assert normalize_language_code("zh-Hans") == "zh-hans"
+    for bad in ("", "   ", "1", "123", "english", "fr/ar", "a-b"):
+        with pytest.raises(ValueError):
+            normalize_language_code(bad)
+
+
+def test_detect_language_offline_multilingual() -> None:
+    """Best-effort offline detector distinguishes scripts and common Latin languages."""
+    assert detect_language_offline("Quelle est la durée du congé annuel ?") == "fr"
+    assert detect_language_offline("What is the maximum probation period under labor law?") == "en"
+    assert detect_language_offline("¿Cuál es la duración del contrato laboral?") == "es"
+    assert detect_language_offline("Wie lange dauert die Probezeit im Vertrag?") == "de"
+    assert detect_language_offline("ما هي مدة فترة التجربة في قانون العمل؟") == "ar"
+    assert detect_language_offline("wach 3andi 7a9 f 3otla f 9anoun khedma?") == "ar"
+    assert detect_language_offline("מה תקופת הניסיון בחוק העבודה?") == "he"
+    assert detect_language_offline("دوره آزمایشی چه مدت است؟") == "fa"
+    assert detect_language_offline("ملازمت کا معاہدہ کیسے ختم ہوتا ہے؟") == "ur"
+    assert detect_language_offline("Каков срок испытания по трудовому договору?") == "ru"
+    assert detect_language_offline("劳动合同试用期有多长？") == "zh"
+    assert detect_language_offline("労働契約の試用期間はどのくらいですか？") == "ja"
+    assert detect_language_offline("근로계약 수습기간은 얼마인가요?") == "ko"
+    assert detect_language_offline("") == "fr"
+    assert detect_language_offline("12345") == "fr"

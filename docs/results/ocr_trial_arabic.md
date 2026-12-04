@@ -1,6 +1,6 @@
 # Arabic OCR Trial (F1.3, task C6)
 
-Method note: scores and comparisons were prepared with an AI coding agent (Claude Code), which read each page image beside its OCR output, then re-checked in a second pass on zoomed crops of the 11 numbers marked wrong (all 11 confirmed in the scan). Member C then reviewed all 30 verdicts against the page images and OCR text and agreed with them (2026-11-27).
+Method note: scores and comparisons were prepared with an AI coding agent (Claude Code), which read each page image beside its OCR output, then re-checked in a second pass on zoomed crops of the 11 numbers marked wrong (all 11 confirmed in the scan). Member D (Anas) then reviewed all 30 verdicts against the page images and OCR text and agreed with them (2026-11-27).
 
 ## Setup
 

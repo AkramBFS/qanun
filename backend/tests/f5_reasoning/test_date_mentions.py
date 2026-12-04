@@ -115,3 +115,27 @@ def test_number_words(word: str, year: int) -> None:
 )  # fmt: skip
 def test_other_relative_expressions(text: str, day: str) -> None:
     assert _find(text) == [(day, day)]
+
+
+@pytest.mark.parametrize(
+    ("text", "first", "last"),
+    [
+        ("on June 15, 1995", "1995-06-15", "1995-06-15"),
+        ("on 15th August 1995", "1995-08-15", "1995-08-15"),
+        ("in June 1991", "1991-06-01", "1991-06-30"),
+        ("today", "2026-03-31", "2026-03-31"),
+        ("yesterday", "2026-03-30", "2026-03-30"),
+        ("the day before yesterday", "2026-03-29", "2026-03-29"),
+        ("last week", "2026-03-24", "2026-03-24"),
+        ("last month", "2026-02-28", "2026-02-28"),
+        ("last year", "2025-03-31", "2025-03-31"),
+        ("3 years ago", "2023-03-31", "2023-03-31"),
+        ("two months ago", "2026-01-31", "2026-01-31"),
+        ("15 de junio de 1995", "1995-06-15", "1995-06-15"),
+        ("en junio de 1991", "1991-06-01", "1991-06-30"),
+        ("el año pasado", "2025-03-31", "2025-03-31"),
+        ("hace 2 meses", "2026-01-31", "2026-01-31"),
+    ],
+)
+def test_english_and_spanish_mentions(text: str, first: str, last: str) -> None:
+    assert _find(text) == [(first, last)]
