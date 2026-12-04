@@ -15,6 +15,7 @@ Manages curated benchmark test questions and ground-truth citations, validates a
 ## Key functions
 - `# @feature F7.3  validate_test - validates structure and fields of a test question`
 - `# @feature F7.3  load_tests - loads and validates a JSON test set file`
+- **F7.3 Metrics (Moundji):** `hit_at_k`, `recall_at_k`, `reciprocal_rank`, `rank_of_first_expected`, `summarize` in [metrics.py](metrics.py).
 - `# @feature F7.1  load_questions_csv - parses annotated evaluation questions from CSV`
 - `# @feature F7.1  import_questions - inserts annotated benchmark questions into qa_test`
 - `# @feature F7.1  assign_split - partitions questions into stratified dev/heldout sets`
@@ -25,6 +26,7 @@ Manages curated benchmark test questions and ground-truth citations, validates a
 - `# @feature F7.4  check_comparable - verifies reports share identical question IDs`
 - `# @feature F7.4  delta_row - computes signed metric differences between two runs`
 - `# @feature F7.4  comparison_table - renders Markdown metrics table with Delta row`
+- `# @feature F7.4  comparison_table - formats evaluation RunReports as Markdown or CSV` in [tables.py](tables.py)
 - `# @feature F7.4  question_changes - computes per-question rank changes between runs`
 - `# @feature F7.4  changes_to_markdown - formats per-question changes as Markdown table`
 - `# @feature F7.4  build_comparison_markdown - formats full comparison document`

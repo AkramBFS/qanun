@@ -1,5 +1,7 @@
 """Evaluation comparison table formatting contract (Feature F7.4)."""
 
+import csv
+import io
 from collections.abc import Sequence
 from typing import Literal
 
@@ -20,4 +22,56 @@ def comparison_table(
     Inputs: sequence of RunReport and output format ('markdown' or 'csv'). Outputs: table str.
     Example: comparison_table([bm25_report, hybrid_report], fmt="markdown")
     """
-    raise NotImplementedError("comparison_table: not implemented yet (Moundji, F7.4)")
+    if fmt not in ("markdown", "csv"):
+        raise ValueError(f"Unknown format {fmt!r}, expected 'markdown' or 'csv'")
+
+    headers = [
+        "Run",
+        "Retriever",
+        "n",
+        "Hit@1",
+        "Hit@3",
+        "Hit@5",
+        "MRR",
+        "Refusal Acc",
+        "Citation Val",
+    ]
+
+    rows: list[list[str]] = []
+    for r in reports:
+        refusal_str = (
+            f"{r.summary.refusal_accuracy:.3f}" if r.summary.refusal_accuracy is not None else "-"
+        )
+        citation_str = (
+            f"{r.summary.citation_validity:.3f}" if r.summary.citation_validity is not None else "-"
+        )
+        rows.append(
+            [
+                r.config.name,
+                r.config.retriever,
+                str(r.summary.n),
+                f"{r.summary.hit_at_1:.3f}",
+                f"{r.summary.hit_at_3:.3f}",
+                f"{r.summary.hit_at_5:.3f}",
+                f"{r.summary.mrr:.3f}",
+                refusal_str,
+                citation_str,
+            ]
+        )
+
+    if fmt == "csv":
+        out = io.StringIO()
+        writer = csv.writer(out, lineterminator="\n")
+        writer.writerow(headers)
+        writer.writerows(rows)
+        return out.getvalue()
+
+    # Markdown format
+    header_line = "| " + " | ".join(headers) + " |"
+    aligns = [":---", ":---", ":---:", ":---:", ":---:", ":---:", ":---:", ":---:", ":---:"]
+    sep_line = "| " + " | ".join(aligns) + " |"
+    if not rows:
+        return f"{header_line}\n{sep_line}\n"
+
+    table_rows = ["| " + " | ".join(row) + " |" for row in rows]
+    return f"{header_line}\n{sep_line}\n" + "\n".join(table_rows) + "\n"

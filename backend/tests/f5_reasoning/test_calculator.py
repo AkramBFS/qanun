@@ -1,0 +1,113 @@
+"""Unit tests for F5.4 calculator and seniority arithmetic."""
+
+import pytest
+
+from app.common.models import DurationResult
+from app.f5_reasoning.calculator import (
+    add_period,
+    elapsed,
+    parse_date,
+    seniority,
+    seniority_months,
+)
+
+
+def test_parse_date_valid() -> None:
+    """Valid ISO dates parse correctly into datetime.date."""
+    dt = parse_date("2024-02-29")
+    assert (dt.year, dt.month, dt.day) == (2024, 2, 29)
+
+
+def test_parse_date_invalid() -> None:
+    """Invalid date strings raise ValueError with informative message."""
+    with pytest.raises(ValueError, match="Invalid ISO date format"):
+        parse_date("not-a-date")
+    with pytest.raises(ValueError, match="Invalid date value"):
+        parse_date("")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="Invalid ISO date format"):
+        parse_date("2024-02-30")
+
+
+def test_add_period_days_and_weeks() -> None:
+    """Adding days and weeks shifts dates correctly."""
+    assert add_period("2024-01-01", 10, "day") == "2024-01-11"
+    assert add_period("2024-01-01", -5, "day") == "2023-12-27"
+    assert add_period("2024-01-01", 2, "week") == "2024-01-15"
+
+
+def test_add_period_month_clamping() -> None:
+    """Adding months clamps to the last day of the target month when needed."""
+    # Jan 31 + 1 month in leap year 2024 clamps to Feb 29
+    assert add_period("2024-01-31", 1, "month") == "2024-02-29"
+    # Jan 31 + 1 month in non-leap year 2023 clamps to Feb 28
+    assert add_period("2023-01-31", 1, "month") == "2023-02-28"
+    # Aug 31 + 1 month clamps to Sep 30
+    assert add_period("2024-08-31", 1, "month") == "2024-09-30"
+    # Negative month shift
+    assert add_period("2024-03-31", -1, "month") == "2024-02-29"
+
+
+def test_add_period_year_clamping() -> None:
+    """Adding years shifts year and clamps Feb 29 to Feb 28 in non-leap years."""
+    assert add_period("2020-01-15", 2, "year") == "2022-01-15"
+    assert add_period("2024-02-29", 1, "year") == "2025-02-28"
+    assert add_period("2024-02-29", 4, "year") == "2028-02-29"
+
+
+def test_add_period_invalid_unit_or_amount() -> None:
+    """Invalid unit or non-integer amount raises ValueError."""
+    with pytest.raises(ValueError, match="Unknown unit"):
+        add_period("2024-01-01", 1, "century")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="amount must be an integer"):
+        add_period("2024-01-01", "two", "day")  # type: ignore[arg-type]
+
+
+def test_elapsed_day_of_month_convention() -> None:
+    """A full month is counted only when the day of month is reached."""
+    # 31 Jan to 29 Feb is 0 full months and 29 days
+    res = elapsed("2024-01-31", "2024-02-29")
+    assert res.years == 0
+    assert res.months == 0
+    assert res.days == 29
+    assert res.total_months == 0
+    assert res.total_days == 29
+
+    # 31 Jan to 31 Mar is exactly 2 full months and 0 days
+    res_mar = elapsed("2024-01-31", "2024-03-31")
+    assert res_mar.years == 0
+    assert res_mar.months == 2
+    assert res_mar.days == 0
+    assert res_mar.total_months == 2
+
+
+def test_elapsed_multi_year() -> None:
+    """Multi-year duration computes years, months, and remaining days."""
+    res = elapsed("2020-01-01", "2022-03-15")
+    assert isinstance(res, DurationResult)
+    assert res.years == 2
+    assert res.months == 2
+    assert res.days == 14
+    assert res.total_months == 26
+    assert res.total_days == 804
+
+
+def test_elapsed_reversed_dates_raises() -> None:
+    """End date strictly before start date raises ValueError."""
+    with pytest.raises(ValueError, match="is before start date"):
+        elapsed("2024-05-01", "2024-04-30")
+
+
+def test_seniority_months_and_seniority_dict() -> None:
+    """seniority_months returns integer and seniority() returns formula dictionary."""
+    assert seniority_months("2020-01-15", "2021-01-15") == 12
+    assert seniority_months("2024-01-31", "2024-02-29") == 0
+
+    s_info = seniority("2020-01-01", "2022-03-15")
+    assert s_info["start"] == "2020-01-01"
+    assert s_info["end"] == "2022-03-15"
+    assert s_info["years"] == 2
+    assert s_info["months"] == 2
+    assert s_info["days"] == 14
+    assert s_info["total_months"] == 26
+    assert s_info["total_days"] == 804
+    assert "2 year(s), 2 month(s), 14 day(s)" in s_info["formula"]
