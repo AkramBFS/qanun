@@ -16,8 +16,10 @@ Performs hybrid search combining BM25 keyword matching via SQLite FTS5 and dense
 - For evaluation runner (F4.6): Detailed per-question diagnostic tables, JSON report, and Markdown report.
 
 ## Key functions
+- **F4.1 BM25 (Lead):** `tokenize_query`, `build_fts_query`, `Bm25Retriever` (`search`), `main` in [bm25.py](bm25.py); `validate_search_args`, `filter_candidates`, `make_snippet`, `to_retrieved_article`, `build_results`, `format_result_line` in [common.py](common.py); `Retriever` protocol in [retriever.py](retriever.py); unified CLI `main` in [search_cli.py](search_cli.py).
+- **F4.2 Dense (Lead):** `TextEmbedder`, `BgeM3Embedder` (`BAAI/bge-m3`), `HashingEmbedder` (offline tests), `make_embedder`, `embedding_text`, `DenseRetriever` (`search`, `reload`), `export_articles_jsonl`, `embed_corpus`, `dump_embeddings_npz`, `import_embeddings_report`, `import_embeddings`, `EmbeddingsMissing`, `EmbedderUnavailable`, `main` in [dense.py](dense.py).
+- **F4.3 RRF Fusion (Lead):** `rrf_fuse` (`k=60`), `HybridRetriever` (`search` with automatic BM25 fallback when embeddings or `sentence-transformers` are unavailable) in [fusion.py](fusion.py).
 - **F4.4 Ontology Expansion (Moundji):** `OntologyService` (`expand`) in [ontology.py](ontology.py): expands queries with synonyms and downward narrower concepts without sibling pollution; strictly validates corpus provenance.
-- **F4.5 Legal Graph and Norm Ranking (Moundji):** `GraphService` (`neighbors`, `expand`, `rank_by_norm`, `export`, `export_triples`) in [graph.py](graph.py): citation and amendment graph traversal, lex superior norm ranking with conflict notes, and JSON graph export for UI visualization.
 - **F4.6 Retrieval Evaluation (Moundji):**
 - `# @feature F4.6  Case - single retrieval evaluation case with expected and retrieved IDs`
 - `# @feature F4.6  first_rank - find 1-based rank of the first expected ID in retrieved results`

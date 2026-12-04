@@ -309,7 +309,6 @@ Renumbered from D-007 (duplicate number).
   2. *Target clamping*: In `add_period(start, amount, unit)`, adding months or years to a date whose day does not exist in the target month clamps to the final day of that target month (e.g., 2024-01-31 + 1 month = 2024-02-29; 2024-02-29 + 1 year = 2025-02-28).
   3. *No embedded statutory numbers*: Calculation modules perform generic date math and return input metadata along with formulas; legal thresholds (durations, caps) reside strictly in rule cards or verified corpus data.
 - **Consequences**: Arithmetic is strictly reproducible, explainable, isolated in pure Python, and protected by comprehensive unit and mutation tests.
-
 ### D-030: Forward-chaining rule engine with conflict preservation and fixpoint termination
 - **Status**: Accepted
 - **Context**: Feature F5.4 requires deterministic forward chaining over legal rule cards to derive statutory conclusions (e.g., notice duration, trial period eligibility, leave days) from user facts. In legal domains, conflicting rules must never silently overwrite established facts or loop indefinitely.
@@ -319,6 +318,33 @@ Renumbered from D-007 (duplicate number).
   3. *Unresolved input detection*: `missing_facts()` computes required condition fields that cannot be derived by any candidate rule, allowing the caller to ask exactly one targeted clarification question.
   4. *Corpus isolation*: The engine contains zero hard-coded legal figures; rules and values are loaded exclusively from validated database cards.
 - **Consequences**: Forward chaining is fully deterministic, audit-traceable in `RuleTrace`, and safe against cyclic rules and fact mutation.
+### D-031: Downward-only ontology query expansion without sibling pollution
+- **Status**: Accepted
+- **Context**: Feature F4.4 expands retrieval queries using a domain ontology (concepts and synonyms) derived from Algerian labour law texts. Broadening queries with parent or sibling concepts causes semantic drift and introduces unrelated statutory topics (e.g., expanding "conge annuel" into sibling "conge de maladie").
+- **Decision**:
+  1. *Downward-only expansion*: A matched concept expands to its registered synonyms and all recursive descendant concepts (children, grandchildren) in the taxonomy tree. It never expands upwards to ancestors or sideways to siblings.
+  2. *Accent and whitespace normalization*: Query matching and token comparisons use NFKD diacritic removal and word-boundary regexes, ensuring queries without accents match accented statutory terms and vice versa.
+  3. *Zero query duplication*: Terms already present in the user query or already emitted are excluded from `added_terms`.
+  4. *Corpus traceability*: Every ontology concept and synonym is backed by a verified legal source citation (e.g., Loi 90-11 articles) and initialized in `draft` status.
+- **Consequences**: Query expansion increases recall for specific sub-categories and synonym variants while strictly preventing topical drift.
+
+### D-034: Prohibition of held-out leakage in ontology data and unverified status labelling
+- **Status**: Accepted
+- **Context**: An audit of `data/ontology/concepts_fr.csv` revealed that earlier draft entries cited question IDs belonging to the held-out split (`data/questions/test_set_v1.heldout.json`), including synonyms derived solely from held-out questions. Using held-out questions to construct ontology entries biases final retrieval evaluation.
+- **Decision**:
+  1. *No held-out leakage*: Ontology concepts and synonyms must never be derived from or cite held-out evaluation questions (`test_set_v1.heldout.json`). Synonyms justified only by held-out questions are removed, and a regression test (`test_concepts_csv_has_no_heldout_question_ids`) enforces that no held-out question ID appears in the CSV `source` column.
+  2. *Unverified status labelling*: Any ontology row without a literal French statutory source in the repository is marked `source=UNVERIFIED` and `status=draft-unverified`.
+  3. *Runtime filtering deferred to team decision*: `OntologyService.expand` currently includes `draft-unverified` rows (documented by `test_expand_currently_uses_draft_unverified_rows`); whether `expand` should ignore `draft-unverified` rows at runtime is left as an explicit team decision.
+- **Consequences**: Prevents evaluation leakage from the held-out split while keeping provenance status transparent until the French corpus text is available.
+
+### D-035: Removal of held-out-origin ontology concepts and explicit term exclusion guard
+- **Status**: Accepted
+- **Context**: A full git-history audit of `data/ontology/concepts_fr.csv` confirmed that five concept rows (ids 4, 19, 27, 33, 35) originated solely from held-out questions in `data/questions/test_set_v1.heldout.json`, alongside three held-out-only synonyms (`CDI`, `syndicat`, `tribunal`). Keeping those rows even under `draft-unverified` preserves held-out-derived concepts in the taxonomy.
+- **Decision**:
+  1. *Remove held-out-only rows*: Concept rows 4, 19, 27, 33, and 35 are removed from `data/ontology/concepts_fr.csv`. Children of removed row 27 (ids 28 and 32) are re-attached to row 27's parent (id 1, `droit du travail`), preserving a valid acyclic tree.
+  2. *Explicit exclusion list and regression test*: All removed labels and held-out-only synonyms are listed in `data/ontology/heldout_excluded_terms.txt`, and `test_concepts_csv_excludes_heldout_origin_terms` fails if any listed term reappears as a label or synonym in `concepts_fr.csv`.
+  3. *Re-addition rule*: Removed concepts or synonyms may be re-added only when attested by a committed or locally built statutory corpus text or a dev-split question, with an explicit verified source.
+- **Consequences**: Eliminates held-out-only concepts from the ontology while guarding against accidental re-introduction during future curation.
 
 ### D-031: Downward-only ontology query expansion without sibling pollution
 - **Status**: Accepted
