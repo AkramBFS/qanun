@@ -29,4 +29,26 @@ describe('WorkbenchPane (F6.2)', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Close panel' })[0])
     expect(onClose).toHaveBeenCalledTimes(1)
   })
+
+  it('keeps Article, Time Machine, Compare, and Proof tabs always reachable even if openTabs is empty', () => {
+    const onSelectTab = vi.fn()
+    render(
+      <LocaleProvider defaultLocale="en">
+        <WorkbenchPane
+          open
+          onClose={vi.fn()}
+          openTabs={[]}
+          activeTabId="citation"
+          onSelectTab={onSelectTab}
+          onCloseTab={vi.fn()}
+          article={null}
+          turn={null}
+        />
+      </LocaleProvider>
+    )
+    for (const label of ['Article', 'Time Machine', 'Compare', 'Proof']) {
+      expect(screen.getAllByText(label).length).toBeGreaterThanOrEqual(1)
+    }
+    expect(screen.queryByRole('button', { name: /Close tab Article/i })).not.toBeInTheDocument()
+  })
 })

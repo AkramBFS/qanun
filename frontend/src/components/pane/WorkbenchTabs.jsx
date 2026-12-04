@@ -409,6 +409,22 @@ const SUPERSEDING_ARTICLE_MAP = {
   'loi-90-11#26->ordonnance-97-03': '7',
 }
 
+function formatVersionKindLabel(versionKind, t) {
+  if (!versionKind) return t('workbench.versionKind.original')
+  const known = {
+    original: 'workbench.versionKind.original',
+    amendment: 'workbench.versionKind.amendment',
+    consolidated_snapshot: 'workbench.versionKind.consolidated_snapshot',
+  }
+  if (known[versionKind]) return t(known[versionKind])
+  return String(versionKind).replace(/_/g, ' ')
+}
+
+function formatIsoDatesInText(text, formatDate) {
+  if (!text || typeof text !== 'string') return text
+  return text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => formatDate(iso))
+}
+
 // @feature F6.3  TimeMachineTab - queries GET /api/article/{ref_key}/{number}?as_of= with E10, E11, before_snapshot and replaced states
 // @tests   frontend/tests/WorkbenchTabs.test.jsx
 // @demo    npm run dev
@@ -424,7 +440,7 @@ export function TimeMachineTab({
    * Example:
    *   <TimeMachineTab article={citationView} onCompareVersions={openCompare} />
    */
-  const { t } = useLocale()
+  const { t, formatDate } = useLocale()
   const versions = article?.versions || []
   const todayIso = new Date().toISOString().slice(0, 10)
   const [selectedDate, setSelectedDate] = useState(todayIso)
@@ -549,7 +565,8 @@ export function TimeMachineTab({
           {versions.map((ver, idx) => {
             const isMatched = matchedVer?.version_id === ver.version_id
             const isCurrent = !ver.valid_to && !ver.is_abrogated_marker
-            const verLabel = `v${idx + 1} · ${ver.version_kind}`
+            const verKindLabel = formatVersionKindLabel(ver.version_kind, t)
+            const verLabel = `v${idx + 1} · ${verKindLabel}`
             return (
               <button
                 key={ver.version_id}
@@ -578,7 +595,8 @@ export function TimeMachineTab({
                   />
                 </div>
                 <div className="min-w-0 font-serif-law text-[12px] text-[var(--text-2)] mt-1 tabular-nums break-words [overflow-wrap:anywhere]">
-                  {ver.valid_from || '—'} → {ver.valid_to || t('common.today')}
+                  {ver.valid_from ? formatDate(ver.valid_from) : '—'} →{' '}
+                  {ver.valid_to ? formatDate(ver.valid_to) : t('common.today')}
                 </div>
               </button>
             )
@@ -592,15 +610,15 @@ export function TimeMachineTab({
               <button
                 key={d}
                 type="button"
-                title={d}
+                title={formatDate(d)}
                 onClick={() => setSelectedDate(d)}
-                className={`px-2 py-0.5 rounded border font-mono-code cursor-pointer max-w-full truncate ${
+                className={`px-2 py-0.5 rounded border cursor-pointer max-w-full truncate ${
                   selectedDate === d
                     ? 'bg-[var(--raised)] text-[var(--text-1)] border-[var(--text-2)] font-medium'
                     : 'border-[var(--hairline)] hover:text-[var(--text-1)]'
                 }`}
               >
-                {d}
+                {formatDate(d)}
               </button>
             ))}
           </div>
@@ -629,11 +647,12 @@ export function TimeMachineTab({
             {t('workbench.timeMachine.notYetInForceTitle')}
           </div>
           <p className="text-[13px] text-[var(--text-2)] break-words [overflow-wrap:anywhere]">
-            {lookup.reason || t('workbench.timeMachine.notYetInForceDesc')}
+            {formatIsoDatesInText(lookup.reason, formatDate) ||
+              t('workbench.timeMachine.notYetInForceDesc')}
           </p>
           {versions[0]?.valid_from && (
-            <p className="text-[12px] text-[var(--text-3)] font-mono-code">
-              {versions[0].valid_from}
+            <p className="text-[12px] text-[var(--text-3)]">
+              {formatDate(versions[0].valid_from)}
             </p>
           )}
         </div>
@@ -646,20 +665,23 @@ export function TimeMachineTab({
             <StatusPill status="abroge" label={t('status.abroge')} />
           </div>
           <p className="text-[13px] text-[var(--text-1)] break-words [overflow-wrap:anywhere]">
-            {lookup.reason || t('workbench.timeMachine.abrogatedDesc')}
+            {lookup.abrogated_on
+              ? t('workbench.timeMachine.abrogatedOnDate', {
+                  date: formatDate(lookup.abrogated_on),
+                })
+              : formatIsoDatesInText(lookup.reason, formatDate) ||
+                t('workbench.timeMachine.abrogatedDesc')}
           </p>
-          {(lookup.abrogated_on || lookup.abrogated_by) && (
+          {lookup.abrogated_by && (
             <div className="text-[12.5px] text-[var(--text-2)] space-y-1 min-w-0 break-words [overflow-wrap:anywhere]">
-              {lookup.abrogated_on && (
-                <div>
-                  <strong>{lookup.abrogated_on}</strong>
-                </div>
-              )}
-              {lookup.abrogated_by && (
-                <div>
-                  {t('workbench.timeMachine.abrogatedBy')} <strong>{lookup.abrogated_by}</strong>
-                </div>
-              )}
+              <div>
+                {t('workbench.timeMachine.abrogatedBy')}{' '}
+                <strong>
+                  {lookup.abrogated_by.includes(' ')
+                    ? lookup.abrogated_by
+                    : formatRefKeyLabel(lookup.abrogated_by)}
+                </strong>
+              </div>
             </div>
           )}
           {lookup.abrogated_by && (onOpenArticleRef || onCompareVersions) && (() => {
@@ -726,28 +748,32 @@ export function TimeMachineTab({
         <Callout
           type="warning"
           label={t('workbench.timeMachine.beforeSnapshotTitle')}
-          body={lookup.reason}
+          body={formatIsoDatesInText(lookup.reason, formatDate)}
         />
       ) : lookup.status === 'not_found' || !matchedVer ? (
         <EmptyState
           icon="clock-history"
           title={t('workbench.timeMachine.notFoundTitle')}
-          body={lookup.reason}
+          body={formatIsoDatesInText(lookup.reason, formatDate)}
         />
       ) : (
         <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-4 space-y-4 min-w-0">
           <div className="flex items-center justify-between gap-2 flex-wrap border-b border-[var(--hairline)] pb-3 min-w-0">
             <div className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
               <span
-                title={`v#${matchedVer.version_id} · ${matchedVer.version_kind}`}
+                title={formatVersionKindLabel(matchedVer.version_kind, t)}
                 className="font-mono-code text-[13px] font-semibold text-[var(--text-1)] break-words [overflow-wrap:anywhere]"
               >
-                v#{matchedVer.version_id} · {matchedVer.version_kind}
+                v{Math.max(1, versions.findIndex((v) => v.version_id === matchedVer.version_id) + 1)}{' '}
+                · {formatVersionKindLabel(matchedVer.version_kind, t)}
               </span>
               <span className="text-[12.5px] text-[var(--text-2)] ms-2">
-                · {t('workbench.timeMachine.inForceFrom')} {matchedVer.valid_from || '—'}{' '}
+                · {t('workbench.timeMachine.inForceFrom')}{' '}
+                {matchedVer.valid_from ? formatDate(matchedVer.valid_from) : '—'}{' '}
                 {t('workbench.timeMachine.to')}{' '}
-                {matchedVer.valid_to || t('common.today').toLowerCase()}
+                {matchedVer.valid_to
+                  ? formatDate(matchedVer.valid_to)
+                  : t('common.today').toLowerCase()}
               </span>
             </div>
             <StatusPill
@@ -762,7 +788,10 @@ export function TimeMachineTab({
               <strong>{introducing?.label || article.textTitle}</strong>
               {matchedVer.valid_to && (
                 <span className="ms-2 text-[var(--ambre)]">
-                  · {t('workbench.timeMachine.replacedOn', { date: matchedVer.valid_to })}
+                  ·{' '}
+                  {t('workbench.timeMachine.replacedOn', {
+                    date: formatDate(matchedVer.valid_to),
+                  })}
                 </span>
               )}
             </span>

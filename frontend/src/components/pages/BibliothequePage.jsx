@@ -12,6 +12,7 @@ import { TimeMachineTab } from '../pane/WorkbenchTabs'
 import { useLocale } from '../../i18n'
 import {
   formatRefKeyLabel,
+  formatTextDisplayTitle,
   getArticleDetail,
   getTextDetail,
   listTexts,
@@ -181,9 +182,15 @@ export function BibliothequePage({
     textDetail?.text ||
     null
 
-  const currentTitle =
-    currentSummary?.title ||
-    (activeTextRefKey ? formatRefKeyLabel(activeTextRefKey) : t('topbar.pageLibrary'))
+  const currentTitle = currentSummary
+    ? formatTextDisplayTitle(
+        currentSummary.ref_key || activeTextRefKey,
+        currentSummary.title,
+        currentSummary.number
+      )
+    : activeTextRefKey
+      ? formatRefKeyLabel(activeTextRefKey)
+      : t('topbar.pageLibrary')
 
   const openReaderForText = (refKey) => {
     setSelectedTextRefKey(refKey)
@@ -351,15 +358,23 @@ export function BibliothequePage({
                   {t('library.emptyFilter')}
                 </div>
               ) : (
-                <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] divide-y divide-[var(--hairline)]">
+                <div className="space-y-3">
                   {filteredTexts.map((txt) => {
+                    const isStub = txt.article_count === 0
                     const isAbrogatedAll =
                       txt.article_count > 0 && txt.in_force_count === 0
-                    const statusKey = isAbrogatedAll
-                      ? 'abroge'
-                      : txt.norm_rank === 5
-                        ? 'interpretation'
-                        : 'en_vigueur'
+                    const statusKey = isStub
+                      ? 'a_relire'
+                      : isAbrogatedAll
+                        ? 'abroge'
+                        : txt.norm_rank === 5
+                          ? 'interpretation'
+                          : 'en_vigueur'
+                    const displayTitle = formatTextDisplayTitle(
+                      txt.ref_key,
+                      txt.title,
+                      txt.number
+                    )
                     const rankTitleKey = `rank.${txt.norm_rank || 2}.title`
                     const joStr = [
                       txt.date_signed ? `${t('library.publishedOn')} ${txt.date_signed}` : null,
@@ -382,7 +397,7 @@ export function BibliothequePage({
                             openReaderForText(txt.ref_key)
                           }
                         }}
-                        className="p-4 hover:bg-[var(--hover-wash)] transition-colors cursor-pointer flex items-center justify-between gap-4 flex-wrap"
+                        className="rounded-[14px] bg-[var(--raised)] border border-[var(--hairline)] p-4 hover:bg-[var(--hover-wash)] transition-colors cursor-pointer flex items-center justify-between gap-4 flex-wrap"
                       >
                         <div className="space-y-1 min-w-[260px] flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -411,7 +426,7 @@ export function BibliothequePage({
                             className="font-serif-law text-[18px] leading-[26px] text-[var(--text-1)]"
                             lang={txt.language}
                           >
-                            {txt.title}
+                            {displayTitle}
                           </div>
                           <div className="text-[11.5px] font-mono-code text-[var(--text-3)]">
                             {txt.ref_key}
@@ -430,7 +445,10 @@ export function BibliothequePage({
                             </div>
                           </div>
 
-                          <StatusPill status={statusKey} />
+                          <StatusPill
+                            status={statusKey}
+                            label={isStub ? t('library.stubStatus') : undefined}
+                          />
                         </div>
                       </div>
                     )

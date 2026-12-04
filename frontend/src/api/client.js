@@ -83,6 +83,35 @@ export function formatRefKeyLabel(refKey) {
   return `${head} ${tail.join(' ')}`
 }
 
+// @feature X2  formatTextDisplayTitle - combines legal text number with its statutory title
+// @tests   frontend/tests/client.test.js
+// @demo    npm run dev
+export function formatTextDisplayTitle(refKey, title, number = null) {
+  /**
+   * Format a legal text heading that always includes the law/ordinance number when available.
+   *
+   * @param {string} refKey - Canonical ref_key (e.g. "loi-90-11").
+   * @param {string|null|undefined} title - Stored statutory title fragment or full title.
+   * @param {string|null|undefined} [number] - Optional statutory number (e.g. "90-11").
+   * @returns {string} Display title without duplicating the number.
+   *
+   * Example:
+   *   formatTextDisplayTitle('loi-90-11', 'relative aux relations de travail', '90-11')
+   */
+  const cleanTitle = (title || '').trim()
+  const baseLabel = formatRefKeyLabel(refKey)
+  const numberedLabel = baseLabel.replace(/\s+(\d{2,4}-\d{1,3})$/, ' n° $1')
+  if (!cleanTitle) return numberedLabel
+  const numMatch =
+    (number && String(number).trim()) ||
+    (refKey ? (refKey.match(/\d{2,4}-\d{1,3}/) || [])[0] : null)
+  if (!numMatch) return cleanTitle
+  if (cleanTitle.toLowerCase().includes(numMatch.toLowerCase())) {
+    return cleanTitle
+  }
+  return `${numberedLabel} — ${cleanTitle}`
+}
+
 async function parseErrorResponse(response) {
   let payload
   try {

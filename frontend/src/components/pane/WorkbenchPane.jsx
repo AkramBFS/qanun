@@ -40,6 +40,7 @@ export function WorkbenchPane({
   const [fullWidth, setFullWidth] = useState(false)
   const overlayRef = useRef(null)
 
+  const CORE_TAB_IDS = ['citation', 'timemachine', 'comparatif', 'preuve']
   const TAB_DEFINITIONS = [
     { id: 'citation', label: t('workbench.tabs.article'), icon: 'citation' },
     { id: 'timemachine', label: t('workbench.tabs.timeMachine'), icon: 'clock-history' },
@@ -58,12 +59,19 @@ export function WorkbenchPane({
   if (!open) return null
 
   const visibleTabs = TAB_DEFINITIONS.filter(
-    (tab) => openTabs.includes(tab.id) || tab.id === activeTabId
+    (tab) =>
+      CORE_TAB_IDS.includes(tab.id) ||
+      openTabs.includes(tab.id) ||
+      tab.id === activeTabId
+  )
+
+  const hiddenCoreTabs = TAB_DEFINITIONS.filter(
+    (tab) => CORE_TAB_IDS.includes(tab.id) && !openTabs.includes(tab.id)
   )
 
   const renderContent = () => (
     <>
-      {/* Tab Bar Header — compact short labels, never horizontal scrollbar */}
+      {/* Tab Bar Header — core tabs stay always reachable from the panel itself */}
       <div className="min-h-11 px-2 py-1 border-b border-[var(--hairline)] flex items-center justify-between gap-1 bg-[var(--sunken)] shrink-0">
         <div
           role="tablist"
@@ -72,6 +80,7 @@ export function WorkbenchPane({
         >
           {visibleTabs.map((tab) => {
             const active = tab.id === activeTabId
+            const isCore = CORE_TAB_IDS.includes(tab.id)
             return (
               <div
                 key={tab.id}
@@ -90,7 +99,7 @@ export function WorkbenchPane({
                   className={active ? 'text-[var(--accent)]' : 'text-[var(--text-3)]'}
                 />
                 <span>{tab.label}</span>
-                {visibleTabs.length > 1 && (
+                {!isCore && visibleTabs.length > 1 && (
                   <button
                     type="button"
                     aria-label={`${t('workbench.closeTab')} ${tab.label}`}
@@ -106,6 +115,19 @@ export function WorkbenchPane({
               </div>
             )
           })}
+          {hiddenCoreTabs.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (onSelectTab) onSelectTab(hiddenCoreTabs[0].id)
+              }}
+              aria-label={t('workbench.reopenTab')}
+              title={t('workbench.reopenTab')}
+              className="btn-ghost h-7 px-2 text-[11.5px]"
+            >
+              + {hiddenCoreTabs[0].label}
+            </button>
+          )}
         </div>
 
         {/* Pane Controls: Full-width toggle & Close */}

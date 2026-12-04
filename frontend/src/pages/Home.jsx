@@ -793,7 +793,18 @@ function HomeWorkspace() {
     }
   }
 
+  const handleSelectPaneTab = (tabId) => {
+    if (!openTabs.includes(tabId)) {
+      setOpenTabs((prev) => [...prev, tabId])
+    }
+    setActiveTabId(tabId)
+  }
+
   const handleCloseTab = (tabId) => {
+    const coreTabs = ['citation', 'timemachine', 'comparatif', 'preuve']
+    if (coreTabs.includes(tabId)) {
+      return
+    }
     const remaining = openTabs.filter((tab) => tab !== tabId)
     setOpenTabs(remaining)
     if (activeTabId === tabId && remaining.length > 0) {
@@ -1350,7 +1361,7 @@ function HomeWorkspace() {
           onClose={() => setPaneOpen(false)}
           openTabs={openTabs}
           activeTabId={activeTabId}
-          onSelectTab={setActiveTabId}
+          onSelectTab={handleSelectPaneTab}
           onCloseTab={handleCloseTab}
           article={currentArticle}
           articleLoading={articleLoading}
