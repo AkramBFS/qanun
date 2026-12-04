@@ -1009,17 +1009,20 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | GraphService | `(db_path: pathlib.Path) -> None` | F4.5 | Moundji | implemented |
-| GraphService.neighbors | `(self, article_ref: str) -> list[app.common.models.TextRelationView]` | F4.5 | Moundji | stub |
-| GraphService.expand | `(self, items: collections.abc.Sequence[app.common.models.RetrievedArticle], *, as_of: str \| None = None) -> list[app.common.models.RetrievedArticle]` | F4.5 | Moundji | stub |
-| GraphService.rank_by_norm | `(self, items: collections.abc.Sequence[app.common.models.RetrievedArticle]) -> tuple[list[app.common.models.RetrievedArticle], list[app.common.models.ConflictNote]]` | F4.5 | Moundji | stub |
+| GraphService.neighbors | `(self, article_ref: str) -> list[app.common.models.TextRelationView]` | F4.5 | Moundji | implemented |
+| GraphService.expand | `(self, items: collections.abc.Sequence[app.common.models.RetrievedArticle], *, as_of: str \| None = None) -> list[app.common.models.RetrievedArticle]` | F4.5 | Moundji | implemented |
+| GraphService.rank_by_norm | `(self, items: collections.abc.Sequence[app.common.models.RetrievedArticle]) -> tuple[list[app.common.models.RetrievedArticle], list[app.common.models.ConflictNote]]` | F4.5 | Moundji | implemented |
 | GraphService.export | `(self, *, ref_key: str \| None = None, as_of: str \| None = None) -> app.common.models.GraphData` | F4.5 | Moundji | stub |
+| GraphService.export_triples | `(self, *, ref_key: str \| None = None, as_of: str \| None = None) -> list[dict[str, str]]` | F4.5 |  | implemented |
 
 ### app.f4_retrieval.ontology
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | OntologyService | `(db_path: pathlib.Path) -> None` | F4.4 | Moundji | implemented |
-| OntologyService.expand | `(self, query: str, *, language: str = 'fr', max_terms: int = 8) -> app.common.models.ExpansionResult` | F4.4 | Moundji | stub |
+| OntologyService.load_csv | `(self, csv_path: pathlib.Path) -> None` | F4.4 |  | implemented |
+| OntologyService.descendants | `(self, concept_id: int) -> set[int]` | F4.4 |  | implemented |
+| OntologyService.expand | `(self, query: str, *, language: str = 'fr', max_terms: int = 8) -> app.common.models.ExpansionResult` | F4.4 | Moundji | implemented |
 
 ### app.f4_retrieval.retriever
 
@@ -1038,9 +1041,11 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| elapsed | `(start: str, end: str) -> app.common.models.DurationResult` | F5.4 | Moundji | stub |
-| add_period | `(start: str, amount: int, unit: Literal['day', 'month', 'year']) -> str` | F5.4 | Moundji | stub |
-| seniority_months | `(start: str, end: str) -> int` | F5.4 | Moundji | stub |
+| parse_date | `(date_str: str) -> datetime.date` | F5.4 |  | implemented |
+| add_period | `(start: str, amount: int, unit: Literal['day', 'month', 'year']) -> str` | F5.4 | Moundji | implemented |
+| elapsed | `(start: str, end: str) -> app.common.models.DurationResult` | F5.4 | Moundji | implemented |
+| seniority_months | `(start: str, end: str) -> int` | F5.4 | Moundji | implemented |
+| seniority | `(start: str, end: str) -> dict[str, typing.Any]` | F5.4 |  | implemented |
 
 ### app.f5_reasoning.composer
 
@@ -1122,9 +1127,10 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
+| missing_facts | `(facts: collections.abc.Mapping[str, str \| int \| float \| bool], rules: collections.abc.Sequence[app.common.models.RuleCard]) -> list[str]` | F5.4 |  | implemented |
 | RuleEngine | `()` | F5.4 | Moundji | implemented |
-| RuleEngine.forward_chain | `(self, facts: collections.abc.Mapping[str, str \| int \| float \| bool], rules: collections.abc.Sequence[app.common.models.RuleCard]) -> app.common.models.RuleTrace` | F5.4 | Moundji | stub |
-| load_rule_cards | `(db_path: pathlib.Path, article_version_ids: collections.abc.Sequence[int], *, validated_only: bool = True) -> list[app.common.models.RuleCard]` | F5.4 | Moundji | stub |
+| RuleEngine.forward_chain | `(self, facts: collections.abc.Mapping[str, str \| int \| float \| bool], rules: collections.abc.Sequence[app.common.models.RuleCard]) -> app.common.models.RuleTrace` | F5.4 | Moundji | implemented |
+| load_rule_cards | `(db_path: pathlib.Path, article_version_ids: collections.abc.Sequence[int], *, validated_only: bool = True) -> list[app.common.models.RuleCard]` | F5.4 | Moundji | implemented |
 
 ### app.f5_reasoning.verifier
 
@@ -1158,11 +1164,11 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| hit_at_k | `(expected: collections.abc.Sequence[str], retrieved: collections.abc.Sequence[str], k: int) -> float` | F7.3 | Moundji | stub |
-| recall_at_k | `(expected: collections.abc.Sequence[str], retrieved: collections.abc.Sequence[str], k: int) -> float` | F7.3 | Moundji | stub |
-| reciprocal_rank | `(expected: collections.abc.Sequence[str], retrieved: collections.abc.Sequence[str]) -> float` | F7.3 | Moundji | stub |
-| rank_of_first_expected | `(expected: collections.abc.Sequence[str], retrieved: collections.abc.Sequence[str]) -> int \| None` | F7.3 | Moundji | stub |
-| summarize | `(outcomes: collections.abc.Sequence[app.common.models.QuestionOutcome], questions: collections.abc.Sequence[app.common.models.EvalQuestion]) -> app.common.models.MetricSummary` | F7.3 | Moundji | stub |
+| hit_at_k | `(expected: collections.abc.Sequence[str], retrieved: collections.abc.Sequence[str], k: int) -> float` | F7.3 | Moundji | implemented |
+| recall_at_k | `(expected: collections.abc.Sequence[str], retrieved: collections.abc.Sequence[str], k: int) -> float` | F7.3 | Moundji | implemented |
+| reciprocal_rank | `(expected: collections.abc.Sequence[str], retrieved: collections.abc.Sequence[str]) -> float` | F7.3 | Moundji | implemented |
+| rank_of_first_expected | `(expected: collections.abc.Sequence[str], retrieved: collections.abc.Sequence[str]) -> int \| None` | F7.3 | Moundji | implemented |
+| summarize | `(outcomes: collections.abc.Sequence[app.common.models.QuestionOutcome], questions: collections.abc.Sequence[app.common.models.EvalQuestion]) -> app.common.models.MetricSummary` | F7.3 | Moundji | implemented |
 
 ### app.f7_eval.questions
 
@@ -1192,4 +1198,4 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| comparison_table | `(reports: collections.abc.Sequence[app.common.models.RunReport], *, fmt: Literal['markdown', 'csv'] = 'markdown') -> str` | F7.4 | Moundji | stub |
+| comparison_table | `(reports: collections.abc.Sequence[app.common.models.RunReport], *, fmt: Literal['markdown', 'csv'] = 'markdown') -> str` | F7.4 | Moundji | implemented |
