@@ -309,6 +309,7 @@ Renumbered from D-007 (duplicate number).
   2. *Target clamping*: In `add_period(start, amount, unit)`, adding months or years to a date whose day does not exist in the target month clamps to the final day of that target month (e.g., 2024-01-31 + 1 month = 2024-02-29; 2024-02-29 + 1 year = 2025-02-28).
   3. *No embedded statutory numbers*: Calculation modules perform generic date math and return input metadata along with formulas; legal thresholds (durations, caps) reside strictly in rule cards or verified corpus data.
 - **Consequences**: Arithmetic is strictly reproducible, explainable, isolated in pure Python, and protected by comprehensive unit and mutation tests.
+
 ### D-030: Forward-chaining rule engine with conflict preservation and fixpoint termination
 - **Status**: Accepted
 - **Context**: Feature F5.4 requires deterministic forward chaining over legal rule cards to derive statutory conclusions (e.g., notice duration, trial period eligibility, leave days) from user facts. In legal domains, conflicting rules must never silently overwrite established facts or loop indefinitely.
@@ -318,6 +319,7 @@ Renumbered from D-007 (duplicate number).
   3. *Unresolved input detection*: `missing_facts()` computes required condition fields that cannot be derived by any candidate rule, allowing the caller to ask exactly one targeted clarification question.
   4. *Corpus isolation*: The engine contains zero hard-coded legal figures; rules and values are loaded exclusively from validated database cards.
 - **Consequences**: Forward chaining is fully deterministic, audit-traceable in `RuleTrace`, and safe against cyclic rules and fact mutation.
+
 ### D-031: Downward-only ontology query expansion without sibling pollution
 - **Status**: Accepted
 - **Context**: Feature F4.4 expands retrieval queries using a domain ontology (concepts and synonyms) derived from Algerian labour law texts. Broadening queries with parent or sibling concepts causes semantic drift and introduces unrelated statutory topics (e.g., expanding "conge annuel" into sibling "conge de maladie").
