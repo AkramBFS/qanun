@@ -88,5 +88,140 @@
     "source": "UNVERIFIED",
     "source_kind": "no_repository_source",
     "status": "draft-unverified"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-52-53-54-113-115-117",
+    "evidence_snippet": "- بناء على الدستور، لاسيما المواد 52 و53 و54 و113 و115 و117 منه،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 6-7",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-66-156",
+    "evidence_snippet": "- وبمقتضى الأمر رقم 66 - 156 المؤرخ في 18 صفر عام 1386 الموافق 8 يونيو سنة 1966، المعدل والمتمم، المتضمن قانون العقوبات،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 8-10",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-71-74",
+    "evidence_snippet": "- وبمقتضى الأمر رقم 71 - 74 المؤرخ في 28 رمضان عام 1391 الموافق 16 نوفمبر سنة 1971، المتعلق بالتسيير الاشتراكي للمؤسسات،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 11-13",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-75-31",
+    "evidence_snippet": "- وبمقتضى الأمر رقم 75 - 31 المؤرخ في 17 ربيع الثاني عام 1395 الموافق 29 أبريل سنة 1975، المتعلق بالشروط العامة للعمل في القطاع الخاص،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 14-16",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-78-12",
+    "evidence_snippet": "- وبمقتضى القانون رقم 78 - 12 المؤرخ في أول رمضان عام 1398 الموافق 5 غشت سنة 1978، المتضمن القانون الأساسي العام للعامل،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 17-19",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-81-03",
+    "evidence_snippet": "- وبمقتضى القانون رقم 81 - 03 المؤرخ في 16 ربيع الثاني عام 1401 الموافق 21 فبراير سنة 1981، الذي يحدد المدة القانونية للعمل،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 20-22",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-81-08",
+    "evidence_snippet": "- وبمقتضى القانون رقم 81 - 08 المؤرخ في 24 شعبان عام 1401 الموافق 27 يونيو سنة 1981، المتعلق بالعطل السنوية،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 23-25",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-82-06",
+    "evidence_snippet": "- وبمقتضى القانون رقم 82 - 06 المؤرخ في 3 جمادى الأولى عام 1402 الموافق 27 فبراير سنة 1982، المتعلق بعلاقات العمل الفردية،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 26-28",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-88-01",
+    "evidence_snippet": "- وبمقتضى القانون رقم 88 - 01 المؤرخ في 22 جمادى الأولى عام 1408 الموافق 12 يناير سنة 1988، المتضمن القانون التوجيهي للمؤسسات العمومية الاقتصادية،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 29-31",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-88-02",
+    "evidence_snippet": "- وبمقتضى القانون رقم 88 - 02 المؤرخ في 22 جمادى الاولى عام 1408 الموافق 12 يناير سنة 1988، المتعلق بالتخطيط،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 32-33",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-88-04",
+    "evidence_snippet": "- وبمقتضى القانون رقم 88 - 04 المؤرخ في 22 جمادى الأولى عام 1408 الموافق 12 يناير سنة 1988، المعدل والمتمم للأمر رقم 75 - 59 المؤرخ في 26 سبتمبر سنة 1975، المتضمن القانون التجاري، والذي يحدد القواعد الخاصة المطبقة على المؤسسات العمومية الاقتصادية،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 34-38",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-88-06",
+    "evidence_snippet": "- وبمقتضى القانون رقم 88 - 06 المؤرخ في 22 جمادى الاولى عام 1408 الموافق 12 يناير سنة 1988، المتعلق بنظام البنوك والقرض،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 39-41",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-90-02",
+    "evidence_snippet": "- وبمقتضى القانون رقم 90 - 02 المؤرخ في 10 رجب عام 1410 الموافق 6 فبراير سنة 1990، المتعلق بالوقاية من النزاعات الجماعية للعمل وتسويتها وممارسة حق الاضراب،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 42-44",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-90-03",
+    "evidence_snippet": "- وبمقتضى القانون رقم 90 - 03 المؤرخ في 10 رجب عام 1410 الموافق 6 فبراير سنة 1990، المتعلق بمفتشية العمل،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 45-47",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
+  },
+  {
+    "subject": "loi-90-11",
+    "predicate": "cites",
+    "object": "ref-ar-90-04",
+    "evidence_snippet": "- وبمقتضى القانون رقم 90 - 04 المؤرخ في 10 رجب عام 1410 الموافق 6 فبراير سنة 1990، المتعلق بالنزاعات الفردية للعمل،",
+    "source": "data/ocr_reference/A1990017_p002.txt:line 48-50",
+    "source_kind": "ocr_reference_visa",
+    "status": "pending-student-review"
   }
 ]

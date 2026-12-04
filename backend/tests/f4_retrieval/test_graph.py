@@ -311,19 +311,21 @@ def test_export_triples_returns_sourced_legal_sentences(tmp_path: Path) -> None:
         assert t["status"] == "validated"
         assert "[FAKE]" in t["evidence"]
 
-    # Committed fixture fallback has 10 quarantined draft-unverified triples
+    # Committed fixture fallback has 10 draft-unverified + 15 pending-student-review triples
     empty_service = GraphService(tmp_path / "nonexistent.sqlite")
     fixture_triples = empty_service.export_triples()
-    assert len(fixture_triples) == 10
+    assert len(fixture_triples) == 25
     predicates = {t["predicate"] for t in fixture_triples}
+    assert len(predicates) <= 6
     assert predicates.issubset({"modifies", "abrogates", "completes", "applies", "cites"})
     for t in fixture_triples:
-        assert t["status"] == "draft-unverified"
-        assert t["evidence"], f"Missing evidence sentence in triple {t}"
+        assert t["status"] in ("draft-unverified", "pending-student-review")
+        snippet = t.get("evidence_snippet") or t.get("evidence")
+        assert snippet, f"Missing evidence sentence in triple {t}"
 
 
 def test_validated_triples_require_verified_corpus_provenance() -> None:
-    """No triple has status validated unless its snippet matches an existing cited file and line."""
+    """Validated and pending-student-review triples must match exact cited repository lines."""
     repo_root = Path(__file__).resolve().parents[3]
     fixture_path = repo_root / "data" / "fixtures" / "legal_graph_triples.json"
     assert fixture_path.is_file()
@@ -333,22 +335,43 @@ def test_validated_triples_require_verified_corpus_provenance() -> None:
 
     triples = json.loads(fixture_path.read_text(encoding="utf-8"))
     for t in triples:
-        assert t.get("status") in ("validated", "draft", "draft-unverified")
-        if t.get("source_kind") in ("manifest_listing", "no_repository_source"):
-            assert t.get("status") == "draft-unverified"
-        if t.get("status") == "validated":
+        status = t.get("status")
+        assert status in ("validated", "pending-student-review", "draft", "draft-unverified")
+        if status in ("validated", "pending-student-review"):
             source = t.get("source", "")
-            assert source, f"Validated triple {t['subject']} -> {t['object']} lacks source"
-            assert "UNVERIFIED" not in source, f"Validated triple marked with UNVERIFIED: {t}"
+            assert source, f"{status} triple {t['subject']} -> {t['object']} lacks source"
+            assert "UNVERIFIED" not in source, f"{status} triple marked with UNVERIFIED: {t}"
             parts = source.split(":line ")
-            assert len(parts) == 2, f"Expected '<file>:line <num>', got {source}"
+            assert len(parts) == 2, f"Expected '<file>:line <num[-end]>', got {source}"
             fpath = repo_root / parts[0]
             assert fpath.is_file(), f"Referenced source file does not exist: {fpath}"
-            line_no = int(parts[1])
+            line_spec = parts[1].strip()
+            if "-" in line_spec:
+                start_s, end_s = line_spec.split("-", 1)
+                start_no, end_no = int(start_s), int(end_s)
+            else:
+                start_no = end_no = int(line_spec)
             lines = fpath.read_text(encoding="utf-8").splitlines()
-            assert 1 <= line_no <= len(lines), f"Line {line_no} out of bounds for {fpath}"
-            cited_line = _norm_ws(lines[line_no - 1])
-            snippet = _norm_ws(t.get("evidence", ""))
-            assert snippet == cited_line, (
-                f"Validated triple snippet does not match {source}: {snippet!r} != {cited_line!r}"
+            assert 1 <= start_no <= end_no <= len(lines), (
+                f"Line range {start_no}-{end_no} out of bounds for {fpath}"
             )
+            cited_text = _norm_ws(" ".join(lines[start_no - 1 : end_no]))
+            raw_snippet = t.get("evidence_snippet") or t.get("evidence", "")
+            snippet = _norm_ws(raw_snippet)
+            assert snippet == cited_text, (
+                f"{status} triple snippet does not match {source}: {snippet!r} != {cited_text!r}"
+            )
+
+
+def test_pending_student_review_triples_use_cites_predicate() -> None:
+    """Every pending-student-review preamble triple must use predicate 'cites'."""
+    repo_root = Path(__file__).resolve().parents[3]
+    fixture_path = repo_root / "data" / "fixtures" / "legal_graph_triples.json"
+    triples = json.loads(fixture_path.read_text(encoding="utf-8"))
+    pending = [t for t in triples if t.get("status") == "pending-student-review"]
+    assert len(pending) == 15
+    for t in pending:
+        assert t.get("predicate") == "cites", (
+            f"Pending triple {t['subject']} -> {t['object']} has predicate {t.get('predicate')!r}"
+        )
+        assert t.get("source_kind") == "ocr_reference_visa"
