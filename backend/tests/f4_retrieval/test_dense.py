@@ -42,6 +42,7 @@ from app.f4_retrieval.dense import (
     TextEmbedder,
     dump_embeddings_npz,
     embed_corpus,
+    embed_missing_versions,
     embedding_text,
     export_articles_jsonl,
     import_embeddings,
@@ -780,3 +781,23 @@ def test_dense_cli_missing_db_and_errors(
         assert "database not found" in capsys.readouterr().out
     finally:
         get_settings.cache_clear()
+
+
+def test_embed_missing_versions_skips_existing(
+    fake_dense_db: tuple[Path, dict[str, int]],
+) -> None:
+    """Verify embed_missing_versions encodes only versions without stored vectors."""
+    db_file, vids = fake_dense_db
+    embedder = HashingEmbedder(32)
+    assert embed_corpus(db_file, embedder) == 13
+    target_vid = next(iter(vids.values()))
+    with connect(db_file) as conn:
+        conn.execute(
+            "DELETE FROM article_embedding WHERE article_version_id = ?;",
+            (target_vid,),
+        )
+        conn.commit()
+    assert embed_missing_versions(db_file, embedder) == 1
+    assert embed_missing_versions(db_file, embedder) == 0
+    with connect(db_file) as conn:
+        assert count_article_embeddings(conn, embedder.name) == 13

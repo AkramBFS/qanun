@@ -151,6 +151,7 @@ export function WorkbenchPane({
             article={article}
             onSwitchTab={onSelectTab}
             onCompareVersions={onCompareVersions}
+            onOpenArticleRef={onOpenArticleRef}
           />
         )}
 

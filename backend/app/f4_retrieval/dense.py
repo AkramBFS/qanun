@@ -27,6 +27,7 @@ from app.common.repository import (
     count_embeddings_by_model,
     count_rows,
     fetch_version_views,
+    list_missing_embedding_version_ids,
     list_version_ids,
     list_version_keys,
     load_article_embeddings,
@@ -538,6 +539,46 @@ def embed_corpus(
         conn.close()
 
 
+# @feature F4.2  embed_missing_versions - embeds only versions lacking a stored vector
+# @tests   backend/tests/f4_retrieval/test_dense.py
+# @demo    make demo F=F4.2
+def embed_missing_versions(
+    db_path: Path,
+    embedder: TextEmbedder,
+    *,
+    languages: tuple[CorpusLanguage, ...] | None = None,
+    batch_size: int = 8,
+    limit: int | None = None,
+    progress: Callable[[int, int], None] | None = None,
+) -> int:
+    """Compute and upsert embeddings only for article_versions missing a stored vector.
+
+    Inputs: db_path, TextEmbedder, optional languages/limit, batch_size, progress callback.
+    Outputs: number of newly embedded article versions (existing vectors untouched).
+    Example: embed_missing_versions(Path("corp.sqlite"), HashingEmbedder(128))
+    """
+    if isinstance(batch_size, bool) or batch_size < 1:
+        raise ValueError(f"batch_size must be >= 1, got {batch_size!r}")
+    if limit is not None and (isinstance(limit, bool) or limit < 1):
+        raise ValueError(f"limit must be >= 1 or None, got {limit!r}")
+    import numpy as np
+
+    conn = connect(db_path)
+    try:
+        version_ids = list_missing_embedding_version_ids(conn, embedder.name, languages=languages)
+        if limit is not None:
+            version_ids = version_ids[:limit]
+        written, total = 0, len(version_ids)
+        for start in range(0, total, batch_size):
+            written += _embed_batch(conn, version_ids[start : start + batch_size], embedder, np)
+            if progress is not None:
+                progress(written, total)
+        conn.commit()
+        return written
+    finally:
+        conn.close()
+
+
 def _write_npz_archive(
     out_path: Path,
     refs: list[str],
@@ -724,6 +765,7 @@ def _parse_dense_cli(argv: list[str] | None) -> argparse.Namespace:
     p_emb.add_argument("--device", choices=("cpu", "cuda"), default=None)
     p_emb.add_argument("--batch-size", type=int, default=None)
     p_emb.add_argument("--limit", type=int, default=None)
+    p_emb.add_argument("--only-missing", action="store_true", help="Embed only unembedded versions")
     p_dump = sub.add_parser("dump", help="Dump stored embeddings to fp16 .npz")
     p_dump.add_argument("--out", type=Path, default=_DEFAULT_NPZ_PATH)
     p_imp = sub.add_parser("import", help="Import fp16 .npz embeddings into SQLite")
@@ -755,8 +797,9 @@ def _cli_embed(db_path: Path, ns: argparse.Namespace) -> int:
             print(f"Embedded {done}/{total} article(s)")
 
     t0 = time.perf_counter()
+    embed_fn = embed_missing_versions if getattr(ns, "only_missing", False) else embed_corpus
     try:
-        written = embed_corpus(
+        written = embed_fn(
             db_path, embedder, batch_size=batch_size, limit=ns.limit, progress=_on_progress
         )
     except EmbedderUnavailable as exc:

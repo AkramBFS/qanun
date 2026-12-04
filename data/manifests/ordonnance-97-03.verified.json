@@ -1,0 +1,207 @@
+{
+  "manifest_version": 1,
+  "confirmed_by": "Akram",
+  "confirmed_on": "2026-12-04",
+  "source_document": {
+    "filename": "F1997003.pdf",
+    "local_path": "data/raw/F1997003.pdf",
+    "sha256": "8fe254d8c46e81a57a1d3e7f07668019b1280a95edb1b802e4c619450dca0501",
+    "url": "https://www.joradp.dz/FTP/jo-francais/1997/F1997003.pdf",
+    "jo_year": 1997,
+    "jo_number": "3",
+    "jo_publication_date": "1997-01-12",
+    "language": "fr"
+  },
+  "legal_text": {
+    "ref_key": "ordonnance-97-03",
+    "kind": "ordonnance",
+    "number": "97-03",
+    "date_signed": "1997-01-11",
+    "effective_date": "1997-03-12",
+    "title": "fixant la durée légale du travail",
+    "norm_rank": 2,
+    "page_start": 6,
+    "page_end": 7,
+    "jo_page_start": 6,
+    "jo_page_end": 7,
+    "preamble": "Ordonnance n° 97-03 du 2 Ramadhan 1417 correspondant au 11 janvier 1997 fixant la durée légale du travail.\nLe Président de la République,\nVu la Constitution, notamment ses articles 55, 56, 57, 119, 122, 126 et 179 ;\nVu l'ordonnance n° 66-156 du 8 juin 1966, modifiée et complétée, portant code pénal ;\nVu la loi n° 90-02 du 6 février 1990, modifiée et complétée, relative à la prévention et au règlement des conflits collectifs de travail et à l'exercice du droit de grève ;\nVu la loi n° 90-03 du 6 février 1990, modifiée et complétée, relative à l'inspection du travail ;\nVu la loi n° 90-04 du 6 février 1990, modifiée et complétée, relative au règlement des conflits individuels de travail ;\nVu la loi n° 90-10 du 14 avril 1990 relative à la monnaie et au crédit ;\nVu la loi n° 90-11 du 21 avril 1990, modifiée et complétée, relative aux relations de travail et notamment ses articles 22 à 26 et 157, alinéa 2 ;\nVu la loi n° 90-14 du 2 juin 1990, modifiée et complétée, correspondant au 2 juin 1990 relative aux modalités d'exercice du droit syndical ;\nVu l'ordonnance n° 95-25 du 30 Rabie Ethani 1416 correspondant au 25 septembre 1995 relative à la gestion des capitaux marchands de l'Etat ;\nAprès adoption par le conseil national de transition,\nPromulgue l'ordonnance dont la teneur suit :",
+    "closing": "Fait à Alger, le 2 Ramadhan 1417 correspondant au 11 janvier 1997.\nLiamine ZEROUAL.",
+    "notes": "Loaded from JORADP n° 3/1997 (12 janvier 1997), PDF pages 6-7 (printed JO pages 6-7), visually verified and confirmed by Akram on 2026-12-04. Effective date 1997-03-12 = 2 months after JO publication (1997-01-12) per Art. 9. Stub text_relation id=5 (modifies loi-90-11) marked rejected/superseded by 5 validated article-level abrogates relations."
+  },
+  "articles": [
+    {
+      "number": "1",
+      "base_number": 1,
+      "order_idx": 1,
+      "page_start": 7,
+      "page_end": 7,
+      "paragraphs": [
+        "La présente ordonnance a pour objet de fixer la durée légale du travail applicable au sein des organismes employeurs régis par les dispositions de la loi n° 90-11 du 21 avril 1990 relative aux relations de travail, ainsi qu'au sein des institutions et administrations publiques."
+      ]
+    },
+    {
+      "number": "2",
+      "base_number": 2,
+      "order_idx": 2,
+      "page_start": 7,
+      "page_end": 7,
+      "paragraphs": [
+        "La durée légale hebdomadaire du travail est fixée à quarante (40) heures dans les conditions normales de travail.",
+        "Elle est répartie au minimum sur cinq (5) jours ouvrables."
+      ]
+    },
+    {
+      "number": "3",
+      "base_number": 3,
+      "order_idx": 3,
+      "page_start": 7,
+      "page_end": 7,
+      "paragraphs": [
+        "L'aménagement et la répartition des horaires de travail à l'intérieur de la semaine sont déterminés par les conventions ou accords collectifs.",
+        "Dans le secteur des institutions et administrations publiques, ils sont déterminés par voie réglementaire."
+      ]
+    },
+    {
+      "number": "4",
+      "base_number": 4,
+      "order_idx": 4,
+      "page_start": 7,
+      "page_end": 7,
+      "paragraphs": [
+        "Par dérogation à l'article 2 ci-dessus, la durée légale hebdomadaire du travail peut-être :",
+        "— réduite pour les personnes occupées à des travaux particulièrement pénibles et dangereux ou impliquant des contraintes sur le plan physique ou nerveux,",
+        "— augmentée pour certains postes comportant des périodes d'inactivité.",
+        "Les conventions ou accords collectifs fixent la liste des postes concernés et précisent pour chacun d'entre-eux le niveau de réduction ou d'augmentation de la durée du travail effectif.",
+        "Dans le secteur des institutions et administrations publiques, la liste des postes visés aux alinéas 1 et 2 du présent article est fixée par voie réglementaire."
+      ]
+    },
+    {
+      "number": "5",
+      "base_number": 5,
+      "order_idx": 5,
+      "page_start": 7,
+      "page_end": 7,
+      "paragraphs": [
+        "Dans les exploitations agricoles, la durée légale de travail de référence est fixée à mille huit cent (1800) heures, par année réparties par périodes, selon les particularités de la région ou de l'activité."
+      ]
+    },
+    {
+      "number": "6",
+      "base_number": 6,
+      "order_idx": 6,
+      "page_start": 7,
+      "page_end": 7,
+      "paragraphs": [
+        "Lorsque les horaires de travail sont effectués sous le régime de la séance continue, l'employeur est tenu d'aménager un temps de pause qui ne peut excéder une heure dont une demi-heure est considérée comme temps de travail dans la détermination de la durée du travail effectif."
+      ]
+    },
+    {
+      "number": "7",
+      "base_number": 7,
+      "order_idx": 7,
+      "page_start": 7,
+      "page_end": 7,
+      "paragraphs": [
+        "L'amplitude journalière de travail effectif ne doit en aucune façon dépasser douze (12) heures."
+      ]
+    },
+    {
+      "number": "8",
+      "base_number": 8,
+      "order_idx": 8,
+      "page_start": 7,
+      "page_end": 7,
+      "paragraphs": [
+        "Toutes dispositions contraires à celles de la présente ordonnance sont abrogées notamment les articles 22 à 26 de la loi n° 90-11 du 21 avril 1990 relative aux relations de travail."
+      ]
+    },
+    {
+      "number": "9",
+      "base_number": 9,
+      "order_idx": 9,
+      "page_start": 7,
+      "page_end": 7,
+      "paragraphs": [
+        "La présente ordonnance prend effet deux (2) mois à compter de la date de sa publication au Journal officiel de la République algérienne démocratique et populaire."
+      ]
+    },
+    {
+      "number": "10",
+      "base_number": 10,
+      "order_idx": 10,
+      "page_start": 7,
+      "page_end": 7,
+      "paragraphs": [
+        "La présente ordonnance sera publiée au Journal officiel de la République algérienne démocratique et populaire."
+      ]
+    }
+  ],
+  "abrogates": {
+    "target_ref_key": "loi-90-11",
+    "target_article_numbers": ["22", "23", "24", "25", "26"],
+    "effective_date": "1997-03-12",
+    "evidence_snippet": "Toutes dispositions contraires à celles de la présente ordonnance sont abrogées notamment les articles 22 à 26 de la loi n° 90-11 du 21 avril 1990 relative aux relations de travail.",
+    "validated_by": "Akram",
+    "validated_at": "2026-12-04T22:33:40Z"
+  },
+  "original_loi_90_11_versions": {
+    "source_document": {
+      "filename": "F1990017.pdf",
+      "local_path": "data/raw/F1990017.pdf",
+      "sha256": "b7c60b8cee3d5a6ca2ef1e3df2e0263d9da823196220ed8597da4e6132d101d1",
+      "url": "https://www.joradp.dz/FTP/jo-francais/1990/F1990017.pdf",
+      "jo_year": 1990,
+      "jo_number": "17",
+      "jo_publication_date": "1990-04-25",
+      "pdf_page": 4,
+      "jo_page": 490
+    },
+    "valid_from": "1990-04-25",
+    "articles": [
+      {
+        "number": "22",
+        "page_start": 4,
+        "page_end": 4,
+        "paragraphs": [
+          "La durée légale de travail est fixée à quarante quatre (44) heures par semaine dans les conditions normales de travail.",
+          "Elle est répartie au minimum sur cinq (5) jours ouvrables."
+        ]
+      },
+      {
+        "number": "23",
+        "page_start": 4,
+        "page_end": 4,
+        "paragraphs": [
+          "Par dérogation à l’article 22 ci-dessus, la durée hebdomadaire de travail peut être :",
+          "— réduite pour les personnes occupées à des travaux particulièrement pénibles, dangereux ou impliquant des contraintes particulières sur les plans physiques ou nerveux,",
+          "— augmentée pour certains postes de travail comportant des périodes d'inactivité.",
+          "Les conventions ou accords collectifs fixent la liste des postes concernés et précisent, pour chacun d’entre eux, le niveau de réduction ou de l’augmentation de la durée du travail effectif."
+        ]
+      },
+      {
+        "number": "24",
+        "page_start": 4,
+        "page_end": 4,
+        "paragraphs": [
+          "Dans les exploitations agricoles, la durée légale de travail de référence est fixée à 2000 heures par année, réparties par périodes selon les nécessités de la région ou de l’activité."
+        ]
+      },
+      {
+        "number": "25",
+        "page_start": 4,
+        "page_end": 4,
+        "paragraphs": [
+          "Lorsque les horaires de travail sont effectués sous le régime de la séance continue, l'employeur est tenu d’aménager un temps de pause qui ne peut excéder une heure dont une demi-heure considérée comme temps de travail."
+        ]
+      },
+      {
+        "number": "26",
+        "page_start": 4,
+        "page_end": 4,
+        "paragraphs": [
+          "L’amplitude journalière de travail ne doit en aucune façon dépasser douze heures."
+        ]
+      }
+    ]
+  }
+}

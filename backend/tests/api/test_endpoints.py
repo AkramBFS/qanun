@@ -373,3 +373,29 @@ def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
         assert d_ok.status_code == 200 and d_ok.json()["status"] == "accepted"
     finally:
         app.dependency_overrides.clear()
+
+
+def test_cross_article_versions_diff_endpoint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test GET /api/diff across two different articles and 404/422 handling."""
+    db_file, _, _, _ = _seed_api_db(tmp_path)
+    monkeypatch.setenv("DB_PATH", str(db_file))
+    get_settings.cache_clear()
+    tc = TestClient(create_app())
+    try:
+        res = tc.get("/api/diff", params={"from_version_id": 1, "to_version_id": 3})
+        assert res.status_code == 200
+        body = res.json()
+        assert body["from_version_id"] == 1 and body["to_version_id"] == 3
+        assert body["inserted_words"] >= 1 or body["deleted_words"] >= 1
+        assert (
+            tc.get("/api/diff", params={"from_version_id": 1, "to_version_id": 9999}).status_code
+            == 404
+        )
+        assert (
+            tc.get("/api/diff", params={"from_version_id": 0, "to_version_id": 1}).status_code
+            == 422
+        )
+    finally:
+        get_settings.cache_clear()

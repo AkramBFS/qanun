@@ -71,6 +71,7 @@ from app.common.temporal import parse_iso_date
 from app.common.textutil import detect_personal_data
 from app.f2_structure.review_queue import ReviewQueue
 from app.f3_versions.version_manager import VersionManager
+from app.f3_versions.word_diff import compute_word_diff
 from app.f4_retrieval.graph import GraphService
 from app.f5_reasoning.pipeline import AnswerPipeline
 from app.f7_eval.runner import EvalRunner
@@ -416,6 +417,38 @@ def get_article_diff(
         raise _not_available("F3.4", "Anas") from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+# @feature F3.4  get_versions_diff - compares any two stored article versions word by word
+# @tests   backend/tests/api/test_endpoints.py
+# @demo    make demo F=F3.4
+@router.get("/diff", response_model=VersionDiff)
+def get_versions_diff(
+    from_version_id: int = Query(..., gt=0),
+    to_version_id: int = Query(..., gt=0),
+) -> VersionDiff:
+    """Compute word-level VersionDiff between any two article versions (including cross-text).
+
+    Inputs: positive from_version_id and to_version_id query parameters.
+    Outputs: VersionDiff with equal/insert/delete segments; 404 if either version is absent.
+    Example: GET /api/diff?from_version_id=29&to_version_id=180
+    """
+    db_path = _require_db_path()
+    with closing(connect(db_path)) as conn:
+        views = fetch_version_views(conn, [from_version_id, to_version_id])
+    by_id = {v.version_id: v for v in views}
+    for vid in (from_version_id, to_version_id):
+        if vid not in by_id:
+            raise HTTPException(status_code=404, detail=f"unknown version id: {vid}")
+    old_v, new_v = by_id[from_version_id], by_id[to_version_id]
+    segments, inserted, deleted = compute_word_diff(old_v.content, new_v.content)
+    return VersionDiff(
+        from_version_id=from_version_id,
+        to_version_id=to_version_id,
+        segments=segments,
+        inserted_words=inserted,
+        deleted_words=deleted,
+    )
 
 
 # @feature F6.4  get_graph - exports legal text graph filtered by text and date

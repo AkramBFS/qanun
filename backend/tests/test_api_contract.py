@@ -355,6 +355,7 @@ _EXPECTED_OPENAPI_METHODS: dict[str, set[str]] = {
     "/api/ask/stream": {"post"},
     "/api/article/{ref_key}/{number}": {"get"},
     "/api/article/{ref_key}/{number}/diff": {"get"},
+    "/api/diff": {"get"},
     "/api/graph": {"get"},
     "/api/eval/run": {"post"},
     "/api/eval/runs": {"get"},
@@ -372,6 +373,7 @@ _EXPECTED_OPENAPI_SCHEMAS: dict[tuple[str, str], str] = {
     ("/api/ask", "post"): "Answer",
     ("/api/article/{ref_key}/{number}", "get"): "ArticleDetailResponse",
     ("/api/article/{ref_key}/{number}/diff", "get"): "VersionDiff",
+    ("/api/diff", "get"): "VersionDiff",
     ("/api/graph", "get"): "GraphData",
     ("/api/eval/run", "post"): "RunReport",
     ("/api/eval/runs", "get"): "EvalRunsListResponse",
@@ -385,8 +387,8 @@ _EXPECTED_OPENAPI_SCHEMAS: dict[tuple[str, str], str] = {
 }
 
 
-def test_openapi_lists_all_15_paths_methods_and_schemas() -> None:
-    """Verify OpenAPI specification advertises all 15 routes and typed response schemas."""
+def test_openapi_lists_all_16_paths_methods_and_schemas() -> None:
+    """Verify OpenAPI specification advertises all 16 routes and typed response schemas."""
     openapi = create_app().openapi()
     assert set(openapi["paths"].keys()) == set(_EXPECTED_OPENAPI_METHODS.keys())
     for path, methods in _EXPECTED_OPENAPI_METHODS.items():

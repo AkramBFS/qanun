@@ -6,6 +6,7 @@ import {
   formatRefKeyLabel,
   getArticleDetail,
   getArticleDiff,
+  getVersionsDiff,
   getCorpusStats,
   getEvalRun,
   getGraph,
@@ -120,6 +121,7 @@ describe('API client helpers & 14 endpoints', () => {
 
     await getArticleDetail('loi-90-11', '33', { asOf: '1993-03-12' })
     await getArticleDiff('loi-90-11', '33', 1, 2)
+    await getVersionsDiff(29, 180)
     await getGraph({ refKey: 'loi-90-11', asOf: '2025-01-01' })
     await runEvaluation({ config: { name: 'dev-bm25', retriever: 'bm25' } })
     await listEvalRuns({ split: 'dev', limit: 10 })
@@ -137,6 +139,7 @@ describe('API client helpers & 14 endpoints', () => {
       '/api/ask',
       '/api/article/loi-90-11/33?as_of=1993-03-12',
       '/api/article/loi-90-11/33/diff?from_version_id=1&to_version_id=2',
+      '/api/diff?from_version_id=29&to_version_id=180',
       '/api/graph?ref_key=loi-90-11&as_of=2025-01-01',
       '/api/eval/run',
       '/api/eval/runs?split=dev&limit=10',

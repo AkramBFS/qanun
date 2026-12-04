@@ -478,4 +478,138 @@ describe('TimeMachineTab & ComparatifTab (F6.3, F3.4)', () => {
     expect(para.className).toContain('[overflow-wrap:anywhere]')
     expect(para.closest('[dir="rtl"]')).toBeTruthy()
   })
+
+  it('supports cross-article comparison from abrogated TimeMachineTab and ComparatifTab (Option B1)', async () => {
+    const viewArt22 = buildCitationView(
+      {
+        ref: 'loi-90-11#22',
+        versions: [
+          {
+            version_id: 29,
+            article_id: 29,
+            ref: 'loi-90-11#22',
+            ref_key: 'loi-90-11',
+            number: '22',
+            language: 'fr',
+            content: 'La durée légale de travail est fixée à quarante quatre (44) heures.',
+            paragraphs: ['La durée légale de travail est fixée à quarante quatre (44) heures.'],
+            heading_path: 'Durée du travail',
+            valid_from: '1990-04-25',
+            valid_to: '1997-03-11',
+            version_kind: 'original',
+            abrogated_on: '1997-03-12',
+            abrogated_by: 'ordonnance-97-03',
+            is_abrogated_marker: false,
+            page_start: 4,
+            page_end: 4,
+          },
+        ],
+        relations: [],
+      },
+      sampleTextDetail,
+      29,
+      ''
+    )
+
+    const onCompareVersions = vi.fn()
+    const onOpenArticleRef = vi.fn()
+    globalThis.fetch = vi.fn(async (url) => {
+      const urlStr = String(url)
+      if (urlStr.includes('/api/article/ordonnance-97-03/2')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({
+            ref: 'ordonnance-97-03#2',
+            versions: [
+              {
+                version_id: 180,
+                article_id: 180,
+                ref: 'ordonnance-97-03#2',
+                ref_key: 'ordonnance-97-03',
+                number: '2',
+                language: 'fr',
+                content: 'La durée légale hebdomadaire du travail est fixée à quarante (40) heures.',
+                paragraphs: ['La durée légale hebdomadaire du travail est fixée à quarante (40) heures.'],
+                valid_from: '1997-03-12',
+                valid_to: null,
+                version_kind: 'original',
+              },
+            ],
+            relations: [],
+          }),
+        }
+      }
+      if (urlStr.startsWith('/api/diff?')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({
+            from_version_id: 29,
+            to_version_id: 180,
+            inserted_words: 2,
+            deleted_words: 2,
+            segments: [
+              { op: 'delete', text: 'quarante quatre (44)' },
+              { op: 'insert', text: 'quarante (40)' },
+              { op: 'equal', text: 'heures' },
+            ],
+          }),
+        }
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => ({
+          ref: 'loi-90-11#22',
+          versions: [],
+          relations: [],
+          lookup: {
+            status: 'abrogated',
+            article_ref: 'loi-90-11#22',
+            as_of_date: '2026-12-04',
+            reliable: true,
+            reason: 'abrogated on 1997-03-12',
+            abrogated_on: '1997-03-12',
+            abrogated_by: 'ordonnance-97-03',
+          },
+        }),
+      }
+    })
+
+    render(
+      <LocaleProvider defaultLocale="en">
+        <TimeMachineTab
+          article={viewArt22}
+          onCompareVersions={onCompareVersions}
+          onOpenArticleRef={onOpenArticleRef}
+        />
+      </LocaleProvider>
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('ABROGATED ON THIS DATE (E11)')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByText(/Compare with Ordonnance 97-03 · Art\. 2/))
+    await waitFor(() => {
+      expect(onCompareVersions).toHaveBeenCalledTimes(1)
+    })
+    const preset = onCompareVersions.mock.calls[0][0]
+    expect(preset.crossArticle).toBe(true)
+    expect(preset.fromVersionId).toBe(29)
+    expect(preset.toVersionId).toBe(180)
+
+    render(
+      <LocaleProvider defaultLocale="en">
+        <ComparatifTab article={viewArt22} comparePreset={preset} />
+      </LocaleProvider>
+    )
+    await waitFor(() => {
+      expect(screen.getByText('quarante (40)')).toBeInTheDocument()
+    })
+    expect(screen.getByText('quarante quatre (44)')).toBeInTheDocument()
+  })
 })
