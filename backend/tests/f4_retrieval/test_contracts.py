@@ -81,13 +81,12 @@ def test_ontology_and_graph_contracts(tmp_path: Path) -> None:
     assert_params(GraphService.export, ["ref_key", "as_of"])
 
     ont = OntologyService(tmp_path / "fake.sqlite")
+    res = ont.expand("conge")
+    assert res.original == "conge"
+
     graph = GraphService(tmp_path / "fake.sqlite")
-    for call in (
-        lambda: ont.expand("conge"),
-        lambda: graph.neighbors("fake-law#1"),
-        lambda: graph.expand([]),
-        lambda: graph.rank_by_norm([]),
-        lambda: graph.export(),
-    ):
-        with pytest.raises(NotImplementedError, match="Moundji"):
-            call()
+    assert graph.neighbors("fake-law#1") == []
+    assert graph.expand([]) == []
+    assert graph.rank_by_norm([]) == ([], [])
+    with pytest.raises(NotImplementedError, match="Moundji"):
+        graph.export()
