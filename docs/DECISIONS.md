@@ -376,6 +376,16 @@ Renumbered from D-007 (duplicate number).
   5. *DEV benchmark updates*: With Akram's approval, update DEV `Q015` (`loi-90-11#26` → `ordonnance-97-03#7`) and `Q028` (`loi-90-11#25` → `ordonnance-97-03#6`) and keep held-out untouched.
 - **Consequences**: Undated queries retrieve `ordonnance-97-03#2` (`40 heures`) while never citing abrogated `loi-90-11#22`; dated `1995-01-01` queries on weekly hours return `loi-90-11#22` (`44 heures`), whereas pre-1997 queries on un-dated consolidated articles refuse safely.
 
+### D-040: Stage 5 UI fixes — reachable core tabs, accurate `unverified` refusal copy, and Time Machine / Library display polish
+- **Status**: Accepted
+- **Context**: User-facing QA surfaced four UI issues: (1) closing a core tab in `WorkbenchPane` made `Article`, `Time Machine`, `Compare`, or `Proof` unreachable from the panel; (2) `RefusalCard` displayed `"No rule found in the corpus."` as the headline on `refusal_reason="unverified"`; (3) `TimeMachineTab` exposed raw internal strings (`(AS_OF)`, `consolidated_snapshot`, `v#29`, raw `ordonnance-97-03`), omitted the law number from titles (`relative aux relations de travail`), and mixed ISO/locale date formats; and (4) `BibliothequePage` showed blank titles and green `In force` badges on 0-article stub texts. Separately, `"How does Law 90-11 regulate paid annual leave?"` was diagnosed (without weakening any verifier check) as failing `numbers_grounded` on Claim 1 (`loi-90-11#52`) because English `"one twelfth"` translates French `"au douzième"` and triggers cardinal `"one" -> "1"`.
+- **Decision**:
+  1. Keep `citation`, `timemachine`, `comparatif`, and `preuve` always visible and reachable inside `WorkbenchPane` (plus a reopen control if a caller passes a subset) and keep `handleSelectPaneTab` idempotent in `Home.jsx`.
+  2. Branch `RefusalCard` headline and footer on `answer.refusal_reason === 'unverified'` (`refusal.unverifiedHeadline` / `refusal.unverifiedFooter`).
+  3. Add `formatTextDisplayTitle` in `client.js` (wired into `adapters.js` and `BibliothequePage.jsx`), localize `version_kind` (`Original` / `Amended` / `Consolidated`), format `abrogated_by` via `formatRefKeyLabel`, remove raw `(AS_OF)` tokens, format all Time Machine dates uniformly via `formatDate`, and display neutral `Reference stub` badges on 0-article Library entries.
+  4. Document the paid-annual-leave refusal root cause in `docs/results/leave_refusal_diagnosis.md` without modifying `verifier.py`.
+- **Consequences**: Every core side-panel workflow stays reachable, refusal copy accurately reflects verification failures, Time Machine and Library cards show clean law-numbered titles and uniform dates, and zero verifier checks are weakened.
+
 ---
 
 ## Pending Decisions
