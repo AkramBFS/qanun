@@ -11,23 +11,28 @@ from app.common.llm_types import LLMRequest
 from app.common.models import Analysis, Fact, Language
 from app.common.prompts import load_prompt, prompt_label, render_prompt
 from app.common.temporal import parse_iso_date
-from app.common.textutil import detect_language
+from app.common.textutil import detect_language, detect_language_offline
 from app.f5_reasoning.date_mentions import InvalidDateMention, find_date_mentions
 
 TASK = "query_analysis"
-PROMPT_VERSION = 1
+PROMPT_VERSION = 2
 MAX_CONCEPTS = 8
 MAX_NAME_LENGTH = 80
+MAX_SEARCH_QUERY_LENGTH = 400
+_ARABIC_SCRIPT_LANGS = frozenset({"ar", "fa", "ur"})
+_NON_LATIN_LANGS = frozenset({"he", "ru", "el", "hi", "ko", "ja", "zh", "ber"})
 
 # Fixed texts (E18): a model sentence could contain an invented rule.
 _DATE_QUESTIONS: dict[str, dict[Language, str]] = {
     "invalid": {
         "fr": "La date indiquée n'existe pas. Pouvez-vous la corriger ?",
         "ar": "التاريخ المذكور غير موجود. هل يمكنك تصحيحه؟",
+        "en": "The date mentioned does not exist. Could you correct it?",
     },
     "future": {
         "fr": "La date indiquée est dans le futur. Pouvez-vous la corriger ?",
         "ar": "التاريخ المذكور في المستقبل. هل يمكنك تصحيحه؟",
+        "en": "The date mentioned is in the future. Could you correct it?",
     },
 }
 
@@ -81,8 +86,33 @@ def _checked_question(text: str | None) -> str | None:
     Inputs: model text. Outputs: text or None. Example: "Le préavis est de 3 mois." -> None
     """
     question = " ".join((text or "").split())
-    one_question = re.fullmatch(r"[^.!?؟;:\d]{1,200}[?؟]", question)
+    one_question = re.fullmatch(r"[^.!?؟。\uff01\uff1f;:\d]{1,200}[?؟\uff1f]", question)
     return question if one_question else None
+
+
+def _checked_language(model_lang: Language, question: str) -> Language:
+    """Trust validated model language unless dominant non-Latin script contradicts it.
+
+    Inputs: model ISO language code, raw user question. Outputs: validated ISO language code.
+    Example: Arabic-script question with model_lang='fr' -> 'ar'
+    """
+    base = model_lang.split("-", 1)[0]
+    offline = detect_language_offline(question)
+    if detect_language(question) == "ar" and base not in _ARABIC_SCRIPT_LANGS:
+        return offline
+    if offline in _NON_LATIN_LANGS and base != offline:
+        return offline
+    return model_lang
+
+
+def _checked_search_query(raw: str) -> str:
+    """Sanitize the French search query produced by Q1 for downstream retrieval.
+
+    Inputs: raw model search query string. Outputs: collapsed safe string (<= 400 chars).
+    Example: _checked_search_query("  conge   annuel ") -> "conge annuel"
+    """
+    cleaned = " ".join(_as_data(raw).split())
+    return cleaned[:MAX_SEARCH_QUERY_LENGTH]
 
 
 def _checked_date(analysis: Analysis, question: str, today: str) -> str | None:
@@ -123,14 +153,15 @@ class QueryAnalyzer:
         """Store LLM gateway without calling the model."""
         self.gateway = gateway
 
-    # @feature F5.1  QueryAnalyzer.analyze - runs query_analysis.v1 prompt with language authority
+    # @feature F5.1  QueryAnalyzer.analyze - runs query_analysis.v2 with language & search query
     # @tests   backend/tests/f5_reasoning/test_query_analyzer.py
     # @demo    make demo F=F5.1
     def analyze(self, question: str, *, today: str) -> Analysis:
-        """Analyse question using prompts/query_analysis.v1.txt and return Analysis.
+        """Analyse question using prompts/query_analysis.v2.txt and return Analysis.
 
         Owner: Anas. Feature F5.1. Uses task name 'query_analysis', one JSON call through
-        gateway; language from detect_language is authoritative over the model's guess;
+        gateway; returns detected question_language, optional reply_language, and French
+        search_query_fr; non-Latin scripts guard against cross-script model errors;
         relative dates ('last year') resolved with today. Raises ValueError for an empty
         question or a malformed today, and the gateway errors (LLMError).
         Example: analyzer.analyze("Quelle duree ?", today="2026-01-15")
@@ -152,9 +183,12 @@ def _checked_analysis(analysis: Analysis, question: str, today: str) -> Analysis
     """Apply every deterministic rule to the model output.
 
     Inputs: model analysis, question, ISO date of today. Outputs: corrected Analysis.
-    Example: the model says "ar" for a French question -> "fr"
+    Example: Arabic-script question with model language "fr" -> "ar"
     """
-    language = detect_language(question)
+    language = _checked_language(analysis.question_language, question)
+    reply_language = (
+        None if analysis.reply_language in (None, language) else analysis.reply_language
+    )
     in_scope = analysis.in_scope and analysis.difficulty != "out_of_scope"
     problem: str | None = None
     date: str | None = None
@@ -168,10 +202,14 @@ def _checked_analysis(analysis: Analysis, question: str, today: str) -> Analysis
     asks = practical and analysis.needs_clarification
     question_text = _checked_question(analysis.clarification_question) if asks else None
     if problem is not None and in_scope:
-        asks, question_text = True, _DATE_QUESTIONS[problem][language]
+        target = reply_language or language
+        date_qs = _DATE_QUESTIONS[problem]
+        asks, question_text = True, date_qs.get(target, date_qs["en"])
     return analysis.model_copy(
         update={
             "question_language": language,
+            "reply_language": reply_language,
+            "search_query_fr": _checked_search_query(analysis.search_query_fr),
             "in_scope": in_scope,
             "difficulty": _difficulty(analysis, in_scope=in_scope, dated=date is not None),
             "as_of_date": date,

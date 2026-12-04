@@ -11,6 +11,8 @@ import {
   formatPercentIntl,
   detectPersonalData,
   detectYearInQuestion,
+  isRtlLanguage,
+  textDirection,
   useLocale,
 } from '../src/i18n'
 import { LEGAL_GLOSSARY } from '../src/i18n/glossary'
@@ -105,5 +107,16 @@ describe('i18n catalogues, formatters, glossary, and LocaleProvider (F6.1)', () 
     expect(screen.getByTestId('locale-val')).toHaveTextContent('fr')
     expect(screen.getByTestId('ask-title')).toHaveTextContent('Nouvelle question')
     expect(document.documentElement.lang).toBe('fr')
+  })
+
+  it('classifies RTL and LTR language codes independently of UI locale', () => {
+    for (const code of ['ar', 'he', 'fa', 'ur', 'ar-DZ', 'AR_dz']) {
+      expect(isRtlLanguage(code)).toBe(true)
+      expect(textDirection(code)).toBe('rtl')
+    }
+    for (const code of ['fr', 'en', 'es', 'de', 'zh', 'fr-FR', '', null, undefined]) {
+      expect(isRtlLanguage(code)).toBe(false)
+      expect(textDirection(code)).toBe('ltr')
+    }
   })
 })

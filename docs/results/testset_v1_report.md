@@ -23,15 +23,7 @@ Source: `data/questions/test_set_v1.csv` (30 questions).
 
 ## Unresolved References
 
-Questions with unresolved references are omitted from both JSON files:
-
-| external_id | split | language | unresolved refs |
-| --- | --- | --- | --- |
-| Q026 | dev | ar | constitution-2020-ar#66 |
-| Q027 | heldout | ar | constitution-2020-ar#69 |
-| Q028 | dev | ar | constitution-2020-ar#70 |
-| Q029 | heldout | ar | constitution-2020-ar#68 |
-| Q030 | dev | ar | constitution-2020-ar#66 |
+None (all expected article references resolved).
 
 ## Scorable Questions per Split
 

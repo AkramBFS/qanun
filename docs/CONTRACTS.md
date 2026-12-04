@@ -38,7 +38,9 @@ extra='forbid'
 
 | Field | Type | Default |
 | --- | --- | --- |
-| question_language | Literal['fr', 'ar'] | required |
+| question_language | str | required |
+| reply_language | str \| None | None |
+| search_query_fr | str | '' |
 | in_scope | bool | required |
 | difficulty | Literal['direct', 'combined', 'practical', 'dated', 'out_of_scope'] | required |
 | scope_reason | str | '' |
@@ -57,7 +59,7 @@ extra='ignore'
 | Field | Type | Default |
 | --- | --- | --- |
 | question | str | required |
-| language | Literal['fr', 'ar'] | required |
+| language | str | required |
 | status | Literal['answered', 'refused', 'needs_clarification', 'retrieval_only', 'error'] | required |
 | confidence | Literal['high', 'medium', 'low', 'insufficient'] | required |
 | as_of_date | str \| None | None |
@@ -77,6 +79,8 @@ extra='ignore'
 | llm_calls | int | 0 |
 | cached_calls | int | 0 |
 | elapsed_ms | int | 0 |
+| standalone_question | str \| None | None |
+| follow_up | bool | False |
 
 extra='forbid'
 
@@ -116,8 +120,10 @@ extra='forbid'
 | --- | --- | --- |
 | question | str | required |
 | as_of_date | str \| None | None |
-| language | Optional[Literal['fr', 'ar']] | None |
+| language | str \| None | None |
 | debug | bool | False |
+| history | list[Turn] | [] |
+| conversation_id | str \| None | None |
 
 extra='forbid'
 
@@ -255,7 +261,7 @@ extra='forbid'
 | --- | --- | --- |
 | external_id | str | required |
 | question | str | required |
-| language | Literal['fr', 'ar'] | required |
+| language | str | required |
 | level | Literal['direct', 'combined', 'practical', 'dated', 'out_of_scope'] | required |
 | split | Literal['dev', 'heldout'] | 'dev' |
 | expected_answer | str \| None | None |
@@ -553,6 +559,21 @@ extra='forbid'
 | effective_date | str \| None | required |
 | status | str | required |
 | evidence_snippet | str \| None | required |
+
+extra='forbid'
+
+### Turn
+
+| Field | Type | Default |
+| --- | --- | --- |
+| question | str | required |
+| language | str \| None | None |
+| answer_status | Literal['answered', 'refused', 'needs_clarification', 'retrieval_only', 'error'] | required |
+| short_answer | str | '' |
+| clarification_question | str \| None | None |
+| cited_refs | list[str] | [] |
+| as_of_date | str \| None | None |
+| standalone_question | str \| None | None |
 
 extra='forbid'
 
@@ -889,7 +910,7 @@ extra='forbid'
 | VersionManager | `(db_path: pathlib.Path) -> None` | F3.3 | Anas | implemented |
 | VersionManager.as_of | `(self, article_ref: str, on: str \| None = None) -> app.common.models.VersionLookup` | F3.3 | Anas | implemented |
 | VersionManager.list_versions | `(self, article_ref: str) -> list[app.common.models.ArticleVersionView]` | F3.3 | Anas | implemented |
-| VersionManager.versions_in_force | `(self, on: str, *, languages: tuple[typing.Literal['fr', 'ar'], ...] \| None = None) -> set[int]` | F3.3 | Anas | implemented |
+| VersionManager.versions_in_force | `(self, on: str, *, languages: tuple[str, ...] \| None = None) -> set[int]` | F3.3 | Anas | implemented |
 | VersionManager.diff | `(self, from_version_id: int, to_version_id: int) -> app.common.models.VersionDiff` | F3.4 | Anas | implemented |
 | VersionManager.apply_relation | `(self, relation_id: int) -> list[int]` | F3.2 | Anas | implemented |
 
@@ -913,11 +934,11 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| validate_search_args | `(as_of: 'str \| None', k: 'int', languages: 'tuple[Language, ...] \| None') -> 'str'` | F4.1 | Lead | implemented |
-| filter_candidates | `(candidates: 'Sequence[tuple[int, float]]', views_by_id: 'Mapping[int, ArticleVersionView]', *, as_of: 'str', languages: 'tuple[Language, ...] \| None', version_manager: 'VersionManager \| None') -> 'list[tuple[ArticleVersionView, float]]'` | F4.1 | Lead | implemented |
+| validate_search_args | `(as_of: 'str \| None', k: 'int', languages: 'tuple[CorpusLanguage, ...] \| None') -> 'str'` | F4.1 | Lead | implemented |
+| filter_candidates | `(candidates: 'Sequence[tuple[int, float]]', views_by_id: 'Mapping[int, ArticleVersionView]', *, as_of: 'str', languages: 'tuple[CorpusLanguage, ...] \| None', version_manager: 'VersionManager \| None') -> 'list[tuple[ArticleVersionView, float]]'` | F4.1 | Lead | implemented |
 | make_snippet | `(content: 'str', max_chars: 'int' = 240) -> 'str'` | F4.1 | Lead | implemented |
 | to_retrieved_article | `(view: 'ArticleVersionView', score: 'float', rank: 'int', *, method: 'str') -> 'RetrievedArticle'` | F4.1 | Lead | implemented |
-| build_results | `(method: 'str', ranked: 'Sequence[tuple[int, float]]', views: 'Mapping[int, ArticleVersionView]', *, as_of: 'str', languages: 'tuple[Language, ...] \| None', version_manager: 'VersionManager \| None', k: 'int') -> 'list[RetrievedArticle]'` | F4.1 | Lead | implemented |
+| build_results | `(method: 'str', ranked: 'Sequence[tuple[int, float]]', views: 'Mapping[int, ArticleVersionView]', *, as_of: 'str', languages: 'tuple[CorpusLanguage, ...] \| None', version_manager: 'VersionManager \| None', k: 'int') -> 'list[RetrievedArticle]'` | F4.1 | Lead | implemented |
 | format_result_line | `(res: 'RetrievedArticle', *, show_found_by: 'bool' = False) -> 'str'` | F4.1 | Lead | implemented |
 
 ### app.f4_retrieval.compare
@@ -943,9 +964,9 @@ extra='forbid'
 | make_embedder | `(settings: 'Settings \| None' = None) -> 'BgeM3Embedder'` | F4.2 | Lead | implemented |
 | DenseRetriever | `(db_path: 'Path', embedder: 'TextEmbedder', vectors_path: 'Path', version_manager: 'VersionManager \| None' = None) -> 'None'` | F4.2 | Lead | implemented |
 | DenseRetriever.reload | `(self) -> 'None'` | F4.2 | Lead | implemented |
-| DenseRetriever.search | `(self, query: 'str', *, as_of: 'str \| None' = None, k: 'int' = 10, languages: 'tuple[Language, ...] \| None' = None) -> 'list[RetrievedArticle]'` | F4.2 | Lead | implemented |
-| export_articles_jsonl | `(db_path: 'Path', out_path: 'Path', *, languages: 'tuple[Language, ...] \| None' = None) -> 'int'` | F4.2 | Lead | implemented |
-| embed_corpus | `(db_path: 'Path', embedder: 'TextEmbedder', *, languages: 'tuple[Language, ...] \| None' = None, batch_size: 'int' = 8, limit: 'int \| None' = None, progress: 'Callable[[int, int], None] \| None' = None) -> 'int'` | F4.2 | Lead | implemented |
+| DenseRetriever.search | `(self, query: 'str', *, as_of: 'str \| None' = None, k: 'int' = 10, languages: 'tuple[CorpusLanguage, ...] \| None' = None) -> 'list[RetrievedArticle]'` | F4.2 | Lead | implemented |
+| export_articles_jsonl | `(db_path: 'Path', out_path: 'Path', *, languages: 'tuple[CorpusLanguage, ...] \| None' = None) -> 'int'` | F4.2 | Lead | implemented |
+| embed_corpus | `(db_path: 'Path', embedder: 'TextEmbedder', *, languages: 'tuple[CorpusLanguage, ...] \| None' = None, batch_size: 'int' = 8, limit: 'int \| None' = None, progress: 'Callable[[int, int], None] \| None' = None) -> 'int'` | F4.2 | Lead | implemented |
 | dump_embeddings_npz | `(db_path: 'Path', out_path: 'Path', *, model_name: 'str', max_length: 'int' = 1024) -> 'int'` | F4.2 | Lead | implemented |
 | import_embeddings_report | `(db_path: 'Path', npz_path: 'Path', *, model_name: 'str') -> 'ImportReport'` | F4.2 | Lead | implemented |
 | import_embeddings | `(db_path: 'Path', npz_path: 'Path', *, model_name: 'str') -> 'int'` | F4.2 | Lead | implemented |
@@ -998,7 +1019,7 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | OntologyService | `(db_path: pathlib.Path) -> None` | F4.4 | Moundji | implemented |
-| OntologyService.expand | `(self, query: str, *, language: Literal['fr', 'ar'] = 'fr', max_terms: int = 8) -> app.common.models.ExpansionResult` | F4.4 | Moundji | stub |
+| OntologyService.expand | `(self, query: str, *, language: str = 'fr', max_terms: int = 8) -> app.common.models.ExpansionResult` | F4.4 | Moundji | stub |
 
 ### app.f4_retrieval.retriever
 
@@ -1027,9 +1048,20 @@ extra='forbid'
 | --- | --- | --- | --- | --- |
 | AnswerComposer | `()` | F5.5-F5.6 | Lead | implemented |
 | AnswerComposer.compose | `(self, *, question: str, analysis: app.common.models.Analysis, generated: app.common.models.GeneratedAnswer, verification: app.common.models.VerificationReport, context: collections.abc.Sequence[app.common.models.ArticleVersionView], retrieved: collections.abc.Sequence[app.common.models.RetrievedArticle], trace: app.common.models.RuleTrace \| None, signals: app.common.models.ConfidenceSignals, stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.5 | Lead | implemented |
-| AnswerComposer.refuse | `(self, *, question: str, reason: str, language: Literal['fr', 'ar'], closest: collections.abc.Sequence[app.common.models.RetrievedArticle], stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.6 | Lead | implemented |
+| AnswerComposer.refuse | `(self, *, question: str, reason: str, language: str, closest: collections.abc.Sequence[app.common.models.RetrievedArticle], stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.6 | Lead | implemented |
 | AnswerComposer.clarification | `(self, *, question: str, analysis: app.common.models.Analysis, stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.5 | Lead | implemented |
-| AnswerComposer.retrieval_only | `(self, *, question: str, language: Literal['fr', 'ar'], retrieved: collections.abc.Sequence[app.common.models.RetrievedArticle], reason: str, stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.6 | Lead | implemented |
+| AnswerComposer.retrieval_only | `(self, *, question: str, language: str, retrieved: collections.abc.Sequence[app.common.models.RetrievedArticle], reason: str, stages: collections.abc.Sequence[app.common.models.StageTrace]) -> app.common.models.Answer` | F5.6 | Lead | implemented |
+
+### app.f5_reasoning.condenser
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| CondensedQuestion | `(*, standalone_question: str, is_follow_up: bool, reason: str = '') -> None` | F5.1 |  | implemented |
+| CondenseResult | `(standalone_question: 'str', follow_up: 'bool', method: 'CondenseMethod', note: 'str' = '') -> None` | F5.1 |  | implemented |
+| detect_follow_up_signal | `(message: 'str', history: 'Sequence[Turn]') -> 'SignalStrength'` | F5.1 |  | implemented |
+| history_block | `(history: 'Sequence[Turn]', max_tokens: 'int' = 600) -> 'str'` | F5.1 |  | implemented |
+| QuestionCondenser | `(gateway: 'LLMGateway \| None' = None, *, use_llm: 'bool' = True, db_path: 'Path \| None' = None) -> 'None'` | F5.1 | Lead | implemented |
+| QuestionCondenser.condense | `(self, message: 'str', history: 'Sequence[Turn]', *, db_path: 'Path \| None' = None) -> 'CondenseResult'` | F5.1 |  | implemented |
 
 ### app.f5_reasoning.confidence
 
@@ -1045,6 +1077,16 @@ extra='forbid'
 | DateMention | `(first: str, last: str) -> None` | F5.1 |  | implemented |
 | InvalidDateMention | `(message: str) -> None` | F5.1 |  | implemented |
 | find_date_mentions | `(question: str, *, today: str) -> list[app.f5_reasoning.date_mentions.DateMention]` | F5.1 |  | implemented |
+
+### app.f5_reasoning.fixed_messages
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| FixedMessagesBundle | `(*, refusal_no_result: str, refusal_threshold: str, refusal_out_of_scope: str, retrieval_only: str, disclaimer: str, snapshot_note: str, interpretation_note: str, unverified: str, newer_version_notice: str, clarification_default: str, clarification_with_facts: str, conflict_note: str, date_invalid: str, date_future: str) -> None` | F5.6 | Lead | implemented |
+| get_handwritten_messages | `(language: 'Language') -> 'FixedMessagesBundle \| None'` | F5.6 | Lead | implemented |
+| resolve_fixed_messages | `(language: 'Language', *, gateway: 'LLMGateway \| None' = None) -> 'tuple[FixedMessagesBundle, bool]'` | F5.6 |  | implemented |
+| active_fixed_messages | `(language: 'Language') -> 'tuple[FixedMessagesBundle, bool]'` | F5.6 | Lead | implemented |
+| using_fixed_messages | `(language: 'Language', bundle: 'FixedMessagesBundle', *, english_fallback: 'bool' = False) -> 'Iterator[None]'` | F5.6 | Lead | implemented |
 
 ### app.f5_reasoning.generator
 
@@ -1063,9 +1105,9 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| PipelineDeps | `(db_path: 'Path', gateway: 'LLMGateway', retriever: 'Retriever', version_manager: 'VersionManager', ontology: 'OntologyService', graph: 'GraphService', analyzer: 'QueryAnalyzer', generator: 'AnswerGenerator', verifier: 'CitationVerifier', composer: 'AnswerComposer', scorer: 'ConfidenceScorer', rule_engine: 'RuleEngine') -> None` | F5.5 | Lead | implemented |
+| PipelineDeps | `(db_path: 'Path', gateway: 'LLMGateway', retriever: 'Retriever', version_manager: 'VersionManager', ontology: 'OntologyService', graph: 'GraphService', analyzer: 'QueryAnalyzer', generator: 'AnswerGenerator', verifier: 'CitationVerifier', composer: 'AnswerComposer', scorer: 'ConfidenceScorer', rule_engine: 'RuleEngine', condenser: 'QuestionCondenser \| None' = None) -> None` | F5.5 | Lead | implemented |
 | AnswerPipeline | `(deps: 'PipelineDeps') -> 'None'` | F5.5 | Lead | implemented |
-| AnswerPipeline.run | `(self, request: 'AskRequest', *, today: 'str \| None' = None) -> 'Answer'` | F5.5 | Lead | implemented |
+| AnswerPipeline.run | `(self, request: 'AskRequest', *, today: 'str \| None' = None, on_event: 'Callable[[dict[str, Any]], None] \| None' = None) -> 'Answer'` | F5.5 | Lead | implemented |
 | build_pipeline | `(settings: 'Settings \| None' = None) -> 'AnswerPipeline'` | F5.5 | Lead | implemented |
 | main | `(argv: 'list[str] \| None' = None) -> 'int'` | F5.5 | Lead | implemented |
 

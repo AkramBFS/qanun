@@ -87,4 +87,59 @@ describe('AnswerSheet (F5.5)', () => {
       versionId: 14,
     })
   })
+
+  it.each([
+    ['ar', 'للعامل الحق في عطلة سنوية مدفوعة الأجر.'],
+    ['he', 'לעובד יש זכות לחופשה שנתית בתשלום.'],
+    ['fa', 'کارگر حق مرخصی سالانه با حقوق دارد.'],
+    ['ur', 'مزدور کو سالانہ تنخواہ کے ساتھ چھٹی کا حق حاصل ہے۔'],
+  ])(
+    'renders %s prose RTL even under an English UI while keeping French quotes LTR',
+    (langCode, rtlText) => {
+      const rtlTurn = {
+        ...sampleTurn,
+        id: `turn-${langCode}`,
+        user_prompt: rtlText,
+        rawAnswer: {
+          ...sampleTurn.rawAnswer,
+          language: langCode,
+          short_answer: rtlText,
+          explanation: rtlText,
+          claims: [
+            {
+              ...sampleTurn.rawAnswer.claims[0],
+              sentence: rtlText,
+            },
+          ],
+          cited_articles: [
+            {
+              ...sampleTurn.rawAnswer.cited_articles[0],
+              language: 'fr',
+            },
+          ],
+        },
+      }
+      const { container } = render(
+        <LocaleProvider defaultLocale="en">
+          <AnswerSheet turn={rtlTurn} onOpenPaneTab={vi.fn()} />
+        </LocaleProvider>
+      )
+
+      const shortProse = screen.getByTestId('answer-short-prose')
+      expect(shortProse).toHaveAttribute('dir', 'rtl')
+      expect(shortProse).toHaveAttribute('lang', langCode)
+
+      const expProse = screen.getByTestId('answer-explanation-prose')
+      expect(expProse).toHaveAttribute('dir', 'rtl')
+      expect(expProse).toHaveAttribute('lang', langCode)
+
+      const quoteBlock = screen.getByTestId('cited-article-quote')
+      expect(quoteBlock).toHaveAttribute('dir', 'ltr')
+      expect(quoteBlock).toHaveAttribute('lang', 'fr')
+
+      // Claim marker and article references are isolated in <bdi dir="ltr">
+      const ltrBdis = container.querySelectorAll('bdi[dir="ltr"]')
+      expect(ltrBdis.length).toBeGreaterThanOrEqual(2)
+    }
+  )
 })
