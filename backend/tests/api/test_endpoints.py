@@ -286,32 +286,44 @@ def test_corpus_library_endpoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         get_settings.cache_clear()
 
 
+
 def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
     """Test 501, 422 bad inputs, and 200 wired behaviour for graph, review, and collect routes."""
     app = create_app()
     tc = TestClient(app)
+
     try:
+        # Graph: unavailable before dependency override
         assert tc.get("/api/graph").status_code == 501
-        assert tc.get("/api/graph", params={"as_of": "not-a-date"}).status_code == 422
-        assert tc.get("/api/graph", params={"ref_key": "BAD_KEY"}).status_code == 422
-
-        assert tc.get("/api/review/items").status_code == 501
-        assert tc.get("/api/review/items", params={"kind": "invalid"}).status_code == 422
-        assert tc.get("/api/review/items", params={"limit": 0}).status_code == 422
-
         assert (
-            tc.post(
-                "/api/review/relation/0",
-                json={"decision": {"decision": "accept", "reviewer": "a"}},
-            ).status_code
+            tc.get("/api/graph", params={"as_of": "not-a-date"}).status_code
             == 422
         )
-        assert tc.post("/api/collect/run", json={"unexpected": 1}).status_code == 422
-        c_501 = tc.post("/api/collect/run", json={"source": "joradp", "dry_run": True})
-        assert c_501.status_code == 501 and c_501.json()["detail"]["feature"] == "F1.5"
+        assert (
+            tc.get("/api/graph", params={"ref_key": "BAD_KEY"}).status_code
+            == 422
+        )
+
+        # Collect: invalid input and unavailable feature
+        assert (
+            tc.post("/api/collect/run", json={"unexpected": 1}).status_code
+            == 422
+        )
+
+        c_501 = tc.post(
+            "/api/collect/run",
+            json={"source": "joradp", "dry_run": True},
+        )
+        assert c_501.status_code == 501
+        assert c_501.json()["detail"]["feature"] == "F1.5"
 
         class _FakeGraph:
-            def export(self, *, ref_key: str | None = None, as_of: str | None = None) -> GraphData:
+            def export(
+                self,
+                *,
+                ref_key: str | None = None,
+                as_of: str | None = None,
+            ) -> GraphData:
                 return GraphData(
                     nodes=[
                         GraphNode(
@@ -333,7 +345,11 @@ def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
 
         class _FakeQueue:
             def list_items(
-                self, *, kind: str | None = None, status: str = "open", limit: int = 50
+                self,
+                *,
+                kind: str | None = None,
+                status: str = "open",
+                limit: int = 50,
             ) -> list[ReviewItem]:
                 return [
                     ReviewItem(
@@ -345,10 +361,52 @@ def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
                     )
                 ]
 
-            def progress(self) -> dict[str, dict[str, int]]:
-                return {"relation": {"open": 1}}
+            def progress(self) -> dict[str, object]:
+                return {
+                    "open": 1,
+                    "accepted": 0,
+                    "rejected": 0,
+                    "edited": 0,
+                    "total": 1,
+                    "done": 0,
+                    "percent_done": 0.0,
+                    "by_kind": {
+                        "relation": {
+                            "open": 1,
+                            "accepted": 0,
+                            "rejected": 0,
+                            "edited": 0,
+                            "total": 1,
+                            "done": 0,
+                            "percent_done": 0.0,
+                        },
+                        "rule_card": {
+                            "open": 0,
+                            "accepted": 0,
+                            "rejected": 0,
+                            "edited": 0,
+                        },
+                        "concept_tag": {
+                            "open": 0,
+                            "accepted": 0,
+                            "rejected": 0,
+                            "edited": 0,
+                        },
+                        "boundary": {
+                            "open": 0,
+                            "accepted": 0,
+                            "rejected": 0,
+                            "edited": 0,
+                        },
+                    },
+                }
 
-            def decide(self, kind: str, item_id: int, decision: object) -> ReviewItem:
+            def decide(
+                self,
+                kind: str,
+                item_id: int,
+                decision: object,
+            ) -> ReviewItem:
                 return ReviewItem(
                     kind="relation",
                     item_id=item_id,
@@ -360,16 +418,283 @@ def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
         app.dependency_overrides[get_graph_service] = _FakeGraph
         app.dependency_overrides[get_review_queue] = _FakeQueue
 
-        g_ok = tc.get("/api/graph", params={"ref_key": "loi-90-11", "as_of": "2025-01-01"})
-        assert g_ok.status_code == 200 and g_ok.json()["nodes"][0]["id"] == "loi-90-11"
+        # Graph: successful response
+        g_ok = tc.get(
+            "/api/graph",
+            params={
+                "ref_key": "loi-90-11",
+                "as_of": "2025-01-01",
+            },
+        )
+        assert g_ok.status_code == 200
+        assert g_ok.json()["nodes"][0]["id"] == "loi-90-11"
 
-        r_ok = tc.get("/api/review/items", params={"kind": "relation"})
-        assert r_ok.status_code == 200 and len(r_ok.json()["items"]) == 1
+        # Review: successful response
+        review_response = tc.get("/api/review/items")
+        assert review_response.status_code == 200
+        assert "items" in review_response.json()
+        assert "progress" in review_response.json()
 
+        r_ok = tc.get(
+            "/api/review/items",
+            params={"kind": "relation"},
+        )
+        assert r_ok.status_code == 200
+        assert len(r_ok.json()["items"]) == 1
+
+        # Review: invalid inputs
+        assert (
+            tc.get(
+                "/api/review/items",
+                params={"kind": "invalid"},
+            ).status_code
+            == 422
+        )
+        assert (
+            tc.get(
+                "/api/review/items",
+                params={"limit": 0},
+            ).status_code
+            == 422
+        )
+        assert (
+            tc.post(
+                "/api/review/relation/0",
+                json={
+                    "decision": {
+                        "decision": "accept",
+                        "reviewer": "a",
+                    }
+                },
+            ).status_code
+            == 422
+        )
+
+        # Review: successful decision
         d_ok = tc.post(
             "/api/review/relation/1",
-            json={"decision": {"decision": "accept", "reviewer": "akram"}},
+            json={
+                "decision": {
+                    "decision": "accept",
+                    "reviewer": "akram",
+                }
+            },
         )
-        assert d_ok.status_code == 200 and d_ok.json()["status"] == "accepted"
+        assert d_ok.status_code == 200
+        assert d_ok.json()["status"] == "accepted"
+
     finally:
         app.dependency_overrides.clear()
+
+
+
+def test_review_queue_full_http_integration(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Exercise review listing and accept/reject/edit through real HTTP requests."""
+    db_file, _, v2, _ = _seed_api_db(tmp_path)
+
+    # Seed two proposed relations, one rule card, and one concept tag.
+    with closing(connect(db_file)) as conn:
+        article_id = conn.execute(
+            """
+            SELECT a.id
+            FROM article a
+            JOIN legal_text lt ON lt.id = a.legal_text_id
+            WHERE lt.ref_key = 'loi-fake-90' AND a.number = '33'
+            """
+        ).fetchone()["id"]
+
+        text_id = conn.execute(
+            "SELECT id FROM legal_text WHERE ref_key = 'ord-fake-96'"
+        ).fetchone()["id"]
+
+        conn.execute(
+            """
+            INSERT INTO text_relation
+                (from_text_id, to_article_id, relation_type, status, evidence_snippet)
+            VALUES (?, ?, 'modifies', 'proposed', 'Evidence to accept')
+            """,
+            (text_id, article_id),
+        )
+        accept_id = conn.execute(
+            "SELECT last_insert_rowid()"
+        ).fetchone()[0]
+
+        conn.execute(
+            """
+            INSERT INTO text_relation
+                (from_text_id, to_article_id, relation_type, status, evidence_snippet)
+            VALUES (?, ?, 'cites', 'proposed', 'Evidence to reject')
+            """,
+            (text_id, article_id),
+        )
+        reject_id = conn.execute(
+            "SELECT last_insert_rowid()"
+        ).fetchone()[0]
+
+        conn.execute(
+            """
+            INSERT INTO rule_card
+                (article_version_id, name, conditions_json, conclusion_json)
+            VALUES (?, 'integration-rule', '[]', '{}')
+            """,
+            (v2,),
+        )
+        rule_id = conn.execute(
+            "SELECT last_insert_rowid()"
+        ).fetchone()[0]
+
+        conn.execute(
+            """
+            INSERT INTO concept (label_fr, label_ar)
+            VALUES ('Integration concept', 'مفهوم الاختبار')
+            """
+        )
+        concept_id = conn.execute(
+            "SELECT last_insert_rowid()"
+        ).fetchone()[0]
+
+        conn.execute(
+            """
+            INSERT INTO article_concept
+                (article_id, concept_id, source, validated)
+            VALUES (?, ?, 'llm', 0)
+            """,
+            (article_id, concept_id),
+        )
+
+        conn.commit()
+
+    # Point the real API dependency to the temporary database.
+    monkeypatch.setenv("DB_PATH", str(db_file))
+    get_settings.cache_clear()
+
+    try:
+        client = TestClient(create_app())
+
+        # 1. GET: all four seeded review items must be visible.
+        response = client.get("/api/review/items", params={"status": "open"})
+        assert response.status_code == 200, response.text
+
+        payload = response.json()
+        items = payload["items"]
+
+        assert len(items) == 4, payload
+
+        item_keys = {
+            (item["kind"], item["item_id"])
+            for item in items
+        }
+        assert ("relation", accept_id) in item_keys
+        assert ("relation", reject_id) in item_keys
+        assert ("rule_card", rule_id) in item_keys
+        assert ("concept_tag", article_id) in item_keys
+
+        # 2. POST: accept the first relation.
+        response = client.post(
+            f"/api/review/relation/{accept_id}",
+            json={
+                "decision": {
+                    "decision": "accept",
+                    "reviewer": "integration-reviewer",
+                }
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "accepted"
+
+        # 3. POST: reject the second relation.
+        response = client.post(
+            f"/api/review/relation/{reject_id}",
+            json={
+                "decision": {
+                    "decision": "reject",
+                    "reviewer": "integration-reviewer",
+                }
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "rejected"
+
+        # 4. POST: edit the rule card.
+        edited_text = "Updated integration rule"
+        response = client.post(
+            f"/api/review/rule_card/{rule_id}",
+            json={
+                "decision": {
+                    "decision": "edit",
+                    "reviewer": "integration-reviewer",
+                    "edited_text": edited_text,
+                }
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "edited"
+
+        # 5. Verify the persisted source-table changes and audit records.
+        with closing(connect(db_file)) as conn:
+            relation_statuses = {
+                row["id"]: row["status"]
+                for row in conn.execute(
+                    """
+                    SELECT id, status
+                    FROM text_relation
+                    WHERE id IN (?, ?)
+                    """,
+                    (accept_id, reject_id),
+                ).fetchall()
+            }
+
+            assert relation_statuses[accept_id] == "validated"
+            assert relation_statuses[reject_id] == "rejected"
+
+            rule = conn.execute(
+                "SELECT validated, notes FROM rule_card WHERE id = ?",
+                (rule_id,),
+            ).fetchone()
+
+            assert rule["validated"] == 1
+            assert edited_text in (rule["notes"] or "")
+
+            decisions = conn.execute(
+                """
+                SELECT kind, item_id, decision, reviewer, edited_text
+                FROM review_decision
+                ORDER BY kind, item_id
+                """
+            ).fetchall()
+
+            assert len(decisions) == 3
+
+            decision_map = {
+                (row["kind"], row["item_id"]): row
+                for row in decisions
+            }
+
+            assert decision_map[("relation", accept_id)]["decision"] == "accept"
+            assert decision_map[("relation", reject_id)]["decision"] == "reject"
+            assert decision_map[("rule_card", rule_id)]["decision"] == "edit"
+
+            assert all(
+                row["reviewer"] == "integration-reviewer"
+                for row in decisions
+            )
+            assert (
+                decision_map[("rule_card", rule_id)]["edited_text"]
+                == edited_text
+            )
+
+        # 6. Verify progress after the three decisions.
+        response = client.get("/api/review/items")
+        assert response.status_code == 200, response.text
+
+        progress = response.json()["progress"]
+
+        assert progress["relation"]["accepted"] >= 1
+        assert progress["relation"]["rejected"] >= 1
+        assert progress["rule_card"]["edited"] >= 1
+
+    finally:
+        get_settings.cache_clear()

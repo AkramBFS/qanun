@@ -1,3 +1,4 @@
+
 """Contract tests for REST API routes, validation and OpenAPI schema."""
 
 from pathlib import Path
@@ -83,14 +84,26 @@ def _build_article_db(tmp_path: Path) -> Path:
             valid_to="2009-12-31",
         )
         v2 = insert_article_version(
-            conn, article_id=art, content="v2", paragraphs=["v2"], valid_from="2010-01-01"
+            conn,
+            article_id=art,
+            content="v2",
+            paragraphs=["v2"],
+            valid_from="2010-01-01",
         )
         insert_text_relation(
-            conn, from_text_id=t2, to_article_id=art, relation_type="modifies", status="validated"
+            conn,
+            from_text_id=t2,
+            to_article_id=art,
+            relation_type="modifies",
+            status="validated",
         )
         rebuild_fts(conn)
         upsert_article_embedding(
-            conn, version_id=v2, model="fake-embed", dim=1, vector=b"\x00\x00\x80\x3f"
+            conn,
+            version_id=v2,
+            model="fake-embed",
+            dim=1,
+            vector=b"\x00\x00\x80\x3f",
         )
         conn.commit()
         return db_file
@@ -113,25 +126,26 @@ def test_health_unchanged(
         get_settings.cache_clear()
 
 
-def test_stub_routes_return_structured_501_waiting_for_feature(client: TestClient) -> None:
+def test_stub_routes_return_structured_501_waiting_for_feature(
+    client: TestClient,
+) -> None:
     """Verify unimplemented teammate endpoints return structured 501 with feature and owner."""
     cases = [
-        (client.get("/api/graph", params={"ref_key": "fake-law"}), "F4.5", "Moundji"),
-        (client.get("/api/review/items", params={"kind": "relation"}), "F2.6", "Souki"),
         (
-            client.post(
-                "/api/review/relation/1",
-                json={"decision": {"decision": "accept", "reviewer": "tester"}},
-            ),
-            "F2.6",
-            "Souki",
+            client.get("/api/graph", params={"ref_key": "fake-law"}),
+            "F4.5",
+            "Moundji",
         ),
         (
-            client.post("/api/collect/run", json={"source": "joradp", "dry_run": True}),
+            client.post(
+                "/api/collect/run",
+                json={"source": "joradp", "dry_run": True},
+            ),
             "F1.5",
             "Souki",
         ),
     ]
+
     for resp, feature, owner in cases:
         assert resp.status_code == 501
         assert resp.json() == {
@@ -306,7 +320,11 @@ def test_ask_accepts_any_language_flags_e22_and_keeps_public_b002_trace() -> Non
         pii_email = "secret.person@example.dz"
         pii_resp = tc.post(
             "/api/ask",
-            json={"question": f"My email is {pii_email} and phone 0550 11 22 33, what notice?"},
+            json={
+                "question": (
+                    f"My email is {pii_email} and phone 0550 11 22 33, what notice?"
+                )
+            },
         )
         assert pii_resp.status_code == 200
         assert pii_resp.headers["X-Personal-Data-Warning"] == "true"
@@ -343,7 +361,8 @@ def test_article_endpoint_200_404_and_422(
         missing = client.get("/api/article/fake-law/999")
         assert missing.status_code == 404 and missing.json() == {"detail": "unknown article"}
         assert (
-            client.get("/api/article/fake-law/33", params={"as_of": "bad-date"}).status_code == 422
+            client.get("/api/article/fake-law/33", params={"as_of": "bad-date"}).status_code
+            == 422
         )
     finally:
         get_settings.cache_clear()
@@ -445,6 +464,8 @@ def test_ask_accepts_any_language_and_exposes_public_multilingual_trace_keys() -
             "/api/ask",
             json={"question": "What is the annual leave?", "language": "es", "debug": False},
         )
+    app.dependency_overrides.clear()
+
     assert resp.status_code == 200
     body = resp.json()
     assert body["language"] == "es"
@@ -527,7 +548,10 @@ def test_ask_stream_order_headers_filtering_and_parity_with_ask(tmp_path: Path) 
         started = [ev["stage"] for ev in events if ev["type"] == "stage_started"]
         finished = [ev["trace"]["stage"] for ev in events if ev["type"] == "stage"]
         assert started == finished and started[0] == "Q0"
-        q0_ev = next(ev for ev in events if ev["type"] == "stage" and ev["trace"]["stage"] == "Q0")
+        q0_ev = next(
+            ev for ev in events
+            if ev["type"] == "stage" and ev["trace"]["stage"] == "Q0"
+        )
         assert "history_turns_used" not in q0_ev["trace"]["data"]
         assert terminals[0]["answer"] == sync_resp.json()
     finally:
@@ -540,7 +564,11 @@ def test_ask_stream_emits_error_event_on_pipeline_crash() -> None:
 
     class _CrashingPipeline:
         def run(
-            self, request: AskRequest, *, today: str | None = None, on_event: object = None
+            self,
+            request: AskRequest,
+            *,
+            today: str | None = None,
+            on_event: object = None,
         ) -> Answer:
             _ = request, today, on_event
             raise RuntimeError("synthetic stream crash")
@@ -568,13 +596,20 @@ def test_pipeline_observer_exception_swallowed_and_answer_identical(tmp_path: Pa
     dir_a.mkdir()
     dir_b.mkdir()
     req = AskRequest(question="v2 fake question")
-    baseline = _build_stream_pipeline(dir_a).run(req, today="2026-01-15")  # type: ignore[attr-defined]
+    baseline = _build_stream_pipeline(dir_a).run(
+        req, today="2026-01-15"
+    )  # type: ignore[attr-defined]
     seen: list[str] = []
 
     def _bad_observer(ev: dict) -> None:
         seen.append(str(ev["type"]))
         raise RuntimeError("observer failed")
 
-    observed = _build_stream_pipeline(dir_b).run(req, today="2026-01-15", on_event=_bad_observer)  # type: ignore[attr-defined]
+    observed = _build_stream_pipeline(dir_b).run(
+        req,
+        today="2026-01-15",
+        on_event=_bad_observer,
+    )  # type: ignore[attr-defined]
+
     assert len(seen) >= 2
     assert observed == baseline

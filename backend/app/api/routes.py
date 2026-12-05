@@ -541,9 +541,21 @@ def list_review_items(
     """
     try:
         items = queue.list_items(kind=kind, status=status, limit=limit)
-        progress = queue.progress()
+        raw_progress = queue.progress()
+
+        progress = {
+            item_kind: {
+                item_status: int(
+                    raw_progress["by_kind"][item_kind].get(item_status, 0)
+                )
+                for item_status in ("open", "accepted", "rejected", "edited")
+            }
+            for item_kind in ("relation", "rule_card", "concept_tag", "boundary")
+        }
+
     except NotImplementedError as exc:
         raise _not_available("F2.6", "Souki") from exc
+
     return ReviewItemsResponse(items=items, progress=progress)
 
 
