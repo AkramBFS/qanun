@@ -2,7 +2,9 @@
 
 import calendar
 import datetime
-from typing import Any, Literal
+import math
+from collections.abc import Mapping
+from typing import Any, Literal, cast
 
 from app.common.models import DurationResult
 
@@ -160,3 +162,98 @@ def seniority(start: str, end: str) -> dict[str, Any]:
         "total_days": res.total_days,
         "formula": formula,
     }
+
+
+_TOOL_ARG_KEYS: dict[str, frozenset[str]] = {
+    "elapsed": frozenset({"start", "end"}),
+    "add_period": frozenset({"start", "amount", "unit"}),
+    "seniority_months": frozenset({"start", "end"}),
+    "seniority": frozenset({"start", "end"}),
+    "scale": frozenset({"value", "factor"}),
+}
+
+
+def _require_number(value: Any, field_name: str) -> int | float:
+    """Validate that value is a finite int or float and not a bool."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{field_name} must be a number, got {value!r}")
+    if not math.isfinite(value):
+        raise ValueError(f"{field_name} must be finite, got {value!r}")
+    return value
+
+
+def _require_str(value: Any, field_name: str) -> str:
+    """Validate that value is a string."""
+    if not isinstance(value, str):
+        raise ValueError(f"{field_name} must be a string, got {value!r}")
+    return value
+
+
+def _validate_tool_call(name: str, args: Mapping[str, Any]) -> dict[str, Any]:
+    """Check whitelisted tool name and exact argument key set."""
+    if not isinstance(name, str) or name not in _TOOL_ARG_KEYS:
+        allowed = ", ".join(sorted(_TOOL_ARG_KEYS))
+        raise ValueError(f"Unknown calculator operation {name!r}; allowed: {allowed}")
+    if not isinstance(args, Mapping):
+        raise ValueError(f"args must be a mapping, got {type(args).__name__}")
+    provided = frozenset(args.keys())
+    expected = _TOOL_ARG_KEYS[name]
+    if provided != expected:
+        missing = sorted(expected - provided)
+        extra = sorted(provided - expected)
+        raise ValueError(f"Invalid arguments for {name!r}: missing={missing}, unexpected={extra}")
+    return dict(args)
+
+
+# @feature F5.4  calculator_tool - whitelisted deterministic calculation dispatcher
+# @tests   backend/tests/f5_reasoning/test_calculator.py
+# @demo    make demo F=F5.4
+def calculator_tool(name: str, args: Mapping[str, Any]) -> dict[str, Any]:
+    """Dispatch one whitelisted deterministic calculation with strict validation.
+
+    Accepts only the named operations elapsed, add_period, seniority_months,
+    seniority, and scale (value * factor). Rejects unknown operations, missing
+    or extra argument keys, booleans passed as numbers, and invalid types.
+    Inputs: operation name (str) and mapping of exact named arguments.
+    Outputs: dict with keys name, args, result, and formula.
+    Example: calculator_tool("scale", {"value": 6, "factor": 2})
+    """
+    clean_args = _validate_tool_call(name, args)
+
+    if name == "elapsed":
+        start = _require_str(clean_args["start"], "start")
+        end = _require_str(clean_args["end"], "end")
+        dur = elapsed(start, end)
+        formula = (
+            f"elapsed({start}, {end}) = {dur.years}y {dur.months}m {dur.days}d "
+            f"({dur.total_months} months, {dur.total_days} days)"
+        )
+        return {"name": name, "args": clean_args, "result": dur.model_dump(), "formula": formula}
+
+    if name == "add_period":
+        start = _require_str(clean_args["start"], "start")
+        amount = clean_args["amount"]
+        unit = _require_str(clean_args["unit"], "unit")
+        shifted = add_period(start, amount, cast(Literal["day", "month", "year"], unit))
+        formula = f"add_period({start}, {amount}, {unit}) = {shifted}"
+        return {"name": name, "args": clean_args, "result": shifted, "formula": formula}
+
+    if name == "seniority_months":
+        start = _require_str(clean_args["start"], "start")
+        end = _require_str(clean_args["end"], "end")
+        months = seniority_months(start, end)
+        formula = f"seniority_months({start}, {end}) = {months} months"
+        return {"name": name, "args": clean_args, "result": months, "formula": formula}
+
+    if name == "seniority":
+        start = _require_str(clean_args["start"], "start")
+        end = _require_str(clean_args["end"], "end")
+        info = seniority(start, end)
+        return {"name": name, "args": clean_args, "result": info, "formula": info["formula"]}
+
+    # name == "scale"
+    value = _require_number(clean_args["value"], "value")
+    factor = _require_number(clean_args["factor"], "factor")
+    product = value * factor
+    formula = f"{value} * {factor} = {product}"
+    return {"name": name, "args": clean_args, "result": product, "formula": formula}

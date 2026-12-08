@@ -5,6 +5,7 @@ import pytest
 from app.common.models import DurationResult
 from app.f5_reasoning.calculator import (
     add_period,
+    calculator_tool,
     elapsed,
     parse_date,
     seniority,
@@ -111,3 +112,83 @@ def test_seniority_months_and_seniority_dict() -> None:
     assert s_info["total_months"] == 26
     assert s_info["total_days"] == 804
     assert "2 year(s), 2 month(s), 14 day(s)" in s_info["formula"]
+
+
+def test_calculator_tool_all_whitelisted_operations() -> None:
+    """Every whitelisted operation returns name, args, result, and formula."""
+    res_elapsed = calculator_tool("elapsed", {"start": "2020-01-01", "end": "2022-03-15"})
+    assert res_elapsed["name"] == "elapsed"
+    assert res_elapsed["args"] == {"start": "2020-01-01", "end": "2022-03-15"}
+    assert res_elapsed["result"]["years"] == 2
+    assert res_elapsed["result"]["months"] == 2
+    assert res_elapsed["result"]["days"] == 14
+    assert res_elapsed["result"]["total_months"] == 26
+    assert "elapsed(2020-01-01, 2022-03-15)" in res_elapsed["formula"]
+
+    res_add = calculator_tool("add_period", {"start": "2024-01-31", "amount": 1, "unit": "month"})
+    assert res_add["result"] == "2024-02-29"
+    assert res_add["formula"] == "add_period(2024-01-31, 1, month) = 2024-02-29"
+
+    res_sm = calculator_tool("seniority_months", {"start": "2025-01-01", "end": "2025-07-01"})
+    assert res_sm["result"] == 6
+    assert res_sm["formula"] == "seniority_months(2025-01-01, 2025-07-01) = 6 months"
+
+    res_sen = calculator_tool("seniority", {"start": "2020-01-01", "end": "2021-01-01"})
+    assert res_sen["result"]["years"] == 1
+    assert res_sen["result"]["total_months"] == 12
+    assert "1 year(s), 0 month(s), 0 day(s)" in res_sen["formula"]
+
+    res_scale = calculator_tool("scale", {"value": 4, "factor": 3.5})
+    assert res_scale["result"] == pytest.approx(14.0)
+    assert res_scale["formula"] == "4 * 3.5 = 14.0"
+
+
+def test_calculator_tool_toy_contract_six_months_scaled() -> None:
+    """Six months of a toy contract scaled by a toy factor gives expected number."""
+    # Toy values only (not legal constants): 6 months * toy factor 2.0 = 12.0
+    duration_step = calculator_tool(
+        "seniority_months", {"start": "2025-01-01", "end": "2025-07-01"}
+    )
+    assert duration_step["result"] == 6
+
+    scaled_step = calculator_tool("scale", {"value": duration_step["result"], "factor": 2.0})
+    assert scaled_step["result"] == pytest.approx(12.0)
+    assert scaled_step["formula"] == "6 * 2.0 = 12.0"
+
+
+def test_calculator_tool_rejects_unknown_operation() -> None:
+    """Unknown operation names raise ValueError."""
+    with pytest.raises(ValueError, match="Unknown calculator operation"):
+        calculator_tool("eval", {"expr": "1+1"})
+    with pytest.raises(ValueError, match="Unknown calculator operation"):
+        calculator_tool("parse_date", {"date_str": "2025-01-01"})
+
+
+def test_calculator_tool_rejects_wrong_argument_names_or_container() -> None:
+    """Missing keys, extra keys, or non-mapping args raise ValueError."""
+    with pytest.raises(ValueError, match="Invalid arguments"):
+        calculator_tool("scale", {"value": 5})
+    with pytest.raises(ValueError, match="Invalid arguments"):
+        calculator_tool("scale", {"value": 5, "factor": 2, "extra": 1})
+    with pytest.raises(ValueError, match="Invalid arguments"):
+        calculator_tool("elapsed", {"from": "2025-01-01", "to": "2025-07-01"})
+    with pytest.raises(ValueError, match="args must be a mapping"):
+        calculator_tool("scale", [("value", 5), ("factor", 2)])  # type: ignore[arg-type]
+
+
+def test_calculator_tool_rejects_wrong_types_and_booleans() -> None:
+    """Wrong argument types and bool passed as number raise ValueError."""
+    with pytest.raises(ValueError, match="value must be a number"):
+        calculator_tool("scale", {"value": True, "factor": 2})
+    with pytest.raises(ValueError, match="factor must be a number"):
+        calculator_tool("scale", {"value": 6, "factor": False})
+    with pytest.raises(ValueError, match="value must be a number"):
+        calculator_tool("scale", {"value": "6", "factor": 2})
+    with pytest.raises(ValueError, match="factor must be finite"):
+        calculator_tool("scale", {"value": 6, "factor": float("nan")})
+    with pytest.raises(ValueError, match="amount must be an integer"):
+        calculator_tool("add_period", {"start": "2025-01-01", "amount": True, "unit": "day"})
+    with pytest.raises(ValueError, match="start must be a string"):
+        calculator_tool("elapsed", {"start": 20250101, "end": "2025-07-01"})
+    with pytest.raises(ValueError, match="unit must be a string"):
+        calculator_tool("add_period", {"start": "2025-01-01", "amount": 1, "unit": 12})
