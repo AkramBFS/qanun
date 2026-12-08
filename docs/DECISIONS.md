@@ -402,6 +402,12 @@ Renumbered from D-007 (duplicate number).
   3. *Q6/Q7 grounding*: Emit `DerivationStep(kind="computation"|"result")` so Q6 receives `<calculation>` lines and Q7 whitelists computed outputs via `calc_outputs`.
 - **Consequences**: Practical annual-leave calculations execute deterministically in Python and pass Q7 verification on attempt 1 while leaving SQLite `rule_card.validated=0` until Akram approves each card.
 
+### D-041: Whitelisted deterministic calculator_tool dispatcher for Q5 calculations
+- **Status**: Accepted
+- **Context**: Feature F5.4 already provided pure-Python calendar functions (`elapsed`, `add_period`, `seniority_months`, `seniority`), and PR #62 (`rule_loader.py`) called `calculator.elapsed` directly and multiplied `months * rate` inline. A single audited tool entrypoint is needed so Q5 can invoke calculator operations by name without `eval` or arbitrary expression parsing and record an explicit formula string for every computation.
+- **Decision**: Add `calculator_tool(name: str, args: Mapping[str, Any]) -> dict[str, Any]` in `backend/app/f5_reasoning/calculator.py` accepting only five whitelisted operations: `elapsed`, `add_period`, `seniority_months`, `seniority`, and `scale` (`value * factor`). Enforce exact argument key sets and strict types (rejecting booleans as numbers, non-finite floats, unknown names, and extra or missing keys with `ValueError`), and always return `{"name", "args", "result", "formula"}`. Existing `calculator.py` function signatures remain unchanged.
+- **Consequences**: Q5 callers (`pipeline.py` / `rule_loader.py`) can route deterministic date and scaling arithmetic through one validated dispatcher with inspectable formulas while keeping zero legal constants in code.
+
 ---
 
 ## Pending Decisions
