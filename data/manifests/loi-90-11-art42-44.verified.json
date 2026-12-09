@@ -1,0 +1,110 @@
+{
+  "manifest_version": 1,
+  "transcribed_by": "Claude Code (AI draft read from the PDF page images)",
+  "confirmed_by": "Anas",
+  "confirmed_on": "2026-12-09",
+  "target_ref_key": "loi-90-11",
+  "sources": {
+    "F1990017": {
+      "local_path": "data/raw/F1990017.pdf",
+      "sha256": "b7c60b8cee3d5a6ca2ef1e3df2e0263d9da823196220ed8597da4e6132d101d1",
+      "url": "https://www.joradp.dz/FTP/jo-francais/1990/F1990017.pdf",
+      "jo_year": 1990,
+      "jo_number": "17",
+      "page_count": 15,
+      "jo_publication_date": "1990-04-25"
+    },
+    "F1996043": {
+      "local_path": "data/raw/F1996043.pdf",
+      "sha256": "4bacbe5021c5cb3832d8d13af34c203d516603bc0c7a2137d1e3bb1a5fe2116f",
+      "url": "https://www.joradp.dz/FTP/jo-francais/1996/F1996043.pdf",
+      "jo_year": 1996,
+      "jo_number": "43",
+      "page_count": 24,
+      "jo_publication_date": "1996-07-10"
+    }
+  },
+  "amending_texts": {
+    "ordonnance-96-21": {
+      "source": "F1996043",
+      "pdf_page_start": 6,
+      "pdf_page_end": 8,
+      "jo_page_start": 6,
+      "jo_page_end": 8,
+      "effective_date": "1996-07-10",
+      "effective_date_rule": "P-001 fallback: Art. 22 only orders publication, so the JO publication date applies."
+    }
+  },
+  "relations": [
+    {
+      "from": "ordonnance-96-21",
+      "article": "42",
+      "relation_type": "modifies",
+      "evidence_snippet": "Art. 6. — L'article 42 de la loi n° 90-11 du 21 avril 1990 susvisée est modifié et rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "44",
+      "relation_type": "modifies",
+      "evidence_snippet": "Art. 7. — L'article 44 de la loi n° 90-11 du 21 avril 1990 susvisée, est modifié, complété et rédigé comme suit :"
+    }
+  ],
+  "articles": [
+    {
+      "number": "42",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 5,
+          "jo_page": 491,
+          "paragraphs": [
+            "Un congé supplémentaire ne pouvant être inférieur à dix (10) jours par année de travail est accordé dans les régions du Sud telles que délimitées par voie réglementaire.",
+            "Les conventions ou accords collectifs fixent les modalités d'application du présent article."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 6,
+          "jo_page": 6,
+          "paragraphs": [
+            "un congé supplémentaire ne pouvant être inférieur à dix (10) jours par année de travail est accordé au travailleur exerçant dans les wilayas du Sud.",
+            "Les conventions ou accords collectifs fixent les modalités d'octroi de ce congé."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "44",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 5,
+          "jo_page": 491,
+          "paragraphs": [
+            "Toute période dépassant les quinze (15) jours ouvrables est équivalente à un mois de travail pour les travailleurs nouvellement recrutés."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 7,
+          "jo_page": 7,
+          "paragraphs": [
+            "La période supérieure à quinze (15) jours ouvrables du premier mois de recrutement du travailleur équivaut à un (1) mois de travail pour le calcul du congé annuel rémunéré."
+          ]
+        }
+      ]
+    }
+  ]
+}
