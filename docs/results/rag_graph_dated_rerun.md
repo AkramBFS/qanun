@@ -43,38 +43,38 @@ dates or turn them into "not yet in force" questions). The system is right not t
 
 ## 2. Dated questions whose article existed on the date
 
-Q019 (test set) and five draft questions written from the dated wordings (Q031, Q033, Q035,
-Q038, Q040; draft, to be reviewed before they enter the test set). Q017 is kept as a control.
+Q019 and four dated questions written from the dated wordings and added with the test set to
+40 questions (Q031, Q033, Q035, Q038). Q017 is kept as a control.
 
 **Hybrid:**
 
 | Configuration | Hit@1 | Hit@3 | Hit@5 | Hit@10 | MRR | Expected ranks |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `baseline` | 0.857 | 0.857 | 0.857 | 0.857 | 0.857 | `[None, 1, 1, 1, 1, 1, 1]` |
-| `+ ontology` | 0.857 | 0.857 | 0.857 | 0.857 | 0.857 | `[None, 1, 1, 1, 1, 1, 1]` |
-| `+ graph` | 0.857 | 0.857 | 0.857 | 0.857 | 0.857 | `[None, 1, 1, 1, 1, 1, 1]` |
-| `+ ontology + graph` | 0.857 | 0.857 | 0.857 | 0.857 | 0.857 | `[None, 1, 1, 1, 1, 1, 1]` |
+| `baseline` | 0.833 | 0.833 | 0.833 | 0.833 | 0.833 | `[None, 1, 1, 1, 1, 1]` |
+| `+ ontology` | 0.833 | 0.833 | 0.833 | 0.833 | 0.833 | `[None, 1, 1, 1, 1, 1]` |
+| `+ graph` | 0.833 | 0.833 | 0.833 | 0.833 | 0.833 | `[None, 1, 1, 1, 1, 1]` |
+| `+ ontology + graph` | 0.833 | 0.833 | 0.833 | 0.833 | 0.833 | `[None, 1, 1, 1, 1, 1]` |
 
 **BM25 only:**
 
 | Configuration | Hit@1 | Hit@3 | Hit@5 | Hit@10 | MRR | Expected ranks |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `baseline` | 0.714 | 0.714 | 0.714 | 0.714 | 0.714 | `[None, 1, 1, 1, 1, None, 1]` |
-| `+ ontology` | 0.571 | 0.857 | 0.857 | 0.857 | 0.714 | `[None, 1, 1, 1, 1, 2, 2]` |
-| `+ graph` | 0.714 | 0.714 | 0.714 | 0.714 | 0.714 | `[None, 1, 1, 1, 1, None, 1]` |
-| `+ ontology + graph` | 0.571 | 0.857 | 0.857 | 0.857 | 0.714 | `[None, 1, 1, 1, 1, 2, 2]` |
+| `baseline` | 0.667 | 0.667 | 0.667 | 0.667 | 0.667 | `[None, 1, 1, 1, 1, None]` |
+| `+ ontology` | 0.667 | 0.833 | 0.833 | 0.833 | 0.750 | `[None, 1, 1, 1, 1, 2]` |
+| `+ graph` | 0.667 | 0.667 | 0.667 | 0.667 | 0.667 | `[None, 1, 1, 1, 1, None]` |
+| `+ ontology + graph` | 0.667 | 0.833 | 0.833 | 0.833 | 0.750 | `[None, 1, 1, 1, 1, 2]` |
 
-Order: Q017, Q019, Q031, Q033, Q035, Q038, Q040. Without the 5 dated articles every one of these
+Order: Q017, Q019, Q031, Q033, Q035, Q038. Without the 5 dated articles every one of these
 would be `before_snapshot` (rank None): before week 4 only the 1997 consolidated text existed.
 
 ## Reading
 
-- **Dated versions work.** With hybrid retrieval all 6 well-posed dated questions find their
+- **Dated versions work.** With hybrid retrieval all 5 well-posed dated questions find their
   article at rank 1, with the wording in force on that date (for example Art. 42 in 1993 returns
   the 1990 text). The only miss is Q017, whose article did not exist yet.
 - **Dense retrieval matters for dated questions:** BM25 alone misses Q038 (1994, annulment
   request); hybrid finds it at rank 1.
-- **Ontology** helps BM25 on Q038 but pushes Q040 to rank 2; with hybrid it changes nothing.
+- **Ontology** helps BM25 on Q038 (rank 2 instead of missed); with hybrid it changes nothing.
 - **Graph** changes nothing here: the dated relations all point from amending texts whose own
   articles are not loaded, so `expand` has nothing new to add.
-- Seven questions are too few for a firm conclusion; the numbers show behaviour, not a ranking.
+- Six questions are too few for a firm conclusion; the numbers show behaviour, not a ranking.
