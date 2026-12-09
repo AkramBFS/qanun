@@ -10,13 +10,17 @@ configurations, and the two dated questions (Q016, Q018) were never found.
   `as_of_date`. Same four configurations as Stage 2: baseline, + ontology (Q2 expansion added to
   the query), + graph (`GraphService.expand` then `rank_by_norm`), and both.
 - Database: loi 90-11 with dated versions of Arts. 73, 73-1, 73-4 (#67) and 42, 44 (#68).
-- Retriever: **BM25 only**. The hybrid run needs the `bge-m3` model (2.3 GB) on this machine;
-  the download was not possible here (about 17 KB/s). Rerun with `--retriever hybrid` where the
-  model is cached.
+- Retrievers: **hybrid** (BM25 + `bge-m3` dense, RRF), as in Stage 2, and **BM25 only**. The
+  hybrid run was done on Google Colab (T4 GPU, 192 versions embedded in 72 s) with the same
+  code and database, because the 2.3 GB model could not be downloaded on the local machine.
 
+      PYTHONPATH=backend python -m app.f4_retrieval.dense embed
+      PYTHONPATH=backend python tools/rag_graph_rerun.py --retriever hybrid
       PYTHONPATH=backend python tools/rag_graph_rerun.py --retriever bm25
 
 ## 1. Same five questions as Stage 2
+
+Hybrid and BM25 give the same table:
 
 | Configuration | Hit@1 | Hit@3 | Hit@5 | Hit@10 | MRR | Expected ranks |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -42,6 +46,17 @@ dates or turn them into "not yet in force" questions). The system is right not t
 Q019 (test set) and five draft questions written from the dated wordings (Q031, Q033, Q035,
 Q038, Q040; draft, to be reviewed before they enter the test set). Q017 is kept as a control.
 
+**Hybrid:**
+
+| Configuration | Hit@1 | Hit@3 | Hit@5 | Hit@10 | MRR | Expected ranks |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| `baseline` | 0.857 | 0.857 | 0.857 | 0.857 | 0.857 | `[None, 1, 1, 1, 1, 1, 1]` |
+| `+ ontology` | 0.857 | 0.857 | 0.857 | 0.857 | 0.857 | `[None, 1, 1, 1, 1, 1, 1]` |
+| `+ graph` | 0.857 | 0.857 | 0.857 | 0.857 | 0.857 | `[None, 1, 1, 1, 1, 1, 1]` |
+| `+ ontology + graph` | 0.857 | 0.857 | 0.857 | 0.857 | 0.857 | `[None, 1, 1, 1, 1, 1, 1]` |
+
+**BM25 only:**
+
 | Configuration | Hit@1 | Hit@3 | Hit@5 | Hit@10 | MRR | Expected ranks |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | `baseline` | 0.714 | 0.714 | 0.714 | 0.714 | 0.714 | `[None, 1, 1, 1, 1, None, 1]` |
@@ -54,10 +69,12 @@ would be `before_snapshot` (rank None): before week 4 only the 1997 consolidated
 
 ## Reading
 
-- **Dated versions work.** 5 of the 6 well-posed dated questions find their article at rank 1,
-  with the wording in force on that date (for example Art. 42 in 1993 returns the 1990 text).
-- **Ontology** finds Q038 (1994, annulment request) that BM25 misses, but pushes Q040 from rank 1
-  to rank 2 behind Art. 73-1: better Hit@3, worse Hit@1, same MRR.
+- **Dated versions work.** With hybrid retrieval all 6 well-posed dated questions find their
+  article at rank 1, with the wording in force on that date (for example Art. 42 in 1993 returns
+  the 1990 text). The only miss is Q017, whose article did not exist yet.
+- **Dense retrieval matters for dated questions:** BM25 alone misses Q038 (1994, annulment
+  request); hybrid finds it at rank 1.
+- **Ontology** helps BM25 on Q038 but pushes Q040 to rank 2; with hybrid it changes nothing.
 - **Graph** changes nothing here: the dated relations all point from amending texts whose own
   articles are not loaded, so `expand` has nothing new to add.
 - Seven questions are too few for a firm conclusion; the numbers show behaviour, not a ranking.
