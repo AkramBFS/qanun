@@ -832,6 +832,32 @@ def update_legal_text_notes(conn: sqlite3.Connection, ref_key: str, notes: str) 
     conn.execute("UPDATE legal_text SET notes = ? WHERE ref_key = ?;", (notes, ref_key))
 
 
+# @feature F3.2  link_text_to_source - records the JO issue and pages of a partly loaded text
+# @tests   backend/tests/f3_versions/test_art73_loader.py
+# @demo    make demo F=F3.2
+def link_text_to_source(
+    conn: sqlite3.Connection,
+    *,
+    text_id: int,
+    source_document_id: int,
+    page_start: int,
+    page_end: int,
+) -> None:
+    """Record where a legal text is printed, without changing its stub status.
+
+    Owner: Anas. Feature F3.2.
+
+    A stub text keeps is_stub = 1 because its own articles are still not loaded.
+    Inputs: open SQLite connection, legal_text id, source_document id, PDF pages.
+    Outputs: None. Caller commits the transaction.
+    Example: link_text_to_source(conn, text_id=3, source_document_id=4, page_start=7, page_end=8)
+    """
+    conn.execute(
+        "UPDATE legal_text SET source_document_id = ?, page_start = ?, page_end = ? WHERE id = ?;",
+        (source_document_id, page_start, page_end, text_id),
+    )
+
+
 # @feature X2  update_legal_text_snapshot_not_before - sets snapshot_not_before on a legal_text row
 # @tests   backend/tests/f3_versions/test_ord_97_03_loader.py
 # @demo    make demo F=X2
