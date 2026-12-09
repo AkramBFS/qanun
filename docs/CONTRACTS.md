@@ -897,6 +897,16 @@ extra='forbid'
 | join_wrapped_lines | `(text: str) -> str` | F3.1 |  | implemented |
 | is_complete_wording | `(text: str) -> bool` | F3.1 |  | implemented |
 
+### app.f3_versions.art73_loader
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| Art73LoadReport | `(versions_written: int, relations_recorded: int, invalidated_embeddings: int) -> None` | F3.2 | Anas | implemented |
+| read_confirmed_manifest | `(manifest_path: pathlib.Path) -> dict[str, typing.Any]` | F3.2 | Anas | implemented |
+| load_article_73_versions | `(db_path: pathlib.Path, manifest_path: pathlib.Path) -> app.f3_versions.art73_loader.Art73LoadReport` | F3.2 | Anas | implemented |
+| versions_table | `(manifest: dict[str, typing.Any]) -> str` | F3.2 | Anas | implemented |
+| main | `(argv: list[str] \| None = None) -> int` | F3.2 | Anas | implemented |
+
 ### app.f3_versions.ord_97_03_loader
 
 | Class or function | Signature | Feature | Owner | Status |
@@ -1056,6 +1066,7 @@ extra='forbid'
 | elapsed | `(start: str, end: str) -> app.common.models.DurationResult` | F5.4 | Moundji | implemented |
 | seniority_months | `(start: str, end: str) -> int` | F5.4 | Moundji | implemented |
 | seniority | `(start: str, end: str) -> dict[str, typing.Any]` | F5.4 |  | implemented |
+| calculator_tool | `(name: str, args: collections.abc.Mapping[str, typing.Any]) -> dict[str, typing.Any]` | F5.4 |  | implemented |
 
 ### app.f5_reasoning.composer
 

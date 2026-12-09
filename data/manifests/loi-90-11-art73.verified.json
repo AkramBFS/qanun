@@ -1,0 +1,165 @@
+{
+  "manifest_version": 1,
+  "transcribed_by": "Claude Code (AI draft read from the PDF page images)",
+  "confirmed_by": "Anas",
+  "confirmed_on": "2026-12-09",
+  "target_ref_key": "loi-90-11",
+  "sources": {
+    "F1990017": {
+      "local_path": "data/raw/F1990017.pdf",
+      "sha256": "b7c60b8cee3d5a6ca2ef1e3df2e0263d9da823196220ed8597da4e6132d101d1",
+      "url": "https://www.joradp.dz/FTP/jo-francais/1990/F1990017.pdf",
+      "jo_year": 1990,
+      "jo_number": "17",
+      "page_count": 15,
+      "jo_publication_date": "1990-04-25"
+    },
+    "F1991068": {
+      "local_path": "data/raw/F1991068.pdf",
+      "sha256": "15c9472c1acfdd3bfbf7c8fc4ad3d9f4c89e4a48cbe5b6d97e9e1cc15a04de92",
+      "url": "https://www.joradp.dz/FTP/jo-francais/1991/F1991068.pdf",
+      "jo_year": 1991,
+      "jo_number": "68",
+      "page_count": 45,
+      "jo_publication_date": "1991-12-25"
+    },
+    "F1996043": {
+      "local_path": "data/raw/F1996043.pdf",
+      "sha256": "4bacbe5021c5cb3832d8d13af34c203d516603bc0c7a2137d1e3bb1a5fe2116f",
+      "url": "https://www.joradp.dz/FTP/jo-francais/1996/F1996043.pdf",
+      "jo_year": 1996,
+      "jo_number": "43",
+      "page_count": 24,
+      "jo_publication_date": "1996-07-10"
+    }
+  },
+  "amending_texts": {
+    "loi-91-29": {
+      "source": "F1991068",
+      "pdf_page_start": 7,
+      "pdf_page_end": 8,
+      "jo_page_start": 2167,
+      "jo_page_end": 2168,
+      "effective_date": "1991-12-25",
+      "effective_date_rule": "P-001 fallback: Art. 4 only orders publication, so the JO publication date applies."
+    },
+    "ordonnance-96-21": {
+      "source": "F1996043",
+      "pdf_page_start": 6,
+      "pdf_page_end": 8,
+      "jo_page_start": 6,
+      "jo_page_end": 8,
+      "effective_date": "1996-07-10",
+      "effective_date_rule": "P-001 fallback: Art. 22 only orders publication, so the JO publication date applies."
+    }
+  },
+  "relations": [
+    {
+      "from": "loi-91-29",
+      "article": "73",
+      "relation_type": "modifies",
+      "evidence_snippet": "Art. 2. — L'article 73 de la loi n° 90-11 du 21 avril 1990 susvisée est modifié comme suit :"
+    },
+    {
+      "from": "loi-91-29",
+      "article": "73-1",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 3. — L'article 73 de la loi n° 90-11 du 21 avril 1990 susvisée est complétée par les articles 73-1, 73-2, 73-3, 73-4, 73-5, 73-6 suivants :"
+    },
+    {
+      "from": "loi-91-29",
+      "article": "73-4",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 3. — L'article 73 de la loi n° 90-11 du 21 avril 1990 susvisée est complétée par les articles 73-1, 73-2, 73-3, 73-4, 73-5, 73-6 suivants :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "73-4",
+      "relation_type": "modifies",
+      "evidence_snippet": "Art. 9. — L'article 73-4 de la loi n° 90-11 du 21 avril 1990 susvisée est modifié, complété et rédigé comme suit :"
+    }
+  ],
+  "articles": [
+    {
+      "number": "73",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 8,
+          "jo_page": 494,
+          "paragraphs": [
+            "Le licenciement intervient dans le cas de fautes graves commises par le travailleur dans les conditions fixées par le règlement intérieur.",
+            "Le règlement intérieur détermine les conditions dans lesquelles le travailleur concerné bénéficie de l'indemnité de licenciement prévue à l'alinéa précédent."
+          ]
+        },
+        {
+          "introduced_by": "loi-91-29",
+          "source": "F1991068",
+          "version_kind": "amendment",
+          "valid_from": "1991-12-25",
+          "pdf_page": 7,
+          "jo_page": 2167,
+          "paragraphs": [
+            "Le licenciement à caractère disciplinaire intervient dans les cas de fautes graves commises par le travailleur.",
+            "Outre les fautes graves sanctionnées par la législation pénale, commises à l'occasion du travail, sont notamment considérées comme fautes graves et susceptibles, d'entraîner le licenciement sans délai-congé ni indemnités les actes par lesquels le travailleur :",
+            "— refuse sans motif valable d'exécuter les instructions liées à ses obligations professionnelles ou celles dont l'inéxécution pourrait porter préjudice à l'entreprise et qui émaneraient de la hiérarchie désignée par l'employeur dans l'exercice normal de ses pouvoirs.",
+            "— divulgue des informations d'ordre professionnel relatives aux techniques, technologie, processus de fabrication, mode d'organisation ou des documents internes, à l'organisme employeur sauf si l'autorité hiérarchique l'autorise ou si la loi le permet ;",
+            "— participe à un arrêt collectif et concerté de travail en violation des dispositions législatives en vigueur en la matière ;",
+            "— commet des actes de violence ;",
+            "— cause intentionnellement des dégats matériels aux édifices, ouvrages, machines, instruments, matières premières et autres objets en rapport avec le travail ;",
+            "— refuse d'exécuter un ordre de réquisition notifié conformément aux dispositions de la législation en vigueur ;",
+            "— consomme de l'alcool ou de la drogue à l'intérieur des lieux de travail."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "73-1",
+      "versions": [
+        {
+          "introduced_by": "loi-91-29",
+          "source": "F1991068",
+          "version_kind": "amendment",
+          "valid_from": "1991-12-25",
+          "pdf_page": 7,
+          "jo_page": 2167,
+          "paragraphs": [
+            "Dans la détermination et la qualification de la faute grave commise par le travailleur, l'employeur devra tenir compte, notamment des circonstances dans lesquelles la faute s'est produite, de son étendue et de son dégré de gravité, du préjudice causé, ainsi que de la conduite que le travailleur adoptait, jusqu'à la date de sa faute envers le patrimoine de son organisme employeur."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "73-4",
+      "versions": [
+        {
+          "introduced_by": "loi-91-29",
+          "source": "F1991068",
+          "version_kind": "amendment",
+          "valid_from": "1991-12-25",
+          "pdf_page": 8,
+          "jo_page": 2168,
+          "paragraphs": [
+            "En cas de licenciement présumé abusif ou effectué en violation des procédures légales et/ou conventionnelles obligatoires, le travailleur peut introduire une demande en annulation de la décision de licenciement et/ou de dommages et intérêts en réparation du préjudice subi auprès de la juridiction compétente qui statue en premier et dernier ressort."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 7,
+          "jo_page": 7,
+          "paragraphs": [
+            "Si le licenciement d'un travailleur survient en violation des procédures légales et/ou conventionnelles obligatoires, le tribunal saisi, qui statue en premier et dernier ressort, annule la décision de licenciement pour non respect des procédures, et impose à l'employeur d'accomplir la procédure prévue, et accorde au travailleur, à la charge de l'employeur, une compensation pécuniaire qui ne saurait être inférieure au salaire perçu par le travailleur comme s'il avait continué à travailler.",
+            "Si le licenciement d'un travailleur survient en violation des dispositions de l'article 73 ci-dessus, il est présumé abusif. Le tribunal saisi, statue en premier et en dernier ressort, et se prononce soit, sur la réintégration du travailleur dans l'entreprise avec maintien de ses avantages acquis soit, en cas de refus par l'une ou l'autre des parties, sur l'octroi au travailleur d'une compensation pécuniaire qui ne peut être inférieure à six (6) mois de salaire, sans préjudice des dommages et intérêts éventuels.",
+            "Le jugement rendu en la matière est susceptible de pourvoi en cassation."
+          ]
+        }
+      ]
+    }
+  ]
+}
