@@ -166,19 +166,52 @@ def test_assign_split_d019_synthetic_groups_12_and_3() -> None:
 
 
 def test_load_real_test_set_v1_csv_and_split() -> None:
-    """Verify data/questions/test_set_v1.csv loads 30 rows with expected distributions."""
+    """Verify data/questions/test_set_v1.csv loads 40 rows with expected distributions."""
     repo_root = Path(__file__).resolve().parents[3]
     qs = assign_split(load_questions_csv(repo_root / "data" / "questions" / "test_set_v1.csv"))
-    assert len(qs) == 30
-    assert Counter(q.language for q in qs) == {"fr": 25, "ar": 5}
+    assert len(qs) == 40
+    assert Counter(q.language for q in qs) == {"fr": 35, "ar": 5}
     assert Counter(q.level for q in qs) == {
-        "direct": 15,
-        "combined": 5,
-        "practical": 3,
-        "dated": 4,
+        "direct": 19,
+        "combined": 6,
+        "practical": 4,
+        "dated": 8,
         "out_of_scope": 3,
     }
-    assert Counter(q.split for q in qs) == {"dev": 18, "heldout": 12}
+    assert Counter(q.split for q in qs) == {"dev": 24, "heldout": 16}
+
+
+def test_adding_questions_keeps_the_first_30_splits() -> None:
+    """Q031-Q040 sort after Q001-Q030, so the first 30 keep their D-019 split."""
+    repo_root = Path(__file__).resolve().parents[3]
+    qs = load_questions_csv(repo_root / "data" / "questions" / "test_set_v1.csv")
+    first_30 = [q for q in qs if int(q.external_id[1:]) <= 30]
+    before = {q.external_id: q.split for q in assign_split(first_30)}
+    after = {q.external_id: q.split for q in assign_split(qs)}
+    assert all(after[qid] == split for qid, split in before.items())
+
+
+def test_dated_wording_answers_are_quoted_from_the_jo_manifests() -> None:
+    """Each part of the Q031-Q040 answers is verbatim in the confirmed JO wording of its article.
+
+    The manifests hold the wordings read on JO 17/1990, 68/1991 and 43/1996 (F3.2).
+    """
+    repo_root = Path(__file__).resolve().parents[3]
+    wordings: dict[str, str] = {}
+    for name in ("loi-90-11-art73.verified.json", "loi-90-11-art42-44.verified.json"):
+        manifest = json.loads((repo_root / "data" / "manifests" / name).read_text("utf-8"))
+        for article in manifest["articles"]:
+            ref = f"loi-90-11#{article['number']}"
+            for version in article["versions"]:
+                wordings[ref] = wordings.get(ref, "") + " " + " ".join(version["paragraphs"])
+    questions = load_questions_csv(repo_root / "data" / "questions" / "test_set_v1.csv")
+    new = [q for q in questions if int(q.external_id[1:]) > 30]
+    assert len(new) == 10
+    for q in new:
+        assert q.expected_answer, q.external_id
+        text = " ".join(wordings[ref] for ref in q.expected_article_refs)
+        for part in q.expected_answer.split(" ; "):
+            assert part in text, q.external_id
 
 
 def test_arabic_answers_quote_the_cited_article_of_loi_90_11() -> None:
