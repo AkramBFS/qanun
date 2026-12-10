@@ -34,12 +34,20 @@ _RELATION_BY_KIND: dict[str, RelationType] = {
 _NO_LAW = "unnamed-law"
 _VISA_RE = re.compile(r"(?:^|[;\n])\s*-?\s*(Vu\s[^;]*)", re.I)
 _APPLICATION_RE = re.compile(
-    r"(?:en\s+application|modalités\s+d'application|conditions\s+d'application|pour\s+l'application)"
+    r"(?:(?:pris(?:e|es)?\s+)?en\s+application|modalités\s+d'application|conditions\s+d'application"
+    r"|pour\s+l'application|portant\s+application(?:\s+à\s+[^.;]{1,90}?)?"
+    r"|relatif\s+à\s+l'application)"
     r"\s+(?:des?\s+|du\s+|de\s+l'|de\s+la\s+)?(?:dispositions\s+)?(?:de\s+la\s+|de\s+l'|des\s+|du\s+)?"
     r"(?:articles?\s[^.;]{0,80}?)?$",
     re.I,
 )
-_NUMBERS = rf"{NUMBER}(?:\s*(?:,\s*et\b|,|\bet\b|\bou\b)\s*{NUMBER})*"
+_COORD_APP_RE = re.compile(
+    r"\bet\s+(?:des?\s+|du\s+|de\s+l'|de\s+la\s+|aux?\s+)?(?:dispositions\s+)?"
+    r"(?:de\s+la\s+|de\s+l'|des\s+|du\s+)?(?:articles?\s[^.;]{0,80}?)?$",
+    re.I,
+)
+_NUMBERS = rf"{NUMBER}(?:\s*(?:,\s*et\b|,|\bet\b|\bou\b|\bà\b)\s*{NUMBER})*"
+_RANGE_RE = re.compile(rf"(?P<first>{NUMBER})(?:\s+à\s+(?P<last>{NUMBER}))?", re.I)
 _ARTICLES_BEFORE_RE = re.compile(
     rf"\barticles?\s+(?P<list>{_NUMBERS})\s+(?:de\s+la|du|de\s+l')\s*$", re.I
 )
@@ -51,13 +59,45 @@ _LAW_ABROGATED_RE = re.compile(
     r"\b(?:est|sont|demeure(?:nt)?)\s+(?:et\s+demeure(?:nt)?\s+)?abrog[ée]e?s?\b(?!\s+et\s+remplac)",
     re.I,
 )
+_STRUCTURAL_BEFORE_LAW_RE = re.compile(
+    r"\b(?:chapitre|titre|section|alinéa|annexe)\b[^.;]{0,40}?\s(?:de\s+la|du|de\s+l'|des)\s*$",
+    re.I,
+)
+_UNNUMBERED_ARRETE_RE = re.compile(r"\barrêté(?:\s+interministériel)?\s+du\s+\d", re.I)
+_UNNUMBERED_CHANGE_RE = re.compile(
+    r"\b(?:est|sont)\s+(?P<verb>modifié(?:e|es|s)?|complété(?:e|es|s)?)\b", re.I
+)
+_OBJECT_CLAUSE_RE = re.compile(r"\ba\s+pour\s+objet\s+de\s+(?P<rest>.+)", re.I)
 _SENTENCE_RE = re.compile(r"(?<!\bn)(?<!\bart)\.\s+(?=[A-ZÀ-Ý])|;\s+|\n\s*(?=Art)")
 
 
+def _expand_range(first: str, last: str) -> list[str]:
+    """Expand a simple numeric range like 22 à 26, or keep both ends when non-numeric.
+
+    Inputs: canonical first and last numbers. Outputs: list of canonical numbers.
+    Example: _expand_range("22", "24") -> ["22", "23", "24"]
+    """
+    start, end = (re.fullmatch(r"(\d+-)?(\d+)", num) for num in (first, last))
+    if start and end and start[1] == end[1] and int(start[2]) <= int(end[2]):
+        prefix = start[1] or ""
+        return [f"{prefix}{val}" for val in range(int(start[2]), int(end[2]) + 1)]
+    return [first, last]
+
+
 def _numbers(raw: str) -> list[str]:
-    """List the article numbers of a list. Example: _numbers("5, 7 bis") -> ["5", "7 bis"]."""
-    found = re.finditer(NUMBER, raw, re.I)
-    return list(dict.fromkeys(normalize_number(match.group()) for match in found))
+    """List the article numbers of a list, expanding ranges.
+
+    Inputs: raw article number list. Outputs: unique canonical numbers in order.
+    Example: _numbers("5, 7 à 8") -> ["5", "7", "8"]
+    """
+    found: list[str] = []
+    for match in _RANGE_RE.finditer(raw):
+        first = normalize_number(match["first"])
+        if match["last"] is None:
+            found.append(first)
+        else:
+            found.extend(_expand_range(first, normalize_number(match["last"])))
+    return list(dict.fromkeys(found))
 
 
 def _relation(
@@ -218,6 +258,12 @@ class RelationExtractor:
             relations += whole
             if whole or any(raw in evidence or evidence in raw for evidence in changed):
                 continue  # a sentence that changes a text is not also a citation of it
+            extra = _object_clause_relations(
+                masked, raw, source_ref_key, known
+            ) or _unnumbered_arrete_changes(masked, raw, source_ref_key)
+            if extra:
+                relations += extra
+                continue
             cited = _citations(masked, raw, source_ref_key)
             relations += [_resolve(item, known) for item in cited]
         return _unique(relations)
@@ -246,7 +292,7 @@ def _from_operation(
 def _whole_text_abrogations(
     masked: str, raw: str, source: str, known: set[str]
 ) -> list[ProposedRelation]:
-    """Propose the abrogation of whole texts: "La loi n° X est abrogée".
+    """Propose the abrogation of whole texts: "La loi n° X est abrogée" or "notamment ...".
 
     Inputs: masked and verbatim sentence, abrogating text, known keys. Outputs: proposals.
     Example: "La loi n° 00-99 est abrogée." -> one 'abrogates' relation without article
@@ -254,17 +300,102 @@ def _whole_text_abrogations(
     predicate = _LAW_ABROGATED_RE.search(masked)
     if predicate is None:
         return []
-    # An article, a chapter or "dispositions contraires" means that only a part is abrogated.
-    if re.search(r"\barticles?\b|chapitre|titre|section|alinéa|annexe|dispositions", masked, re.I):
+    notamment = re.search(r"\bnotamment\b", masked, re.I)
+    if notamment:
+        return _notamment_abrogations(masked[notamment.end() :], raw, source, known)
+    if re.search(r"\barticles?\b|chapitre|titre|section|alinéa|annexe|contraires?", masked, re.I):
         return []
     subject = masked[: predicate.start()]
     place = subject if find_laws(subject) else masked[predicate.end() :]
-    laws = [law for law in find_laws(place) if law.ref_key]
-    if not laws or laws[0].ref_key == source:
+    laws = [law for law in find_laws(place) if law.ref_key and law.ref_key != source]
+    if laws:
+        return [
+            _relation(
+                source,
+                law.ref_key if law.ref_key in known else None,
+                None,
+                "abrogates",
+                raw,
+                CONFIDENCE_WHOLE_TEXT if law.ref_key in known else CONFIDENCE_UNRESOLVED,
+            )
+            for law in laws
+        ]
+    if _UNNUMBERED_ARRETE_RE.search(masked):
+        return [_relation(source, None, None, "abrogates", raw, CONFIDENCE_UNRESOLVED)]
+    return []
+
+
+def _notamment_abrogations(
+    tail: str, raw: str, source: str, known: set[str]
+) -> list[ProposedRelation]:
+    """Extract whole-text abrogations listed after 'notamment' in an abrogation clause.
+
+    Skips laws preceded by an article list or structural part (handled as partial amendments).
+    Inputs: text after 'notamment', verbatim sentence, source key, known keys. Outputs: proposals.
+    Example: "l'ordonnance n° 71-74, les articles 1 à 5 de la loi n° 78-12" -> ordonnance-71-74
+    """
+    relations: list[ProposedRelation] = []
+    for law in find_laws(tail):
+        if not law.ref_key or law.ref_key == source:
+            continue
+        before = tail[: law.start]
+        if _ARTICLES_BEFORE_RE.search(before) or _STRUCTURAL_BEFORE_LAW_RE.search(before):
+            continue
+        key = law.ref_key if law.ref_key in known else None
+        confidence = CONFIDENCE_WHOLE_TEXT if key else CONFIDENCE_UNRESOLVED
+        relations.append(_relation(source, key, None, "abrogates", raw, confidence))
+    return relations
+
+
+def _object_clause_relations(
+    masked: str, raw: str, source: str, known: set[str]
+) -> list[ProposedRelation]:
+    """Extract modify/complete/abrogate proposals from 'a pour objet de ...' clauses.
+
+    Inputs: masked and verbatim sentence, source key, known keys. Outputs: proposals.
+    Example: "La présente loi a pour objet de modifier la loi n° 00-99." -> 'modifies' loi-00-99
+    """
+    match = _OBJECT_CLAUSE_RE.search(masked)
+    if match is None:
         return []
-    key = laws[0].ref_key if laws[0].ref_key in known else None
-    confidence = CONFIDENCE_WHOLE_TEXT if key else CONFIDENCE_UNRESOLVED
-    return [_relation(source, key, None, "abrogates", raw, confidence)]
+    rest = match["rest"]
+    kinds: list[RelationType] = []
+    if re.search(r"\bmodifier\b", rest, re.I):
+        kinds.append("modifies")
+    if re.search(r"\bcompl[ée]ter\b", rest, re.I):
+        kinds.append("completes")
+    if re.search(r"\babroger\b", rest, re.I):
+        kinds.append("abrogates")
+    if not kinds:
+        return []
+    relations: list[ProposedRelation] = []
+    for law in find_laws(rest):
+        if not law.ref_key or law.ref_key == source:
+            continue
+        before = rest[: law.start]
+        articles = _ARTICLES_BEFORE_RE.search(before)
+        numbers: list[str | None] = list(_numbers(articles["list"])) if articles else [None]
+        key = law.ref_key if law.ref_key in known else None
+        confidence = CONFIDENCE_WHOLE_TEXT if key else CONFIDENCE_UNRESOLVED
+        for kind in kinds:
+            for number in numbers:
+                relations.append(_relation(source, key, number, kind, raw, confidence))
+    return relations
+
+
+def _unnumbered_arrete_changes(masked: str, raw: str, source: str) -> list[ProposedRelation]:
+    """Flag whole-text modifications or completions of date-only arrêtés as unresolved.
+
+    Inputs: masked and verbatim sentence, source key. Outputs: proposals.
+    Example: "L'arrêté du 1er juin 2026 est modifié comme suit :" -> unresolved 'modifies'
+    """
+    if find_laws(masked) or not _UNNUMBERED_ARRETE_RE.search(masked):
+        return []
+    change = _UNNUMBERED_CHANGE_RE.search(masked)
+    if change is None:
+        return []
+    kind: RelationType = "modifies" if change["verb"].lower().startswith("modif") else "completes"
+    return [_relation(source, None, None, kind, raw, CONFIDENCE_UNRESOLVED)]
 
 
 def _citations(masked: str, raw: str, source: str) -> list[ProposedRelation]:
@@ -274,10 +405,12 @@ def _citations(masked: str, raw: str, source: str) -> list[ProposedRelation]:
     Example: "l'article 5 de la loi n° 00-99" -> 'cites' article 5 of "loi-00-99"
     """
     relations = []
+    in_application = False
     for law in find_laws(masked):
         if not law.ref_key or law.ref_key == source:
             continue
-        kind, numbers = _citation_details(masked, law)
+        kind, numbers = _citation_details(masked, law, in_application=in_application)
+        in_application = kind == "applies"
         relations += [
             _relation(source, law.ref_key, number, kind, raw, CONFIDENCE_CITATION)
             for number in numbers
@@ -285,16 +418,21 @@ def _citations(masked: str, raw: str, source: str) -> list[ProposedRelation]:
     return relations
 
 
-def _citation_details(masked: str, law: LawMention) -> tuple[RelationType, list[str | None]]:
+def _citation_details(
+    masked: str, law: LawMention, *, in_application: bool = False
+) -> tuple[RelationType, list[str | None]]:
     """Read what precedes a law: article numbers and "en application de".
 
-    Inputs: masked sentence, law mention. Outputs: (type, article numbers or [None]).
+    Inputs: masked sentence, law mention, whether the previous law was an application target.
+    Outputs: (type, article numbers or [None]).
     Example: "en application de l'article 5 de la loi n° 00-99" -> ("applies", ["5"])
     """
     before = masked[: law.start]
     articles = _ARTICLES_BEFORE_RE.search(before)
     numbers: list[str | None] = list(_numbers(articles["list"])) if articles else [None]
-    applies = _APPLICATION_RE.search(before)
+    applies = bool(_APPLICATION_RE.search(before)) or (
+        in_application and bool(_COORD_APP_RE.search(before))
+    )
     return ("applies" if applies else "cites"), numbers
 
 

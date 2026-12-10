@@ -302,7 +302,11 @@ def _find_targets(
     masked = sentence.masked
     if kind == "insert":
         new_articles = _targets(masked, predicate.end(), limit, inserting=True)
-        if new_articles or not _PARTIAL_RE.search(masked, predicate.end(), limit):
+        tail = masked[predicate.end() : limit]
+        targets_existing = _PARTIAL_RE.search(tail) or re.search(
+            r"\b(?:aux\s+articles|à\s+l'article)\b", tail, re.I
+        )
+        if new_articles or not targets_existing:
             return "insert", new_articles, limit
         # "Il est ajouté à l'article 5 un alinéa": the article itself is completed.
         return "complete", _targets(masked, predicate.end(), limit, inserting=False), limit
