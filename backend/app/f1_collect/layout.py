@@ -70,6 +70,8 @@ def detect_layout(gray: np.ndarray) -> PageLayout:
         >>> layout.method in ("none", "gap", "vertical_rule")
         True
     """
+    if gray.ndim != 2:
+        raise ValueError(f"Expected 2D grayscale image array, got shape {gray.shape}")
     h, w = gray.shape[:2]
     if h < 20 or w < 20:
         return PageLayout("none", None, None, None)

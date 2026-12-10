@@ -334,3 +334,92 @@ def test_default_variant_uses_chosen_file(tmp_path: Path, monkeypatch: pytest.Mo
     fake_ocr_file = tmp_path / "backend" / "app" / "f1_collect" / "ocr.py"
     monkeypatch.setattr(ocr_mod, "__file__", str(fake_ocr_file))
     assert ocr_mod._default_variant() == OcrVariant(200, "denoise_clahe_x1.5", 3)
+
+
+def test_fix_law_numbers_and_merge_ocr_lines() -> None:
+    """Verify OCR law number normalization and multi-variant line merging."""
+    assert ocr_mod.fix_law_numbers("loi n° 9O-1l du 21 avril", lang="fra") == (
+        "loi n° 90-11 du 21 avril"
+    )
+    assert ocr_mod.fix_law_numbers("قانون رقم ٩٠-١١", lang="ara") == "قانون رقم 90-11"
+
+    assert ocr_mod.merge_ocr_lines([]) == []
+    assert ocr_mod.merge_ocr_lines([[], []]) == []
+    merged_single = ocr_mod.merge_ocr_lines([["loi n° 9O-11"]], lang="fra")
+    assert merged_single == ["loi n° 90-11"]
+    merged_multi = ocr_mod.merge_ocr_lines(
+        [["Art. 1", "loi n° 9O-11"], ["Art. 1er", ""]], lang="fra"
+    )
+    assert merged_multi == ["Art. 1er", "loi n° 90-11"]
+
+
+def test_layout_detect_split_debug_html_and_multicolumn(tmp_path: Path) -> None:
+    """Verify layout detection, AR/FR region reading order, HTML compare, and multi-column OCR."""
+    pytest.importorskip("cv2")
+    Image = pytest.importorskip("PIL.Image")
+    import numpy as np
+
+    from app.f1_collect.layout import (
+        PageLayout,
+        build_compare_html,
+        detect_layout,
+        save_layout_debug,
+        split_regions,
+    )
+
+    # 3D array rejected cleanly
+    with pytest.raises(ValueError, match="2D grayscale"):
+        detect_layout(np.zeros((40, 40, 3), dtype=np.uint8))
+
+    # Too small returns none
+    assert detect_layout(np.zeros((10, 10), dtype=np.uint8)).method == "none"
+
+    # Vertical rule synthetic gazette page
+    canvas = np.full((400, 400), 255, dtype=np.uint8)
+    canvas[40:380, 198:202] = 0
+    layout = detect_layout(canvas)
+    assert layout.method == "vertical_rule"
+    assert layout.split_x_ratio is not None and 0.45 <= layout.split_x_ratio <= 0.55
+
+    # Reading order: French left->right, Arabic right->left
+    fr_regs = split_regions(canvas, layout, lang="fra")
+    ar_regs = split_regions(canvas, layout, lang="ara")
+    assert [name for name, _ in fr_regs] == ["header", "left", "right"]
+    assert [name for name, _ in ar_regs] == ["header", "right", "left"]
+    assert split_regions(canvas, PageLayout("none", None, None, None))[0][0] == "full"
+
+    dbg_path = tmp_path / "dbg.jpg"
+    save_layout_debug(dbg_path, canvas, layout)
+    assert dbg_path.is_file()
+
+    html_path = build_compare_html(
+        canvas, 1, [("right", ["<نص>"]), ("left", ["texte"])], tmp_path / "cmp.html", lang="ara"
+    )
+    html_txt = html_path.read_text(encoding="utf-8")
+    assert 'dir="rtl"' in html_txt and "&lt;نص&gt;" in html_txt
+
+    # ocr_page_multi_column uses variant.dpi when dpi=None and orders regions by language
+    seen_dpis: list[int] = []
+    img = Image.fromarray(canvas).convert("RGB")
+
+    def _fake_render(_pdf: Path, _p: int, dpi: int):
+        seen_dpis.append(dpi)
+        return img
+
+    counter = {"n": 0}
+
+    def _fake_ocr(_im, *, lang: str = "ara", psm: int = 3, tesseract_cmd: str = "") -> str:
+        counter["n"] += 1
+        return f"R{counter['n']} قانون رقم ٩٠-١١"
+
+    page = ocr_mod.ocr_page_multi_column(
+        tmp_path / "dummy.pdf",
+        1,
+        lang="ara",
+        variant=OcrVariant(200, "gray", 3),
+        render_fn=_fake_render,
+        ocr_fn=_fake_ocr,
+    )
+    assert seen_dpis == [200]
+    assert "قانون رقم 90-11" in page.text
+    assert page.number == 1

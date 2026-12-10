@@ -53,8 +53,8 @@ class StructuralNode:
             "level": self.level,
         }
         if self.article is not None:
-            data["article_number"] = self.article.article_number
-            data["text"] = self.article.text
+            data["article_number"] = self.article.number
+            data["text"] = self.article.content
         if self.children:
             data["children"] = [child.to_dict() for child in self.children]
         return data
@@ -83,41 +83,57 @@ def build_document_tree(
     """
     root = StructuralNode(node_type="root", label="Document", level=0)
     stack: list[StructuralNode] = [root]
+    heading_by_path: dict[tuple[str, ...], StructuralNode] = {}
 
-    # Merge headings and articles into ordered sequence by page
-    items: list[tuple[int, int, Any]] = []
-    for h in headings:
-        items.append((h.page, 0, h))
-    for a in articles:
-        items.append((a.page_start, 1, a))
-    items.sort(key=lambda x: (x[0], x[1]))
+    for h in sorted(headings, key=lambda x: (x.page, x.level)):
+        node_type = _heading_node_type(h.level)
+        new_node = StructuralNode(node_type=node_type, label=h.label, level=h.level)
+        while len(stack) > 1 and stack[-1].level >= h.level:
+            stack.pop()
+        stack[-1].children.append(new_node)
+        stack.append(new_node)
+        path_key = tuple(n.label for n in stack[1:])
+        heading_by_path[path_key] = new_node
 
-    for _p, item_type, val in items:
-        if item_type == 0:
-            h: Heading = val
-            node_type = "heading"
-            if h.level == 1:
-                node_type = "titre"
-            elif h.level == 2:
-                node_type = "chapitre"
-            elif h.level == 3:
-                node_type = "section"
+    for art in articles:
+        parent = _resolve_article_parent(root, art, headings, heading_by_path)
+        art_node = StructuralNode(
+            node_type="article",
+            label=f"Article {art.number}",
+            level=parent.level + 1,
+            article=art,
+        )
+        parent.children.append(art_node)
 
-            new_node = StructuralNode(node_type=node_type, label=h.label, level=h.level)
-            while len(stack) > 1 and stack[-1].level >= h.level:
-                stack.pop()
-            stack[-1].children.append(new_node)
-            stack.append(new_node)
-        else:
-            art: ArticleDraft = val
-            art_node = StructuralNode(
-                node_type="article",
-                label=f"Article {art.article_number}",
-                level=stack[-1].level + 1,
-                article=art,
-            )
-            stack[-1].children.append(art_node)
+    return root
 
+
+def _heading_node_type(level: int) -> str:
+    """Map structural heading level (1..4) to node_type string."""
+    return {1: "titre", 2: "chapitre", 3: "section", 4: "sous-section"}.get(level, "heading")
+
+
+def _resolve_article_parent(
+    root: StructuralNode,
+    art: ArticleDraft,
+    headings: Sequence[Heading],
+    heading_by_path: dict[tuple[str, ...], StructuralNode],
+) -> StructuralNode:
+    """Locate parent StructuralNode using heading_path, falling back to page order."""
+    if art.heading_path:
+        node = heading_by_path.get(tuple(art.heading_path))
+        if node is not None:
+            return node
+        # Suffix match in case heading_path omits outer wrappers or differs by prefix.
+        for path_key, candidate in heading_by_path.items():
+            if path_key[-len(art.heading_path) :] == tuple(art.heading_path):
+                return candidate
+    prior_headings = [h for h in headings if h.page <= art.page_start]
+    if prior_headings:
+        last_h = prior_headings[-1]
+        for candidate in reversed(list(heading_by_path.values())):
+            if candidate.label == last_h.label and candidate.level == last_h.level:
+                return candidate
     return root
 
 

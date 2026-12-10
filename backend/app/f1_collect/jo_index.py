@@ -10,8 +10,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-DEFAULT_ARCHIVE_PATH = Path("data/manifests/journal-officiel-archive.csv")
-DEFAULT_INDEX_PATH = Path("data/manifests/jo-ref-index.json")
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_ARCHIVE_PATH = _REPO_ROOT / "data" / "manifests" / "journal-officiel-archive.csv"
+DEFAULT_INDEX_PATH = _REPO_ROOT / "data" / "manifests" / "jo-ref-index.json"
 
 
 # @feature F1.1  GazetteArchiveEntry - metadata for one issue in JORADP archive
@@ -90,10 +91,13 @@ class JoArchive:
     # @demo    make demo F=F1.1
     def get_url(self, year: int, issue: int, edition: str) -> str | None:
         """Return download URL for a year, issue and edition ('ar' or 'fr')."""
+        if edition not in ("ar", "fr"):
+            raise ValueError(f"Unsupported edition: {edition!r}")
         entry = self.get_issue(year, issue)
         if entry is None:
             return None
-        return entry.url_ar if edition == "ar" else entry.url_fr
+        url = entry.url_ar if edition == "ar" else entry.url_fr
+        return url or None
 
     # @feature F1.1  JoArchive.available_years - lists sorted publication years in archive
     # @tests   backend/tests/f1_collect/test_jo_index.py
@@ -141,7 +145,11 @@ class JoRefIndex:
         """
         cleaned = ref_key.strip().lower().removeprefix("loi-").removeprefix("loi ")
         raw_items = self._refs.get(cleaned, [])
-        return [(item[0], item[1], str(item[2])) for item in raw_items]
+        results: list[tuple[int, int, str]] = []
+        for item in raw_items:
+            if isinstance(item, (list, tuple)) and len(item) >= 3:
+                results.append((int(item[0]), int(item[1]), str(item[2])))
+        return results
 
     # @feature F1.1  JoRefIndex.coverage - retrieves index coverage metadata
     # @tests   backend/tests/f1_collect/test_jo_index.py
