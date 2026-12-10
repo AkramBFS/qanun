@@ -35,17 +35,8 @@ def test_ontology_tagger_contract(tmp_path: Path) -> None:
 
 
 def test_review_queue_contract(tmp_path: Path) -> None:
-    """Verify ReviewQueue signatures and Souki NotImplementedError stubs."""
+    """Verify ReviewQueue public method signatures."""
     assert_params(ReviewQueue.__init__, ["db_path"])
     assert_params(ReviewQueue.list_items, ["kind", "status", "limit"])
     assert_params(ReviewQueue.decide, ["kind", "item_id", "decision"])
     assert_params(ReviewQueue.progress, [])
-    queue = ReviewQueue(tmp_path / "fake.sqlite")
-    dec = ReviewDecision(decision="accept", reviewer="tester")
-    for call in (
-        lambda: queue.list_items(),
-        lambda: queue.decide("relation", 1, dec),
-        lambda: queue.progress(),
-    ):
-        with pytest.raises(NotImplementedError, match="Souki"):
-            call()
