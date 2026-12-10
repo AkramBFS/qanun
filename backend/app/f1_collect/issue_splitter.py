@@ -65,7 +65,9 @@ _AR_GREG_MONTHS = {
     "فبراير": 2,
     "مارس": 3,
     "افريل": 4,
+    "أفريل": 4,
     "ابريل": 4,
+    "أبريل": 4,
     "ماي": 5,
     "مايو": 5,
     "جوان": 6,
@@ -73,14 +75,19 @@ _AR_GREG_MONTHS = {
     "جويلية": 7,
     "يوليو": 7,
     "اوت": 8,
+    "أوت": 8,
     "غشت": 8,
     "اغسطس": 8,
+    "أغسطس": 8,
     "سبتمبر": 9,
     "شتنبر": 9,
     "اكتوبر": 10,
+    "أكتوبر": 10,
     "نوفمبر": 11,
     "ديسمبر": 12,
 }
+_AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+_AR_DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670\u0640]")
 
 
 # @feature F1.4  LegalEnactment - discrete legal text identified within a gazette issue
@@ -142,15 +149,16 @@ def parse_enactment_dates(text: str, *, lang: str = "fra") -> dict[str, str | No
         '1990-04-21'
     """
     if lang.startswith("ar"):
+        norm_text = _AR_DIACRITICS_RE.sub("", text).translate(_AR_DIGITS)
         m_greg = re.search(
-            r"(\d{1,2}|اول)\s+([^\s]+)\s+(?:سنة\s*)?(\d{4})",
-            text,
+            r"(\d{1,2}|اول|أول)\s+([^\s،,;]+)\s+(?:سنة\s*)?(\d{4})",
+            norm_text,
         )
         if m_greg:
             day_str, month_name, year_str = m_greg.group(1), m_greg.group(2), m_greg.group(3)
-            day = 1 if day_str == "اول" else int(day_str)
+            day = 1 if day_str in ("اول", "أول") else int(day_str)
             month = _AR_GREG_MONTHS.get(month_name)
-            if month:
+            if month and 1 <= day <= 31:
                 return {"gregorian": f"{int(year_str):04d}-{month:02d}-{day:02d}", "hijri": None}
         return {"gregorian": None, "hijri": None}
 
@@ -162,24 +170,50 @@ def parse_enactment_dates(text: str, *, lang: str = "fra") -> dict[str, str | No
         day_raw, month_name, year_str = m_fr.group(1), m_fr.group(2).lower(), m_fr.group(3)
         day = 1 if day_raw.lower() == "1er" else int(day_raw)
         month = _FR_GREG_MONTHS.get(month_name)
-        if month:
+        if month and 1 <= day <= 31:
             return {"gregorian": f"{int(year_str):04d}-{month:02d}-{day:02d}", "hijri": None}
     return {"gregorian": None, "hijri": None}
 
 
+def _clean_number(raw_num: str | None) -> str | None:
+    """Normalize OCR-confused digits and separators in enactment numbers."""
+    if not raw_num:
+        return None
+    cleaned = raw_num.translate(_AR_DIGITS)
+    cleaned = cleaned.replace("O", "0").replace("o", "0").replace("l", "1").replace("I", "1")
+    parts = re.split(r"\s*[-–—/]\s*", cleaned.strip())
+    if len(parts) == 2 and parts[0] and parts[1]:
+        return f"{parts[0]}-{parts[1]}"
+    return cleaned.strip()
+
+
 def _match_enactment_type(line: str, lang: str) -> tuple[str, str, str | None] | None:
     """Identify if line starts a new legal enactment and extract its type and number."""
-    type_table = ARABIC_TYPES if lang.startswith("ar") else FRENCH_TYPES
-    for code, label, pattern in type_table:
+    if lang.startswith("ar"):
+        norm_line = _AR_DIACRITICS_RE.sub("", line).translate(_AR_DIGITS)
+        for code, label, pattern in ARABIC_TYPES:
+            m = re.search(
+                rf"^\s*(?:{pattern})(?=\s|$|[،,:;.-])"
+                r"(?:\s+(?:رقم\s*)?([0-9]{1,4}\s*[-–—/]\s*[0-9]{1,4}))?",
+                norm_line,
+            )
+            if m:
+                return code, label, _clean_number(m.group(1))
+        return None
+
+    # Require title-case/uppercase start or explicit number/date marker to avoid body-text splits.
+    stripped = line.lstrip()
+    for code, label, pattern in FRENCH_TYPES:
         m = re.search(
-            rf"(?i)^\s*({pattern})\b(?:\s+n[°o.]?\s*([0-9OlI٠-٩]{{1,3}}[-–—/][0-9OlI٠-٩]{{1,3}}))?",
-            line,
+            rf"(?i)^\s*({pattern})\b"
+            r"(?:\s+n[°ºo.]?\s*([0-9OlI]{1,4}\s*[-–—/]\s*[0-9OlI]{1,4}))?",
+            stripped,
         )
         if m:
-            num = m.group(2)
-            if num:
-                num = num.replace("O", "0").replace("o", "0").replace("l", "1").replace("I", "1")
-            return code, label, num
+            num = _clean_number(m.group(2))
+            has_date_or_title = bool(re.search(r"(?i)\bdu\s+(\d{1,2}|1er)\b", stripped))
+            if stripped[:1].isupper() or num is not None or has_date_or_title:
+                return code, label, num
     return None
 
 

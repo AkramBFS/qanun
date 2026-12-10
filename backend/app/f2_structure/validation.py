@@ -183,6 +183,56 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _parse_base_number(num_str: str, fallback: int) -> int:
+    """Extract leading integer base_number from strings like '33 bis' or '73-1'."""
+    head = num_str.strip().split("-")[0].split()[0] if num_str.strip() else ""
+    return int(head) if head.isdigit() else fallback
+
+
+def _collect_tree_articles(node: Any) -> list[dict[str, Any]]:
+    """Flatten nested tree JSON nodes of type 'article' into raw article dicts."""
+    found: list[dict[str, Any]] = []
+    if isinstance(node, dict):
+        if node.get("type") == "article" or "article_number" in node:
+            found.append(node)
+        for child in node.get("children", []):
+            found.extend(_collect_tree_articles(child))
+    return found
+
+
+def _load_articles_from_json(json_path: Path) -> list[ArticleDraft]:
+    """Load ArticleDraft objects from structured law JSON formats."""
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+    raw_articles = (
+        data.get("main", {}).get("articles")
+        or data.get("structure", {}).get("articles")
+        or data.get("articles")
+        or []
+    )
+    if not raw_articles and "tree" in data:
+        raw_articles = _collect_tree_articles(data["tree"])
+
+    articles: list[ArticleDraft] = []
+    for idx, a in enumerate(raw_articles, start=1):
+        num_str = str(a.get("number") or a.get("article_number") or idx)
+        raw_base = a.get("base_number")
+        base = int(raw_base) if raw_base is not None else _parse_base_number(num_str, idx)
+        content = str(a.get("text") or a.get("content") or "")
+        pages = a.get("pages") or [a.get("page_start") or a.get("page") or 1]
+        articles.append(
+            ArticleDraft(
+                number=num_str,
+                base_number=base,
+                content=content,
+                paragraphs=a.get("paragraphs") or [content],
+                heading_path=a.get("heading_path") or [],
+                page_start=int(pages[0]) if pages else 1,
+                page_end=int(a.get("page_end") or (pages[-1] if pages else 1)),
+            )
+        )
+    return articles
+
+
 # @feature F2.6  main - CLI entrypoint for structured legal document validation
 # @tests   backend/tests/f2_structure/test_validation.py
 # @demo    make demo F=F2.6
@@ -190,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     """Validate structured article file and export diagnostics.
 
     Inputs:
-        argv: Optional arguments vector.
+        argv: Optional arguments list.
 
     Outputs:
         0 on success, non-zero on failure.
@@ -205,32 +255,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"File not found: {json_path}")
         return 1
 
-    data = json.loads(json_path.read_text(encoding="utf-8"))
-    raw_articles = data.get("structure", {}).get("articles", []) or data.get("articles", [])
-    if not raw_articles and "tree" in data:
-        # Extract from tree
-        pass
-
-    articles: list[ArticleDraft] = []
-    for a in raw_articles:
-        num_str = str(a.get("number") or a.get("article_number") or "")
-        base = int(
-            a.get("base_number")
-            or (int(num_str.split("-")[0]) if num_str.isdigit() or "-" in num_str else 1)
-        )
-        content = str(a.get("text") or a.get("content") or "")
-        pages = a.get("pages") or [a.get("page", 1)]
-        articles.append(
-            ArticleDraft(
-                number=num_str,
-                base_number=base,
-                content=content,
-                paragraphs=[content],
-                heading_path=[],
-                page_start=pages[0] if pages else 1,
-                page_end=pages[-1] if pages else 1,
-            )
-        )
+    try:
+        articles = _load_articles_from_json(json_path)
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        print(f"Invalid JSON file {json_path}: {exc}")
+        return 2
 
     report = validate_articles(articles, expected_count=args.expected_max)
     j_p, c_p = export_validation_reports(report, args.out_dir)

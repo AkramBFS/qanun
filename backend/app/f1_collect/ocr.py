@@ -651,9 +651,11 @@ def ocr_page_multi_column(
     page_number: int,
     *,
     lang: str = "fra",
-    dpi: int = 300,
+    dpi: int | None = None,
     variant: OcrVariant | None = None,
     tesseract_cmd: str = "",
+    render_fn: Callable[[Path, int, int], Image.Image] | None = None,
+    ocr_fn: Callable[..., str] | None = None,
 ) -> PageText:
     """Extract page text using layout detection to read multi-column gazettes in order.
 
@@ -661,9 +663,10 @@ def ocr_page_multi_column(
         pdf_path: Path to target PDF file.
         page_number: 1-based page index.
         lang: Tesseract language code ('ara' or 'fra').
-        dpi: Rendering resolution.
+        dpi: Optional rendering resolution (defaults to variant.dpi).
         variant: Optional OcrVariant configuration.
         tesseract_cmd: Optional path to tesseract binary.
+        render_fn, ocr_fn: Optional injectable hooks for offline testing.
 
     Outputs:
         PageText with combined multi-column text in proper reading order.
@@ -679,7 +682,10 @@ def ocr_page_multi_column(
     from app.f1_collect.layout import detect_layout, split_regions
 
     active = variant if variant is not None else _default_variant()
-    img_pil = render_page(pdf_path, page_number, dpi=dpi)
+    target_dpi = dpi if dpi is not None else active.dpi
+    r_fn = render_fn if render_fn is not None else render_page
+    o_fn = ocr_fn if ocr_fn is not None else _default_ocr_fn
+    img_pil = r_fn(pdf_path, page_number, target_dpi)
     gray_np = np.array(img_pil.convert("L"))
     layout = detect_layout(gray_np)
     regions = split_regions(gray_np, layout, lang=lang)
@@ -688,7 +694,7 @@ def ocr_page_multi_column(
     for _name, region_arr in regions:
         region_pil = Image.fromarray(region_arr)
         preprocessed = apply_preprocess(region_pil, active.preprocess)
-        raw_txt = run_tesseract(
+        raw_txt = o_fn(
             preprocessed,
             lang=lang,
             psm=active.psm,
