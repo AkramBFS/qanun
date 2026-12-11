@@ -1,14 +1,12 @@
-
 import csv
 from pathlib import Path
 
-from app.f1_collect.joradp import probe_pdf
-from app.f1_collect.pdf_text import extract_pages
-from app.f1_collect.ocr import extract_pages_ocr
 from app.f1_collect.f1_5_splitter import (
     split_gazette_f1_5 as split_gazette,
 )
-
+from app.f1_collect.joradp import probe_pdf
+from app.f1_collect.ocr import extract_pages_ocr
+from app.f1_collect.pdf_text import extract_pages
 
 # Project root: qanun/
 ROOT = Path(__file__).resolve().parents[2]
@@ -70,10 +68,7 @@ def process_pdf(pdf_path: Path) -> list[dict]:
         )
 
     else:
-        raise ValueError(
-            f"Unsupported extraction method: "
-            f"{probe.extraction_method}"
-        )
+        raise ValueError(f"Unsupported extraction method: {probe.extraction_method}")
 
     print(f"  Pages extracted: {len(pages)}")
 
@@ -90,20 +85,22 @@ def process_pdf(pdf_path: Path) -> list[dict]:
         if not text:
             continue
 
-        results.append({
-            "source_pdf": pdf_path.name,
-            "doc_id": item.doc_id,
-            "type": item.type_code,
-            "type_label": item.type_label,
-            "number": item.number,
-            "title": item.title,
-            "date_signed": item.date_signed,
-            "start_page": item.start_page,
-            "end_page": item.end_page,
-            "raw_text": text,
-            "label": "",
-            "justification": "",
-        })
+        results.append(
+            {
+                "source_pdf": pdf_path.name,
+                "doc_id": item.doc_id,
+                "type": item.type_code,
+                "type_label": item.type_label,
+                "number": item.number,
+                "title": item.title,
+                "date_signed": item.date_signed,
+                "start_page": item.start_page,
+                "end_page": item.end_page,
+                "raw_text": text,
+                "label": "",
+                "justification": "",
+            }
+        )
 
     print(f"  Non-empty candidates: {len(results)}")
 
@@ -112,9 +109,7 @@ def process_pdf(pdf_path: Path) -> list[dict]:
 
 def main():
     if not PDF_DIR.exists():
-        raise FileNotFoundError(
-            f"PDF directory not found: {PDF_DIR}"
-        )
+        raise FileNotFoundError(f"PDF directory not found: {PDF_DIR}")
 
     all_results = []
     missing_files = []
@@ -133,10 +128,7 @@ def main():
             all_results.extend(results)
 
         except Exception as exc:
-            print(
-                f"\nFAILED: {filename}: "
-                f"{type(exc).__name__}: {exc}"
-            )
+            print(f"\nFAILED: {filename}: {type(exc).__name__}: {exc}")
             failed_files.append(filename)
 
     # Save candidates without modifying the original PDFs.

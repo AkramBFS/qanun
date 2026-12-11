@@ -1,7 +1,6 @@
-
-from pathlib import Path
 from types import SimpleNamespace
-import pytest 
+
+import pytest
 
 from app.f1_collect import collection_pipeline as module
 from app.f1_collect.collection_pipeline import CollectionPipeline
@@ -112,14 +111,13 @@ def test_process_issue_classifies_split_enactments(tmp_path, monkeypatch):
     )
 
     monkeypatch.setattr(
-    module,
-    "probe_pdf",
-    lambda path: SimpleNamespace(
-        ok=True,
-        extraction_method="text_layer",
-        error="",
-    ),
-
+        module,
+        "probe_pdf",
+        lambda path: SimpleNamespace(
+            ok=True,
+            extraction_method="text_layer",
+            error="",
+        ),
     )
     monkeypatch.setattr(module, "extract_pages", lambda path: fake_pages)
     monkeypatch.setattr(

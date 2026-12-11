@@ -295,7 +295,6 @@ def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
         assert tc.get("/api/graph", params={"as_of": "not-a-date"}).status_code == 422
         assert tc.get("/api/graph", params={"ref_key": "BAD_KEY"}).status_code == 422
 
-        assert tc.get("/api/review/items").status_code == 501
         assert tc.get("/api/review/items", params={"kind": "invalid"}).status_code == 422
         assert tc.get("/api/review/items", params={"limit": 0}).status_code == 422
 
@@ -399,3 +398,26 @@ def test_cross_article_versions_diff_endpoint(
         )
     finally:
         get_settings.cache_clear()
+
+
+def test_review_items_keeps_per_kind_counts_of_the_real_progress_shape() -> None:
+    """ReviewQueue.progress() nests counts under by_kind; the API returns those integer counts."""
+
+    class _NestedQueue:
+        def list_items(self, **_: object) -> list[ReviewItem]:
+            return []
+
+        def progress(self) -> dict[str, object]:
+            kind = {"open": 1, "accepted": 2, "total": 3, "done": 2, "percent_done": 66.7}
+            return {"open": 1, "total": 3, "percent_done": 66.7, "by_kind": {"relation": kind}}
+
+    app = create_app()
+    app.dependency_overrides[get_review_queue] = _NestedQueue
+    try:
+        resp = TestClient(app).get("/api/review/items")
+        assert resp.status_code == 200
+        assert resp.json()["progress"] == {
+            "relation": {"open": 1, "accepted": 2, "total": 3, "done": 2}
+        }
+    finally:
+        app.dependency_overrides.clear()

@@ -5,6 +5,7 @@ The shared ReviewKind also contains ``boundary``, but the current migrations do 
 define boundary_flag; boundary is therefore reported as an empty queue until that
 source table is introduced.
 """
+
 from __future__ import annotations
 
 from contextlib import closing
@@ -30,8 +31,12 @@ def _status(base: str) -> str:
 _QUEUE_CTE = f"""
 WITH queue AS (
     SELECT 'relation' AS kind, r.id AS item_id,
-           {_status("CASE r.status WHEN 'validated' THEN 'accepted' "
-                    "WHEN 'rejected' THEN 'rejected' ELSE 'open' END")} AS status,
+           {
+    _status(
+        "CASE r.status WHEN 'validated' THEN 'accepted' "
+        "WHEN 'rejected' THEN 'rejected' ELSE 'open' END"
+    )
+} AS status,
            ft.ref_key || ' ' || r.relation_type || ' ' ||
                COALESCE(tt.ref_key, tat.ref_key || '#' || ta.number, '?') AS summary,
            COALESCE(r.evidence_snippet, '') AS evidence,
@@ -73,12 +78,9 @@ WITH queue AS (
     LEFT JOIN review_decision d ON d.kind = 'concept_tag' AND d.item_id = ac.rowid
 )
 """
-_COLUMNS = (
-    "kind, item_id, status, summary, evidence, source_page, source_document_id"
-)
+_COLUMNS = "kind, item_id, status, summary, evidence, source_page, source_document_id"
 _KIND_ORDER = (
-    "CASE kind WHEN 'relation' THEN 1 WHEN 'rule_card' THEN 2 "
-    "WHEN 'concept_tag' THEN 3 ELSE 4 END"
+    "CASE kind WHEN 'relation' THEN 1 WHEN 'rule_card' THEN 2 WHEN 'concept_tag' THEN 3 ELSE 4 END"
 )
 
 
@@ -94,12 +96,18 @@ def _to_item(row: Any) -> ReviewItem:
     )
 
 
+# @feature F2.6  ReviewQueue - human review queue over proposed relations, rules and tags
+# @tests   backend/tests/f2_structure/test_review_queue.py
+# @demo    make demo F=F2.6
 class ReviewQueue:
     """Open a short-lived SQLite connection for each queue operation."""
 
     def __init__(self, db_path: Path):
         self.db_path = Path(db_path)
 
+    # @feature F2.6  list_items - lists review items filtered by kind and status
+    # @tests   backend/tests/f2_structure/test_review_queue.py
+    # @demo    make demo F=F2.6
     def list_items(
         self,
         kind: ReviewKind | None = None,
@@ -129,9 +137,10 @@ class ReviewQueue:
             ).fetchall()
         return [_to_item(row) for row in rows]
 
-    def decide(
-        self, kind: ReviewKind, item_id: int, decision: ReviewDecision
-    ) -> ReviewItem:
+    # @feature F2.6  decide - records an accept, reject or edit decision
+    # @tests   backend/tests/f2_structure/test_review_queue.py
+    # @demo    make demo F=F2.6
+    def decide(self, kind: ReviewKind, item_id: int, decision: ReviewDecision) -> ReviewItem:
         if kind not in KINDS:
             raise ValueError(f"unknown review kind: {kind!r}")
         if kind not in _SUPPORTED_KINDS:
@@ -143,8 +152,7 @@ class ReviewQueue:
 
         with closing(connect(self.db_path)) as conn:
             existing = conn.execute(
-                f"{_QUEUE_CTE} SELECT {_COLUMNS} FROM queue "
-                "WHERE kind = ? AND item_id = ?",
+                f"{_QUEUE_CTE} SELECT {_COLUMNS} FROM queue WHERE kind = ? AND item_id = ?",
                 (kind, item_id),
             ).fetchone()
             if existing is None:
@@ -202,20 +210,21 @@ class ReviewQueue:
                 )
 
             row = conn.execute(
-                f"{_QUEUE_CTE} SELECT {_COLUMNS} FROM queue "
-                "WHERE kind = ? AND item_id = ?",
+                f"{_QUEUE_CTE} SELECT {_COLUMNS} FROM queue WHERE kind = ? AND item_id = ?",
                 (kind, item_id),
             ).fetchone()
         if row is None:
             raise LookupError(f"review item disappeared: {kind}#{item_id}")
         return _to_item(row)
 
+    # @feature F2.6  progress - counts review items per kind and status
+    # @tests   backend/tests/f2_structure/test_review_queue.py
+    # @demo    make demo F=F2.6
     def progress(self) -> dict[str, Any]:
         counts = {kind: dict.fromkeys(STATUSES, 0) for kind in KINDS}
         with closing(connect(self.db_path)) as conn:
             rows = conn.execute(
-                f"{_QUEUE_CTE} SELECT kind, status, COUNT(*) AS n "
-                "FROM queue GROUP BY kind, status"
+                f"{_QUEUE_CTE} SELECT kind, status, COUNT(*) AS n FROM queue GROUP BY kind, status"
             ).fetchall()
         for row in rows:
             counts[row["kind"]][row["status"]] = row["n"]
@@ -230,14 +239,8 @@ class ReviewQueue:
                 "percent_done": round(100.0 * done / total, 1) if total else 0.0,
             }
 
-        overall = {
-            status: sum(counts[kind][status] for kind in KINDS)
-            for status in STATUSES
-        }
+        overall = {status: sum(counts[kind][status] for kind in KINDS) for status in STATUSES}
         return {
             **summarize(overall),
-            "by_kind": {
-                kind: summarize(counts[kind])
-                for kind in KINDS
-            },
+            "by_kind": {kind: summarize(counts[kind]) for kind in KINDS},
         }

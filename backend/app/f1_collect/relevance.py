@@ -279,7 +279,9 @@ class RelevanceFilter:
     ) -> None:
         """Validate thresholds and store optional LLMGateway without calling it."""
         if not (0.0 <= low_threshold <= high_threshold <= 1.0):
-            raise ValueError("Thresholds must satisfy 0.0 <= low_threshold <= high_threshold <= 1.0")
+            raise ValueError(
+                "Thresholds must satisfy 0.0 <= low_threshold <= high_threshold <= 1.0"
+            )
         self.gateway = gateway
         self.high_threshold = high_threshold
         self.low_threshold = low_threshold
@@ -298,7 +300,7 @@ class RelevanceFilter:
         val, _, _ = _analyze_signals(combined)
         return val
 
-    # @feature F1.5  RelevanceFilter.classify - classifies high/low deterministically and borderline via LLM
+    # @feature F1.5  RelevanceFilter.classify - rules for high/low, LLM for borderline
     # @tests   backend/tests/f1_collect/test_relevance.py
     # @demo    make demo F=F1.5
     def classify(self, text: str, *, title: str = "", doc_type: str = "") -> RelevanceResult:
@@ -412,7 +414,9 @@ def load_labelled_texts(csv_path: Path) -> list[dict[str, str]]:
         for idx, row in enumerate(reader, start=1):
             label = (row.get("label") or "").strip()
             if label not in ("pertinent", "non_pertinent"):
-                raise ValueError(f"Row {idx} has invalid label {label!r}; expected pertinent/non_pertinent")
+                raise ValueError(
+                    f"Row {idx} has invalid label {label!r}; expected pertinent/non_pertinent"
+                )
             title = (row.get("titre") or "").strip()
             extrait = (row.get("extrait") or "").strip()
             if not extrait and (row.get("mentionne_90_11") or "").strip() == "oui":
@@ -440,7 +444,9 @@ def evaluate_relevance(
 
     Inputs: sequence of dicts with title, text, doc_type, label; RelevanceFilter instance.
     Outputs: RelevanceMetrics with confusion counts, precision, recall, F1, and errors.
-    Example: evaluate_relevance([{"title": "Loi relations de travail", "label": "pertinent"}], RelevanceFilter()).recall
+    Example: evaluate_relevance(
+        [{"title": "Loi relations de travail", "label": "pertinent"}], RelevanceFilter()
+    ).recall
     """
     tp = fp = fn = tn = llm_calls = cache_hits = 0
     bands: Counter[str] = Counter()
@@ -459,10 +465,24 @@ def evaluate_relevance(
             tp += 1
         elif res.relevant and not expected:
             fp += 1
-            errors.append({"id": str(item.get("id", "")), "kind": "FP", "title": str(item.get("title", ""))[:80], "reason": res.reason})
+            errors.append(
+                {
+                    "id": str(item.get("id", "")),
+                    "kind": "FP",
+                    "title": str(item.get("title", ""))[:80],
+                    "reason": res.reason,
+                }
+            )
         elif not res.relevant and expected:
             fn += 1
-            errors.append({"id": str(item.get("id", "")), "kind": "FN", "title": str(item.get("title", ""))[:80], "reason": res.reason})
+            errors.append(
+                {
+                    "id": str(item.get("id", "")),
+                    "kind": "FN",
+                    "title": str(item.get("title", ""))[:80],
+                    "reason": res.reason,
+                }
+            )
         else:
             tn += 1
     total = len(items)
@@ -495,7 +515,7 @@ def render_evaluation_markdown(metrics: RelevanceMetrics, *, dataset_label: str)
 
     Inputs: RelevanceMetrics instance and dataset path label.
     Outputs: Markdown string ending with newline.
-    Example: "Precision" in render_evaluation_markdown(RelevanceMetrics(total=0, tp=0, fp=0, fn=0, tn=0, precision=0, recall=0, f1=0, accuracy=0), dataset_label="x.csv")
+    Example: "Precision" in render_evaluation_markdown(metrics, dataset_label="x.csv")
     """
     lines = [
         "# F1.5 Relevance Filter Evaluation",
@@ -526,7 +546,14 @@ def render_evaluation_markdown(metrics: RelevanceMetrics, *, dataset_label: str)
         lines.append(f"| {band} | {cnt} |")
     lines.append("")
     if metrics.errors:
-        lines.extend(["## Misclassifications", "", "| ID | Error | Title | Reason |", "| --- | --- | --- | --- |"])
+        lines.extend(
+            [
+                "## Misclassifications",
+                "",
+                "| ID | Error | Title | Reason |",
+                "| --- | --- | --- | --- |",
+            ]
+        )
         for err in metrics.errors:
             lines.append(f"| {err['id']} | {err['kind']} | {err['title']} | {err['reason']} |")
         lines.append("")
@@ -558,7 +585,9 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Evaluate F1.5 labour-law relevance filter.")
     parser.add_argument("--csv", type=Path, default=DEFAULT_EVAL_CSV, help="Labelled CSV file")
     parser.add_argument("--out", type=Path, default=None, help="Optional Markdown report path")
-    parser.add_argument("--use-llm", action="store_true", help="Call LLMGateway on borderline texts")
+    parser.add_argument(
+        "--use-llm", action="store_true", help="Call LLMGateway on borderline texts"
+    )
     parser.add_argument("--db", type=Path, default=None, help="SQLite DB path for LLM cache")
     return parser
 

@@ -2,6 +2,7 @@ import sqlite3
 
 import pytest
 
+from app.common.migrate import default_migrations_dir
 from app.common.models import ReviewDecision
 from app.f2_structure.review_queue import ReviewQueue
 
@@ -45,7 +46,7 @@ def queue_db(tmp_path):
         PRIMARY KEY(article_id, concept_id)
     );
     """)
-    migration = __import__("pathlib").Path("migrations/0003_review_queue.sql")
+    migration = default_migrations_dir() / "0003_review_queue.sql"
     conn.executescript(migration.read_text(encoding="utf-8"))
     conn.executescript("""
     INSERT INTO legal_text(id, ref_key, source_document_id, page_start, page_end)
@@ -82,17 +83,16 @@ def test_list_items_filters_and_boundary_is_empty(queue_db):
 
 def test_decide_accept_updates_relation_and_is_auditable(queue_db):
     queue = ReviewQueue(queue_db)
-    item = queue.decide(
-        "relation", 1, ReviewDecision(decision="accept", reviewer="tester")
-    )
+    item = queue.decide("relation", 1, ReviewDecision(decision="accept", reviewer="tester"))
     assert item.status == "accepted"
     progress = queue.progress()
     assert progress["accepted"] == 1
     assert progress["done"] == 1
     conn = sqlite3.connect(queue_db)
-    assert conn.execute(
-        "SELECT status, validated_by FROM text_relation WHERE id=1"
-    ).fetchone() == ("validated", "tester")
+    assert conn.execute("SELECT status, validated_by FROM text_relation WHERE id=1").fetchone() == (
+        "validated",
+        "tester",
+    )
     assert conn.execute(
         "SELECT decision, reviewer FROM review_decision WHERE kind='relation' AND item_id=1"
     ).fetchone() == ("accept", "tester")
@@ -101,13 +101,12 @@ def test_decide_accept_updates_relation_and_is_auditable(queue_db):
 
 def test_decide_reject_and_edit(queue_db):
     queue = ReviewQueue(queue_db)
-    rejected = queue.decide(
-        "relation", 1, ReviewDecision(decision="reject", reviewer="reviewer")
-    )
+    rejected = queue.decide("relation", 1, ReviewDecision(decision="reject", reviewer="reviewer"))
     assert rejected.status == "rejected"
 
     edited = queue.decide(
-        "rule_card", 1,
+        "rule_card",
+        1,
         ReviewDecision(decision="edit", reviewer="reviewer", edited_text="Corrected wording"),
     )
     assert edited.status == "edited"
@@ -120,13 +119,9 @@ def test_decide_reject_and_edit(queue_db):
 def test_decide_missing_item_and_invalid_edit(queue_db):
     queue = ReviewQueue(queue_db)
     with pytest.raises(LookupError):
-        queue.decide(
-            "relation", 999, ReviewDecision(decision="accept", reviewer="tester")
-        )
+        queue.decide("relation", 999, ReviewDecision(decision="accept", reviewer="tester"))
     with pytest.raises(ValueError, match="edited_text"):
-        queue.decide(
-            "relation", 1, ReviewDecision(decision="edit", reviewer="tester")
-        )
+        queue.decide("relation", 1, ReviewDecision(decision="edit", reviewer="tester"))
 
 
 def test_progress_includes_per_kind_and_empty_boundary(queue_db):

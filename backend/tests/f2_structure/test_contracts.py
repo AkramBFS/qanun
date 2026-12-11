@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 
-from app.common.models import ReviewDecision
 from app.f2_structure.ontology_tagger import OntologyTagger
 from app.f2_structure.relation_extractor import RelationExtractor
 from app.f2_structure.review_queue import ReviewQueue

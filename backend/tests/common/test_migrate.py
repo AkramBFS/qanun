@@ -34,23 +34,28 @@ EXPECTED_SCHEMA_TABLES = {
     "qa_result",
     "llm_cache",
     "llm_call_log",
+    "review_decision",
     "fts_article",
     "schema_migrations",
 }
 
 
 def test_fresh_db_init_and_idempotency(tmp_path: Path) -> None:
-    """Verify fresh db_init applies 0001 and 0002 and a second call applies nothing."""
+    """Verify fresh db_init applies 0001 to 0003 and a second call applies nothing."""
     db_file = tmp_path / "test.sqlite"
     applied_first = db_init(db_file)
-    assert applied_first == ["0001_initial.sql", "0002_llm_call_log.sql"]
+    assert applied_first == [
+        "0001_initial.sql",
+        "0002_llm_call_log.sql",
+        "0003_review_queue.sql",
+    ]
 
     applied_second = db_init(db_file)
     assert applied_second == []
 
     conn = connect(db_file)
     try:
-        assert current_version(conn) == "0002"
+        assert current_version(conn) == "0003"
     finally:
         conn.close()
 
@@ -165,7 +170,7 @@ def test_pragma_foreign_keys_enabled() -> None:
 
 
 def test_upgrade_from_0001_to_0002_keeps_data(tmp_path: Path) -> None:
-    """A database at version 0001 migrates to 0002 without touching existing rows."""
+    """A database at version 0001 migrates to 0002 and 0003 without touching existing rows."""
     only_first = tmp_path / "only_0001"
     only_first.mkdir()
     shutil.copy(default_migrations_dir() / "0001_initial.sql", only_first / "0001_initial.sql")
@@ -180,10 +185,10 @@ def test_upgrade_from_0001_to_0002_keeps_data(tmp_path: Path) -> None:
     finally:
         conn.close()
 
-    assert db_init(db_file) == ["0002_llm_call_log.sql"]
+    assert db_init(db_file) == ["0002_llm_call_log.sql", "0003_review_queue.sql"]
     conn = connect(db_file)
     try:
-        assert current_version(conn) == "0002"
+        assert current_version(conn) == "0003"
         row = conn.execute("SELECT id, name FROM source;").fetchall()
         assert [(r["id"], r["name"]) for r in row] == [(1, "FAKE_SOURCE")]
         assert conn.execute("SELECT COUNT(*) FROM llm_call_log;").fetchone()[0] == 0

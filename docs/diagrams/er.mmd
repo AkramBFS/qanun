@@ -150,6 +150,14 @@ erDiagram
     string annotated_by
     text notes
   }
+  REVIEW_DECISION {
+    string kind PK
+    int item_id PK
+    string decision
+    string reviewer
+    string edited_text
+    datetime decided_at
+  }
   RULE_CARD {
     int id PK
     int article_version_id FK

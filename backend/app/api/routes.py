@@ -115,6 +115,21 @@ def _not_available(feature: str, owner: str) -> HTTPException:
     )
 
 
+def _progress_counts(progress: dict[str, Any]) -> dict[str, dict[str, int]]:
+    """Keep only the per-kind integer counts that ReviewItemsResponse.progress declares.
+
+    ReviewQueue.progress() also returns overall totals and a float percent_done.
+    Example: {"by_kind": {"relation": {"open": 1, "percent_done": 0.0}}}
+        -> {"relation": {"open": 1}}
+    """
+    by_kind = progress.get("by_kind", progress)
+    return {
+        kind: {name: value for name, value in counts.items() if isinstance(value, int)}
+        for kind, counts in by_kind.items()
+        if isinstance(counts, dict)
+    }
+
+
 def _require_db_path() -> Path:
     """Resolve the active SQLite database path or raise HTTP 503 if not initialized."""
     db_path = resolve_db_path(get_settings())
@@ -577,7 +592,7 @@ def list_review_items(
         progress = queue.progress()
     except NotImplementedError as exc:
         raise _not_available("F2.6", "Souki") from exc
-    return ReviewItemsResponse(items=items, progress=progress)
+    return ReviewItemsResponse(items=items, progress=_progress_counts(progress))
 
 
 # @feature F2.6  submit_review_decision - records accept, reject or edit decision

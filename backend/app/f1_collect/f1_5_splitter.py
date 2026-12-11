@@ -1,4 +1,3 @@
-
 """F1.5 Gazette splitter.
 
 Uses broad line-by-line heading detection while preserving the original
@@ -14,6 +13,9 @@ from dataclasses import dataclass
 from app.f1_collect.pdf_text import PageText
 
 
+# @feature F1.5  F1_5LegalEnactment - one enactment cut from a gazette issue
+# @tests   backend/tests/f1_collect/test_collection_pipeline.py
+# @demo    make demo F=F1.5
 @dataclass(frozen=True)
 class F1_5LegalEnactment:
     doc_id: str
@@ -214,6 +216,9 @@ def _build_line_stream(pages: list[PageText] | tuple[PageText, ...]):
     return lines
 
 
+# @feature F1.5  split_gazette_f1_5 - splits gazette pages into enactments for the pipeline
+# @tests   backend/tests/f1_collect/test_collection_pipeline.py
+# @demo    make demo F=F1.5
 def split_gazette_f1_5(
     pages: list[PageText] | tuple[PageText, ...],
     *,
@@ -292,9 +297,7 @@ def split_gazette_f1_5(
 
         number = boundary["number"]
         slug = (
-            number.replace("/", "-")
-            if number
-            else f"{boundary['type_code']}_{boundary_index + 1}"
+            number.replace("/", "-") if number else f"{boundary['type_code']}_{boundary_index + 1}"
         )
 
         enactments.append(
@@ -312,4 +315,3 @@ def split_gazette_f1_5(
         )
 
     return enactments
-

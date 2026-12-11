@@ -32,8 +32,12 @@ def _status(base: str) -> str:
 _QUEUE_CTE = f"""
 WITH queue AS (
     SELECT 'relation' AS kind, r.id AS item_id,
-           {_status("CASE r.status WHEN 'validated' THEN 'accepted' "
-                    "WHEN 'rejected' THEN 'rejected' ELSE 'open' END")} AS status,
+           {
+    _status(
+        "CASE r.status WHEN 'validated' THEN 'accepted' "
+        "WHEN 'rejected' THEN 'rejected' ELSE 'open' END"
+    )
+} AS status,
            ft.ref_key || ' ' || r.relation_type || ' '
                || COALESCE(tt.ref_key, tat.ref_key || '#' || ta.number, '?') AS summary,
            COALESCE(r.evidence_snippet, '') AS evidence,
@@ -71,7 +75,8 @@ WITH queue AS (
     UNION ALL
     SELECT 'boundary', b.legal_text_id,
            {_status("'open'")},
-           lt.ref_key || ': pp. ' || COALESCE(lt.page_start, '?') || '-' || COALESCE(lt.page_end, '?'),
+           lt.ref_key || ': pp. ' || COALESCE(lt.page_start, '?')
+               || '-' || COALESCE(lt.page_end, '?'),
            b.reason,
            lt.page_start, lt.source_document_id
     FROM boundary_flag b
@@ -81,7 +86,9 @@ WITH queue AS (
 """
 
 _COLUMNS = "kind, item_id, status, summary, evidence, source_page, source_document_id"
-_KIND_ORDER = "CASE kind WHEN 'relation' THEN 1 WHEN 'rule_card' THEN 2 WHEN 'concept_tag' THEN 3 ELSE 4 END"
+_KIND_ORDER = (
+    "CASE kind WHEN 'relation' THEN 1 WHEN 'rule_card' THEN 2 WHEN 'concept_tag' THEN 3 ELSE 4 END"
+)
 
 
 def _to_item(row: Any) -> ReviewItem:
@@ -219,8 +226,12 @@ def progress(conn: sqlite3.Connection) -> dict[str, Any]:
     def summarize(c: dict[str, int]) -> dict[str, Any]:
         total = sum(c.values())
         done = total - c["open"]
-        return {**c, "total": total, "done": done,
-                "percent_done": round(100.0 * done / total, 1) if total else 0.0}
+        return {
+            **c,
+            "total": total,
+            "done": done,
+            "percent_done": round(100.0 * done / total, 1) if total else 0.0,
+        }
 
     overall = {s: sum(counts[k][s] for k in KINDS) for s in STATUSES}
     return {**summarize(overall), "by_kind": {k: summarize(counts[k]) for k in KINDS}}
