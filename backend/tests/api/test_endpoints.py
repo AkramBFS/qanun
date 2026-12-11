@@ -6,7 +6,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_graph_service, get_review_queue, get_version_manager
+from app.api.deps import (
+    get_collection_pipeline,
+    get_graph_service,
+    get_review_queue,
+    get_version_manager,
+)
 from app.common.config import get_settings
 from app.common.db import connect
 from app.common.migrate import db_init
@@ -321,8 +326,24 @@ def test_graph_review_and_collect_501_bad_input_and_wired_overrides(
             == 404
         )
         assert tc.post("/api/collect/run", json={"unexpected": 1}).status_code == 422
+        c_ok = tc.post("/api/collect/run", json={"source": "JORADP", "dry_run": True})
+        assert c_ok.status_code == 200
+        assert c_ok.json()["status"] == "dry_run"
+        assert c_ok.json()["source"] == "JORADP"
+        assert c_ok.json()["documents_processed"] >= 1
+        assert (
+            tc.post("/api/collect/run", json={"source": "unknown-src", "dry_run": True}).status_code
+            == 400
+        )
+
+        class _StubCollector:
+            def run_api(self, *, source: str | None = None, dry_run: bool = True) -> dict:
+                raise NotImplementedError("stub")
+
+        app.dependency_overrides[get_collection_pipeline] = _StubCollector
         c_501 = tc.post("/api/collect/run", json={"source": "joradp", "dry_run": True})
         assert c_501.status_code == 501 and c_501.json()["detail"]["feature"] == "F1.5"
+        del app.dependency_overrides[get_collection_pipeline]
 
         class _FakeGraph:
             def export(self, *, ref_key: str | None = None, as_of: str | None = None) -> GraphData:

@@ -26,7 +26,9 @@ from app.common.repository import (
     rebuild_fts,
 )
 from app.f2_structure.manifest import Manifest, TextMeta, load_manifest
+from app.f2_structure.metadata import extract_document_metadata
 from app.f2_structure.models import DocumentSegmentation, SegmentationResult
+from app.f2_structure.validation import validate_articles
 
 
 # @feature F2.1  LoadError - base exception for document ingestion failures
@@ -410,10 +412,13 @@ def load_document(
     pdf_sha256: str,
     pdf_path: str,
     replace: bool = False,
+    run_validation: bool = False,
+    extract_metadata: bool = False,
 ) -> LoadReport:
     """Load a segmented document and its manifest into the database in one transaction.
 
-    Inputs: open connection, segmentation, manifest, PDF sha256 and path, replace flag.
+    Inputs: open connection, segmentation, manifest, PDF sha256/path, optional replace,
+        run_validation (F2.2/F2.6 checks), and extract_metadata (F2.3 header check) flags.
     Outputs: LoadReport with ids, inserted row counts per table, stubs and warnings.
     Example: report = load_document(conn, doc, manifest, pdf_sha256="...", pdf_path="...")
     """
@@ -422,6 +427,18 @@ def load_document(
     warnings: list[str] = []
     if "front" in manifest.texts and doc.front is None:
         warnings.append("Manifest contains 'front' text but document has no front unit")
+    if run_validation:
+        val_report = validate_articles(doc.main.articles)
+        if not val_report.is_valid:
+            warnings.extend(val_report.anomaly_flags or ["Article sequence validation warnings"])
+    if extract_metadata and doc.main.preamble:
+        lang = "ara" if manifest.document.language == "ar" else "fra"
+        meta = extract_document_metadata(doc.main.preamble.splitlines(), lang=lang)
+        main_num = manifest.texts["main"].number
+        if main_num and meta.number and meta.number != main_num:
+            warnings.append(
+                f"Extracted metadata number {meta.number!r} differs from manifest {main_num!r}"
+            )
 
     counts_before = _table_counts(conn)
     with conn:

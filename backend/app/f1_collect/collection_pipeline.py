@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from app.common.config import Settings, get_settings, resolve_db_path
+from app.common.db import connect
 from app.common.migrate import db_init
+from app.common.repository import insert_boundary_review
 from app.f1_collect.f1_5_splitter import (
     F1_5LegalEnactment as LegalEnactment,
 )
@@ -287,6 +291,97 @@ class CollectionPipeline:
 
         return report
 
+    # @feature F1.5  CollectionPipeline.run_api - executes collection run for REST API
+    # @tests   backend/tests/f1_collect/test_collection_pipeline.py
+    # @demo    make demo F=F1.5
+    def run_api(
+        self,
+        *,
+        source: str | None = None,
+        dry_run: bool = True,
+        issues: str = "1990:17,1991:68,1994:20,1996:43,1997:3",
+    ) -> dict[str, Any]:
+        """Run a safe dry-run plan or local raw-PDF scan for POST /api/collect/run.
+
+        Inputs: optional source filter (must match configured source name), dry_run toggle,
+            and default seed issue specification for dry-run planning.
+        Outputs: dict matching CollectRunResponse (status, source, documents_processed).
+        Example: pipeline.run_api(source="JORADP", dry_run=True)
+        """
+        configured_name = getattr(self.source_config, "name", "JORADP")
+        if source is not None and source.strip():
+            if source.strip().lower() != configured_name.lower():
+                raise ValueError(
+                    f"unknown collection source: {source!r}; expected {configured_name!r}"
+                )
+        if dry_run:
+            report = self.run(issues=issues, editions=("fr",), dry_run=True)
+            return {
+                "status": "dry_run",
+                "source": configured_name,
+                "documents_processed": len(report.issues),
+            }
+        processed = self._scan_local_pdfs()
+        return {
+            "status": "ok",
+            "source": configured_name,
+            "documents_processed": processed,
+        }
+
+    def _scan_local_pdfs(self) -> int:
+        """Probe, extract, split, and classify local PDFs in out_dir without network I/O."""
+        if not self.out_dir.is_dir():
+            return 0
+        pdfs = sorted(p for p in self.out_dir.glob("*.pdf") if p.is_file())
+        processed = 0
+        for pdf_path in pdfs:
+            probe = probe_pdf(pdf_path)
+            if not probe.ok or probe.extraction_method != "text_layer":
+                continue
+            lang = "ara" if pdf_path.name.upper().startswith("A") else "fra"
+            pages = extract_pages(pdf_path)
+            enactments = split_gazette(pages, lang=lang)
+            if not enactments:
+                self._flag_boundary(
+                    source_document_id=None,
+                    summary=f"No enactment headings found in {pdf_path.name}",
+                    evidence=pages[0].text[:240] if pages else "",
+                    page_start=pages[0].number if pages else None,
+                    page_end=pages[-1].number if pages else None,
+                )
+                continue
+            for enactment in enactments:
+                self.relevance_filter.classify(
+                    enactment.raw_text,
+                    title=enactment.title,
+                    doc_type=enactment.type_label,
+                )
+                processed += 1
+        return processed
+
+    def _flag_boundary(
+        self,
+        *,
+        source_document_id: int | None,
+        summary: str,
+        evidence: str,
+        page_start: int | None,
+        page_end: int | None,
+    ) -> None:
+        """Persist an E05/E06 ambiguous-boundary item into boundary_review when DB exists."""
+        if not self.db_path.is_file():
+            return
+        with closing(connect(self.db_path)) as conn:
+            with conn:
+                insert_boundary_review(
+                    conn,
+                    source_document_id=source_document_id,
+                    summary=summary,
+                    evidence_snippet=evidence,
+                    page_start=page_start,
+                    page_end=page_end,
+                )
+
     def _process_issue(
         self,
         *,
@@ -317,11 +412,27 @@ class CollectionPipeline:
             raise RuntimeError("No text could be extracted from the PDF.")
 
         enactments = split_gazette(pages, lang=lang)
+        if not enactments:
+            self._flag_boundary(
+                source_document_id=source_document_id,
+                summary=f"Unstructured gazette issue {pdf_path.name}: 0 enactments detected",
+                evidence=pages[0].text[:240],
+                page_start=pages[0].number,
+                page_end=pages[-1].number,
+            )
 
         issue_result.extraction_method = probe.extraction_method
         issue_result.enactments_count = len(enactments)
 
         for enactment in enactments:
+            if getattr(enactment, "type_code", None) == "unknown":
+                self._flag_boundary(
+                    source_document_id=source_document_id,
+                    summary=f"Ambiguous enactment boundary in {pdf_path.name} ({enactment.doc_id})",
+                    evidence=enactment.raw_text[:240],
+                    page_start=enactment.start_page,
+                    page_end=enactment.end_page,
+                )
             decision = self.relevance_filter.classify(
                 enactment.raw_text,
                 title=enactment.title,

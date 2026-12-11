@@ -14,6 +14,7 @@ from fastapi import Path as FastAPIPath
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import (
+    get_collection_pipeline,
     get_eval_runner,
     get_graph_service,
     get_pipeline,
@@ -69,6 +70,7 @@ from app.common.repository import (
 )
 from app.common.temporal import parse_iso_date
 from app.common.textutil import detect_personal_data
+from app.f1_collect.collection_pipeline import CollectionPipeline
 from app.f2_structure.review_queue import ReviewQueue
 from app.f3_versions.version_manager import VersionManager
 from app.f3_versions.word_diff import compute_word_diff
@@ -608,19 +610,27 @@ def submit_review_decision(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-# @feature F1.5  run_collection - triggers corpus collection pipeline (waiting for F1.5)
+# @feature F1.5  run_collection - triggers corpus collection and relevance filtering
 # @tests   backend/tests/api/test_endpoints.py
 # @demo    make demo F=F1.5
 @router.post("/collect/run", response_model=CollectRunResponse)
-def run_collection(body: CollectRunRequest) -> CollectRunResponse:
-    """Trigger automated JORADP collection and relevance filtering.
+def run_collection(
+    body: CollectRunRequest,
+    collector: Annotated[CollectionPipeline, Depends(get_collection_pipeline)],
+) -> CollectRunResponse:
+    """Trigger automated JORADP collection planning or local PDF relevance filtering.
 
-    Inputs: CollectRunRequest specifying optional source filter and dry_run toggle.
-    Outputs: CollectRunResponse, or 501 waiting for F1.5 (Souki) until implemented.
-    Example: POST /api/collect/run -> 501 waiting for F1.5
+    Inputs: CollectRunRequest (optional source filter, dry_run toggle) and CollectionPipeline.
+    Outputs: CollectRunResponse with status, source name, and processed document count.
+    Example: POST /api/collect/run {"source": "JORADP", "dry_run": true} -> 200 CollectRunResponse
     """
-    _ = body
-    raise _not_available("F1.5", "Souki")
+    try:
+        outcome = collector.run_api(source=body.source, dry_run=body.dry_run)
+    except NotImplementedError as exc:
+        raise _not_available("F1.5", "Souki") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return CollectRunResponse(**outcome)
 
 
 # @feature X2  get_corpus_stats - returns corpus inventory, index sizes and sources

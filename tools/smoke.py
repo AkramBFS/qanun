@@ -21,7 +21,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_501_PATHS = {"/api/collect/run"}
+EXPECTED_501_PATHS: set[str] = set()
 RAW_KEY_REGEX = re.compile(r"^[A-Za-z]+(\.[A-Za-z0-9_]+)+$")
 ALLOWED_DOTTED_LITERALS = {
     "robots.txt",
