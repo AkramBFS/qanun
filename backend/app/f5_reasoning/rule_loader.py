@@ -12,7 +12,11 @@ from pathlib import Path
 from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.models import DerivationStep, RuleCard, RuleTrace, Scalar
-from app.common.repository import resolve_article_ref
+from app.common.repository import (
+    fetch_latest_version_id_for_article,
+    resolve_article_ref,
+    upsert_rule_card,
+)
 from app.f5_reasoning.calculator import elapsed
 
 _CAP_RE = re.compile(r"annual_cap_days\s*=\s*(\d+(?:\.\d+)?)")
@@ -180,41 +184,25 @@ def load_rule_cards_manifest(
                 art_id = resolve_article_ref(conn, str(item["article_ref"]))
                 if art_id is None:
                     raise ValueError(f"article_ref not found in DB: {item['article_ref']!r}")
-                ver_row = conn.execute(
-                    "SELECT id FROM article_version WHERE article_id = ? "
-                    "ORDER BY (valid_to IS NULL) DESC, COALESCE(valid_from, '') DESC, id DESC "
-                    "LIMIT 1;",
-                    (art_id,),
-                ).fetchone()
-                if ver_row is None:
+                vid = fetch_latest_version_id_for_article(conn, art_id)
+                if vid is None:
                     raise ValueError(f"no article_version found for {item['article_ref']!r}")
-                vid = int(ver_row["id"])
                 name = str(item["name"])
-                is_val = 1 if name in approved else 0
+                is_val = name in approved
                 reviewer = validated_by.strip() if is_val and validated_by else None
                 conds_json = json.dumps(item["conditions"], ensure_ascii=False)
                 concl_json = json.dumps(item["conclusion"], ensure_ascii=False)
                 notes = str(item.get("notes") or "")
-
-                existing = conn.execute(
-                    "SELECT id FROM rule_card WHERE article_version_id = ? AND name = ?;",
-                    (vid, name),
-                ).fetchone()
-                if existing is not None:
-                    rid = int(existing["id"])
-                    conn.execute(
-                        "UPDATE rule_card SET conditions_json = ?, conclusion_json = ?, "
-                        "validated = ?, validated_by = ?, notes = ? WHERE id = ?;",
-                        (conds_json, concl_json, is_val, reviewer, notes, rid),
-                    )
-                else:
-                    cur = conn.execute(
-                        "INSERT INTO rule_card "
-                        "(article_version_id, name, conditions_json, conclusion_json, "
-                        "validated, validated_by, notes) VALUES (?, ?, ?, ?, ?, ?, ?);",
-                        (vid, name, conds_json, concl_json, is_val, reviewer, notes),
-                    )
-                    rid = int(cur.lastrowid or 0)
+                rid = upsert_rule_card(
+                    conn,
+                    article_version_id=vid,
+                    name=name,
+                    conditions_json=conds_json,
+                    conclusion_json=concl_json,
+                    validated=is_val,
+                    validated_by=reviewer,
+                    notes=notes,
+                )
                 loaded.append(
                     RuleCard(
                         id=rid,
@@ -222,7 +210,7 @@ def load_rule_cards_manifest(
                         name=name,
                         conditions=item["conditions"],
                         conclusion=item["conclusion"],
-                        validated=bool(is_val),
+                        validated=is_val,
                         notes=notes,
                     )
                 )

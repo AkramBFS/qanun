@@ -226,7 +226,7 @@ def test_constraint_ref_key_format(fresh_db: sqlite3.Connection) -> None:
 
 
 def test_constraint_text_relation_target(fresh_db: sqlite3.Connection) -> None:
-    """Verify text_relation with neither to_text_id nor to_article_id is rejected."""
+    """Verify proposed relation without target fails, while E07 unresolved relation succeeds."""
     fresh_db.execute(
         "INSERT INTO legal_text (id, ref_key, kind, norm_rank) VALUES (1, 'from-law', 'loi', 2);"
     )
@@ -234,6 +234,41 @@ def test_constraint_text_relation_target(fresh_db: sqlite3.Connection) -> None:
         fresh_db.execute(
             "INSERT INTO text_relation (id, from_text_id, relation_type) VALUES (1, 1, 'modifies');"
         )
+    fresh_db.execute(
+        "INSERT INTO text_relation (id, from_text_id, relation_type, status, evidence_snippet) "
+        "VALUES (2, 1, 'modifies', 'unresolved', 'Unresolved amending citation');"
+    )
+    assert (
+        fresh_db.execute("SELECT status FROM text_relation WHERE id = 2;").fetchone()["status"]
+        == "unresolved"
+    )
+
+
+def test_migration_0004_columns_and_boundary_review(fresh_db: sqlite3.Connection) -> None:
+    """Verify migration 0004 adds publication_date, language, parallel_of_id, jo_number."""
+    fresh_db.execute("INSERT INTO source (id, name) VALUES (1, 'JORADP');")
+    fresh_db.execute(
+        "INSERT INTO source_document (id, source_id, kind, sha256, extraction_method, "
+        "publication_date) VALUES (1, 1, 'jo_issue', 'sha_pub', 'text_layer', '1990-04-25');"
+    )
+    fresh_db.execute(
+        "INSERT INTO legal_text (id, ref_key, source_document_id, kind, norm_rank, "
+        "language, jo_number) VALUES (1, 'loi-fr', 1, 'loi', 2, 'fr', '17');"
+    )
+    fresh_db.execute(
+        "INSERT INTO legal_text (id, ref_key, source_document_id, kind, norm_rank, "
+        "language, parallel_of_id, jo_number) VALUES (2, 'loi-ar', 1, 'loi', 2, 'ar', 1, '17');"
+    )
+    fresh_db.execute(
+        "INSERT INTO boundary_review (source_document_id, legal_text_id, page_start, page_end, "
+        "summary, evidence_snippet) VALUES (1, 1, 2, 3, 'Split check', 'Heading ambiguous');"
+    )
+    fresh_db.execute(
+        "INSERT INTO review_decision (kind, item_id, decision, reviewer) "
+        "VALUES ('boundary', 1, 'accept', 'akram');"
+    )
+    fresh_db.commit()
+    assert fresh_db.execute("SELECT COUNT(*) FROM boundary_review;").fetchone()[0] == 1
 
 
 def test_constraint_article_version_dates(fresh_db: sqlite3.Connection) -> None:

@@ -29,3 +29,16 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.execute("PRAGMA journal_mode = WAL;")
     return conn
+
+
+# @feature X2  begin_immediate - starts an immediate SQLite write transaction
+# @tests   backend/tests/test_db.py
+# @demo    make demo F=X2
+def begin_immediate(conn: sqlite3.Connection) -> None:
+    """Acquire an immediate SQLite write lock to start an atomic transaction.
+
+    Inputs: open sqlite3.Connection instance.
+    Outputs: None.
+    Example: begin_immediate(conn)
+    """
+    conn.execute("BEGIN IMMEDIATE;")

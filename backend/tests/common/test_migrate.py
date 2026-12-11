@@ -35,6 +35,7 @@ EXPECTED_SCHEMA_TABLES = {
     "llm_cache",
     "llm_call_log",
     "review_decision",
+    "boundary_review",
     "fts_article",
     "schema_migrations",
 }
@@ -48,6 +49,7 @@ def test_fresh_db_init_and_idempotency(tmp_path: Path) -> None:
         "0001_initial.sql",
         "0002_llm_call_log.sql",
         "0003_review_queue.sql",
+        "0004_schema_completion.sql",
     ]
 
     applied_second = db_init(db_file)
@@ -55,7 +57,7 @@ def test_fresh_db_init_and_idempotency(tmp_path: Path) -> None:
 
     conn = connect(db_file)
     try:
-        assert current_version(conn) == "0003"
+        assert current_version(conn) == "0004"
     finally:
         conn.close()
 
@@ -185,10 +187,14 @@ def test_upgrade_from_0001_to_0002_keeps_data(tmp_path: Path) -> None:
     finally:
         conn.close()
 
-    assert db_init(db_file) == ["0002_llm_call_log.sql", "0003_review_queue.sql"]
+    assert db_init(db_file) == [
+        "0002_llm_call_log.sql",
+        "0003_review_queue.sql",
+        "0004_schema_completion.sql",
+    ]
     conn = connect(db_file)
     try:
-        assert current_version(conn) == "0003"
+        assert current_version(conn) == "0004"
         row = conn.execute("SELECT id, name FROM source;").fetchall()
         assert [(r["id"], r["name"]) for r in row] == [(1, "FAKE_SOURCE")]
         assert conn.execute("SELECT COUNT(*) FROM llm_call_log;").fetchone()[0] == 0

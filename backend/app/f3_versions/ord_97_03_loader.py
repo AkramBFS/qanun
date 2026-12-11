@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from app.common.db import connect
+from app.common.db import begin_immediate, connect
 from app.common.repository import (
     delete_article_embedding_for_version,
     fetch_article_versions,
@@ -227,7 +227,7 @@ def load_ordonnance_97_03(db_path: Path, manifest_path: Path) -> LoadOrd9703Repo
     """
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     with closing(connect(db_path)) as conn:
-        conn.execute("BEGIN IMMEDIATE;")
+        begin_immediate(conn)
         try:
             src_doc_id = _ensure_source_document(conn, manifest["source_document"])
             ord_id = _hydrate_ord_text(conn, manifest, src_doc_id)

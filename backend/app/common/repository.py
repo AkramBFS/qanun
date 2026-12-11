@@ -35,6 +35,8 @@ ALLOWED_TABLES = frozenset(
         "qa_result",
         "llm_cache",
         "llm_call_log",
+        "review_decision",
+        "boundary_review",
         "fts_article",
         "schema_migrations",
     }
@@ -135,6 +137,7 @@ def insert_source_document(
     page_count: int | None,
     jo_year: int | None = None,
     jo_number: str | None = None,
+    publication_date: str | None = None,
 ) -> int:
     """Insert a source document file record into source_document.
 
@@ -151,6 +154,7 @@ def insert_source_document(
         page_count: Number of pages in source document.
         jo_year: Optional gazette year.
         jo_number: Optional gazette issue number.
+        publication_date: Optional ISO publication date (YYYY-MM-DD).
 
     Outputs:
         Integer primary key id of the created document row.
@@ -158,10 +162,11 @@ def insert_source_document(
     Example:
         >>> doc_id = insert_source_document(conn, source_id=1, kind="other", ...)
     """
+    _validate_date(publication_date, "publication_date")
     cur = conn.execute(
         "INSERT INTO source_document (source_id, kind, title, jo_year, jo_number, "
-        "language, url, local_path, sha256, extraction_method, page_count) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+        "language, url, local_path, sha256, extraction_method, page_count, publication_date) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
         (
             source_id,
             kind,
@@ -174,6 +179,7 @@ def insert_source_document(
             sha256,
             extraction_method,
             page_count,
+            publication_date,
         ),
     )
     return int(cur.lastrowid)
@@ -261,6 +267,9 @@ def insert_legal_text(
     notes: str | None = None,
     page_start: int | None = None,
     page_end: int | None = None,
+    language: str = "fr",
+    parallel_of_id: int | None = None,
+    jo_number: str | None = None,
 ) -> int:
     """Insert a legal text record into legal_text.
 
@@ -281,6 +290,9 @@ def insert_legal_text(
         notes: Editorial notes.
         page_start: First page number in source document.
         page_end: Last page number in source document.
+        language: Text language ('fr' or 'ar').
+        parallel_of_id: Optional foreign key to parallel-language legal_text.
+        jo_number: Optional JORADP issue number string for same-day tie-breaking.
 
     Outputs:
         Integer primary key id of created legal_text.
@@ -295,8 +307,9 @@ def insert_legal_text(
     cur = conn.execute(
         "INSERT INTO legal_text (ref_key, source_document_id, kind, number, "
         "date_signed, title, norm_rank, is_consolidated, snapshot_not_before, "
-        "is_stub, preamble, closing, notes, page_start, page_end) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+        "is_stub, preamble, closing, notes, page_start, page_end, "
+        "language, parallel_of_id, jo_number) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
         (
             ref_key,
             source_document_id,
@@ -313,6 +326,9 @@ def insert_legal_text(
             notes,
             page_start,
             page_end,
+            language,
+            parallel_of_id,
+            jo_number,
         ),
     )
     return int(cur.lastrowid)
@@ -1325,11 +1341,15 @@ _VIEW_SELECT_SQL = (
     "av.is_abrogated_marker, a.unit_id, a.number, a.abrogated_on, lt.ref_key, lt.norm_rank, "
     "lt.is_interpretation, lt.kind AS text_kind, lt.is_consolidated, "
     "lt.snapshot_not_before, lt.source_document_id, "
-    "COALESCE(sd.language, 'fr') AS language "
+    "COALESCE(sd.language, lt.language, 'fr') AS language, "
+    "COALESCE(lt_par.ref_key, "
+    "(SELECT rev.ref_key FROM legal_text rev WHERE rev.parallel_of_id = lt.id LIMIT 1)"
+    ") AS parallel_ref_key "
     "FROM article_version av "
     "JOIN article a ON av.article_id = a.id "
     "JOIN legal_text lt ON a.legal_text_id = lt.id "
     "LEFT JOIN source_document sd ON lt.source_document_id = sd.id "
+    "LEFT JOIN legal_text lt_par ON lt_par.id = lt.parallel_of_id "
 )
 
 
@@ -1355,6 +1375,8 @@ def _row_to_version_view(row: sqlite3.Row, heading_path: list[str]) -> ArticleVe
     """Convert a joined version SQL row and heading path into ArticleVersionView."""
     ref_key = str(row["ref_key"])
     number = str(row["number"])
+    par_key = row["parallel_ref_key"] if "parallel_ref_key" in row.keys() else None
+    par_ref = format_article_ref(str(par_key), number) if par_key is not None else None
     return ArticleVersionView(
         version_id=int(row["version_id"]),
         article_id=int(row["article_id"]),
@@ -1378,7 +1400,7 @@ def _row_to_version_view(row: sqlite3.Row, heading_path: list[str]) -> ArticleVe
         snapshot_not_before=row["snapshot_not_before"],
         abrogated_on=row["abrogated_on"],
         source_document_id=row["source_document_id"],
-        parallel_ref=None,
+        parallel_ref=par_ref,
     )
 
 
@@ -1431,7 +1453,7 @@ def list_version_ids(
     clauses: list[str] = []
     params: list[Any] = []
     for col, values, name in (
-        ("COALESCE(sd.language, 'fr')", languages, "languages"),
+        ("COALESCE(sd.language, lt.language, 'fr')", languages, "languages"),
         ("lt.ref_key", ref_keys, "ref_keys"),
     ):
         if values is not None:
@@ -1529,10 +1551,10 @@ def list_version_keys(
         if not seq:
             raise ValueError("languages filter must not be empty; use None for no filter")
         ph = ",".join("?" for _ in seq)
-        where, params = f" WHERE COALESCE(sd.language, 'fr') IN ({ph})", seq
+        where, params = f" WHERE COALESCE(sd.language, lt.language, 'fr') IN ({ph})", seq
     sql = (
         "SELECT av.id AS version_id, lt.ref_key, a.number, "
-        "COALESCE(sd.language, 'fr') AS language, av.content_hash "
+        "COALESCE(sd.language, lt.language, 'fr') AS language, av.content_hash "
         "FROM article_version av JOIN article a ON av.article_id = a.id "
         "JOIN legal_text lt ON a.legal_text_id = lt.id "
         "LEFT JOIN source_document sd ON lt.source_document_id = sd.id"
@@ -1722,11 +1744,11 @@ def save_qa_tests(
     if replace:
         conn.execute("DELETE FROM qa_test;")
     sql = (
-        "INSERT INTO qa_test (external_id, question, level, split, expected_answer, "
+        "INSERT INTO qa_test (external_id, question, language, level, split, expected_answer, "
         "expected_article_refs_json, as_of_date, should_refuse, annotated_by, notes) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(external_id) DO UPDATE SET "
-        "question=excluded.question, level=excluded.level, split=excluded.split, "
-        "expected_answer=excluded.expected_answer, "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(external_id) DO UPDATE SET "
+        "question=excluded.question, language=excluded.language, level=excluded.level, "
+        "split=excluded.split, expected_answer=excluded.expected_answer, "
         "expected_article_refs_json=excluded.expected_article_refs_json, "
         "as_of_date=excluded.as_of_date, should_refuse=excluded.should_refuse, "
         "annotated_by=excluded.annotated_by, notes=excluded.notes;"
@@ -1735,6 +1757,7 @@ def save_qa_tests(
         (
             q.external_id,
             q.question,
+            q.language if q.language in ("fr", "ar") else "fr",
             q.level,
             q.split,
             q.expected_answer,
@@ -1756,6 +1779,14 @@ def _validate_eval_split(split: str | None) -> None:
         raise ValueError(f"Invalid split {split!r}; expected None, 'dev', or 'heldout'")
 
 
+def _resolved_qa_language(stored: str | None, question: str) -> str:
+    """Resolve question language using stored 'ar' or offline multilingual detection."""
+    if stored == "ar":
+        return "ar"
+    inferred = detect_language_offline(question)
+    return inferred if inferred != "fr" else (stored or "fr")
+
+
 # @feature X2  list_qa_tests - lists benchmark questions from qa_test by split
 # @tests   backend/tests/common/test_repository.py
 # @demo    make demo F=X2
@@ -1763,14 +1794,14 @@ def list_qa_tests(conn: sqlite3.Connection, *, split: str | None = None) -> list
     """Return EvalQuestion rows from qa_test ordered by external_id.
 
     Inputs: open SQLite connection and optional split filter ('dev' or 'heldout').
-    Outputs: list of EvalQuestion models with language inferred via detect_language_offline.
+    Outputs: list of EvalQuestion models with language from qa_test or offline detection.
     Example: list_qa_tests(conn, split='dev')
     """
     _validate_eval_split(split)
     where = " WHERE split = ?" if split is not None else ""
     params: tuple[Any, ...] = (split,) if split is not None else ()
     sql = (
-        "SELECT external_id, question, level, split, expected_answer, "
+        "SELECT external_id, question, language, level, split, expected_answer, "
         "expected_article_refs_json, as_of_date, should_refuse, annotated_by, notes "
         f"FROM qa_test{where} ORDER BY external_id ASC;"
     )
@@ -1779,7 +1810,7 @@ def list_qa_tests(conn: sqlite3.Connection, *, split: str | None = None) -> list
         EvalQuestion(
             external_id=str(row["external_id"]),
             question=str(row["question"]),
-            language=detect_language_offline(str(row["question"])),
+            language=_resolved_qa_language(row["language"], str(row["question"])),
             level=row["level"],
             split=row["split"],
             expected_answer=row["expected_answer"],
@@ -2120,11 +2151,11 @@ def fetch_corpus_stats(conn: sqlite3.Connection) -> dict[str, Any]:
         fts_rows = 0
     emb_models = {m: t for m, t, _ in count_embeddings_by_model(conn)}
     lang_sql = (
-        "SELECT COALESCE(sd.language, 'fr'), COUNT(*) FROM article_version av "
+        "SELECT COALESCE(sd.language, lt.language, 'fr'), COUNT(*) FROM article_version av "
         "JOIN article a ON a.id = av.article_id "
         "JOIN legal_text lt ON lt.id = a.legal_text_id "
         "LEFT JOIN source_document sd ON sd.id = lt.source_document_id "
-        "GROUP BY COALESCE(sd.language, 'fr');"
+        "GROUP BY COALESCE(sd.language, lt.language, 'fr');"
     )
     return {
         "sources": count_rows(conn, "source"),
@@ -2154,7 +2185,7 @@ def list_corpus_languages(conn: sqlite3.Connection) -> set[str]:
     Example: list_corpus_languages(conn) -> {'fr'}
     """
     rows = conn.execute(
-        "SELECT DISTINCT COALESCE(sd.language, 'fr') FROM article_version av "
+        "SELECT DISTINCT COALESCE(sd.language, lt.language, 'fr') FROM article_version av "
         "JOIN article a ON a.id = av.article_id "
         "JOIN legal_text lt ON lt.id = a.legal_text_id "
         "LEFT JOIN source_document sd ON sd.id = lt.source_document_id;"
@@ -2246,7 +2277,8 @@ def list_legal_texts(
     sql = (
         "SELECT lt.id, lt.ref_key, lt.kind, lt.number, lt.date_signed, lt.title, "
         "lt.norm_rank, lt.is_interpretation, lt.is_consolidated, lt.is_stub, "
-        "lt.source_document_id, COALESCE(sd.language, 'fr') AS language, sd.jo_year, sd.jo_number, "
+        "lt.source_document_id, COALESCE(sd.language, lt.language, 'fr') AS language, "
+        "sd.jo_year, COALESCE(lt.jo_number, sd.jo_number) AS jo_number, "
         "(SELECT COUNT(*) FROM article a WHERE a.legal_text_id = lt.id) AS article_count "
         "FROM legal_text lt LEFT JOIN source_document sd ON sd.id = lt.source_document_id"
         f"{where} ORDER BY lt.norm_rank ASC, lt.date_signed DESC, lt.id ASC LIMIT ? OFFSET ?;"
@@ -2263,7 +2295,7 @@ def _legal_text_filters(*, kind: str | None, language: str | None) -> tuple[list
         clauses.append("lt.kind = ?")
         params.append(kind)
     if language is not None:
-        clauses.append("COALESCE(sd.language, 'fr') = ?")
+        clauses.append("COALESCE(sd.language, lt.language, 'fr') = ?")
         params.append(language)
     return clauses, params
 
@@ -2303,7 +2335,8 @@ def fetch_legal_text_by_ref(conn: sqlite3.Connection, ref_key: str) -> dict[str,
     """
     _validate_ref_key(ref_key)
     row = conn.execute(
-        "SELECT lt.*, COALESCE(sd.language, 'fr') AS language, sd.jo_year, sd.jo_number, "
+        "SELECT lt.*, COALESCE(sd.language, lt.language, 'fr') AS language, "
+        "sd.jo_year, COALESCE(lt.jo_number, sd.jo_number) AS jo_number, "
         "sd.url AS source_url, sd.sha256, sd.extraction_method, sd.page_count, "
         "sd.title AS source_document_title "
         "FROM legal_text lt LEFT JOIN source_document sd ON sd.id = lt.source_document_id "
@@ -2357,7 +2390,7 @@ def list_articles_for_text(conn: sqlite3.Connection, legal_text_id: int) -> list
     """
     rows = conn.execute(
         "SELECT a.id, lt.ref_key, a.number, a.unit_id, a.abrogated_on, a.abrogated_by_text_id, "
-        "COALESCE(sd.language, 'fr') AS language, "
+        "COALESCE(sd.language, lt.language, 'fr') AS language, "
         "(SELECT COUNT(*) FROM article_version avc WHERE avc.article_id = a.id) AS version_count "
         "FROM article a JOIN legal_text lt ON lt.id = a.legal_text_id "
         "LEFT JOIN source_document sd ON sd.id = lt.source_document_id "
@@ -2599,3 +2632,569 @@ def replace_article_concepts(
             "VALUES (?, ?, ?, 0);",
             (article_id, cid, source),
         )
+
+
+# @feature X2  query_fts_candidates - runs FTS5 BM25 search returning (version_id, score) pairs
+# @tests   backend/tests/f4_retrieval/test_bm25.py
+# @demo    make demo F=F4.1
+def query_fts_candidates(
+    conn: sqlite3.Connection,
+    match_expr: str,
+    *,
+    body_weight: float = 1.0,
+    headings_weight: float = 0.5,
+    limit: int = 1000,
+) -> list[tuple[int, float]]:
+    """Run SQLite FTS5 BM25 search and return (version_id, positive_score) pairs.
+
+    Inputs: connection, safe FTS5 MATCH expression, column weights, max row limit.
+    Outputs: list of (version_id, score) sorted highest-score-first with id tie-break.
+    Example: query_fts_candidates(conn, '"conge" OR "annuel"', limit=50)
+    """
+    rows = conn.execute(
+        "SELECT rowid, bm25(fts_article, ?, ?) AS score "
+        "FROM fts_article WHERE fts_article MATCH ? "
+        "ORDER BY score ASC, rowid ASC LIMIT ?;",
+        (body_weight, headings_weight, match_expr, limit),
+    ).fetchall()
+    return [
+        (int(row["rowid"]), 0.0 if row["score"] == 0.0 else -float(row["score"])) for row in rows
+    ]
+
+
+# @feature X2  fetch_article_ids_by_ref - returns (article_id, legal_text_id) for ref_key+number
+# @tests   backend/tests/f4_retrieval/test_graph.py
+# @demo    make demo F=F4.5
+def fetch_article_ids_by_ref(
+    conn: sqlite3.Connection, ref_key: str, number: str
+) -> tuple[int, int] | None:
+    """Resolve (ref_key, article number) to (article_id, legal_text_id) or None.
+
+    Inputs: open connection, legal_text ref_key, article number string.
+    Outputs: (article_id, legal_text_id) tuple or None if not found.
+    Example: fetch_article_ids_by_ref(conn, "loi-90-11", "41")
+    """
+    row = conn.execute(
+        "SELECT a.id, a.legal_text_id FROM article a "
+        "JOIN legal_text lt ON lt.id = a.legal_text_id "
+        "WHERE lt.ref_key = ? AND a.number = ?;",
+        (ref_key, number),
+    ).fetchone()
+    if row is None:
+        return None
+    return int(row["id"]), int(row["legal_text_id"])
+
+
+# @feature X2  fetch_relations_touching_article - fetches incoming/outgoing relations for article
+# @tests   backend/tests/f4_retrieval/test_graph.py
+# @demo    make demo F=F4.5
+def fetch_relations_touching_article(
+    conn: sqlite3.Connection, article_id: int, legal_text_id: int
+) -> list[TextRelationView]:
+    """Fetch all text_relation rows touching article_id or its parent legal_text_id.
+
+    Inputs: open connection, article_id, legal_text_id.
+    Outputs: list of TextRelationView ordered by relation id.
+    Example: fetch_relations_touching_article(conn, 1, 2)
+    """
+    sql = (
+        "SELECT tr.id, lt_from.ref_key AS from_ref_key, "
+        "COALESCE(lt_to.ref_key, lt_art.ref_key) AS to_ref_key, "
+        "lt_art.ref_key AS to_art_ref_key, a_to.number AS to_art_number, "
+        "tr.relation_type, tr.effective_date, tr.status, tr.evidence_snippet "
+        "FROM text_relation tr "
+        "JOIN legal_text lt_from ON lt_from.id = tr.from_text_id "
+        "LEFT JOIN legal_text lt_to ON lt_to.id = tr.to_text_id "
+        "LEFT JOIN article a_to ON a_to.id = tr.to_article_id "
+        "LEFT JOIN legal_text lt_art ON lt_art.id = a_to.legal_text_id "
+        "WHERE tr.to_article_id = ? "
+        "OR (tr.to_article_id IS NULL AND tr.to_text_id = ?) "
+        "OR tr.from_text_id = ? "
+        "ORDER BY tr.id ASC;"
+    )
+    rows = conn.execute(sql, (article_id, legal_text_id, legal_text_id)).fetchall()
+    return _relation_rows_to_views(rows)
+
+
+# @feature X2  fetch_graph_expansion_candidates - fetches active article versions for a text
+# @tests   backend/tests/f4_retrieval/test_graph.py
+# @demo    make demo F=F4.5
+def fetch_graph_expansion_candidates(
+    conn: sqlite3.Connection,
+    ref_key: str,
+    *,
+    as_of: str | None = None,
+    limit: int = 2,
+) -> list[dict[str, Any]]:
+    """Fetch top candidate article versions belonging to ref_key for graph expansion.
+
+    Inputs: connection, candidate legal_text ref_key, optional ISO as_of date, limit.
+    Outputs: list of dicts with version_id, ref_key, number, language, content.
+    Example: fetch_graph_expansion_candidates(conn, "ordonnance-97-03", as_of="2025-01-01")
+    """
+    text_id = find_legal_text_id(conn, ref_key)
+    if text_id is None:
+        return []
+    sql = (
+        "SELECT av.id AS version_id, lt.ref_key, a.number, "
+        "COALESCE(sd.language, lt.language, 'fr') AS language, "
+        "av.content, av.valid_from, av.valid_to "
+        "FROM article_version av "
+        "JOIN article a ON a.id = av.article_id "
+        "JOIN legal_text lt ON lt.id = a.legal_text_id "
+        "LEFT JOIN source_document sd ON sd.id = lt.source_document_id "
+        "WHERE a.legal_text_id = ? "
+    )
+    params: list[Any] = [text_id]
+    if as_of:
+        sql += "AND (av.valid_from IS NULL OR av.valid_from <= ?) "
+        sql += "AND (av.valid_to IS NULL OR av.valid_to >= ?) "
+        params.extend([as_of, as_of])
+    sql += "ORDER BY a.order_idx ASC, av.id ASC LIMIT ?;"
+    params.append(limit)
+    return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+# @feature X2  fetch_norm_rank_by_ref_key - returns (norm_rank, kind) for a legal text
+# @tests   backend/tests/f4_retrieval/test_graph.py
+# @demo    make demo F=F4.5
+def fetch_norm_rank_by_ref_key(conn: sqlite3.Connection, ref_key: str) -> tuple[int, str] | None:
+    """Look up (norm_rank, kind) for ref_key from legal_text, or None if absent.
+
+    Inputs: open connection and legal_text ref_key string.
+    Outputs: (norm_rank, kind) tuple or None.
+    Example: fetch_norm_rank_by_ref_key(conn, "loi-90-11") -> (2, "loi")
+    """
+    row = conn.execute(
+        "SELECT norm_rank, kind FROM legal_text WHERE ref_key = ?;",
+        (ref_key,),
+    ).fetchone()
+    if row is None:
+        return None
+    return int(row["norm_rank"]), str(row["kind"])
+
+
+# @feature X2  fetch_graph_export_edges - fetches non-rejected text_relation edges for graph
+# @tests   backend/tests/f4_retrieval/test_graph.py
+# @demo    make demo F=F4.5
+def fetch_graph_export_edges(
+    conn: sqlite3.Connection, *, as_of: str | None = None
+) -> list[dict[str, Any]]:
+    """Fetch non-rejected legal relations for graph and triple export.
+
+    Inputs: open connection and optional ISO date as_of upper bound.
+    Outputs: list of edge dicts with from_ref_key, to_ref_key, relation_type, etc.
+    Example: fetch_graph_export_edges(conn, as_of="2025-01-01")
+    """
+    sql = (
+        "SELECT tr.id, lt_from.ref_key AS from_ref_key, "
+        "COALESCE(lt_to.ref_key, lt_art.ref_key) AS to_ref_key, "
+        "tr.relation_type, tr.effective_date, tr.status, tr.evidence_snippet "
+        "FROM text_relation tr "
+        "JOIN legal_text lt_from ON lt_from.id = tr.from_text_id "
+        "LEFT JOIN legal_text lt_to ON lt_to.id = tr.to_text_id "
+        "LEFT JOIN article a_to ON a_to.id = tr.to_article_id "
+        "LEFT JOIN legal_text lt_art ON lt_art.id = a_to.legal_text_id "
+        "WHERE tr.status != 'rejected' "
+    )
+    params: list[Any] = []
+    if as_of:
+        sql += "AND (tr.effective_date IS NULL OR tr.effective_date <= ?) "
+        params.append(as_of)
+    sql += "ORDER BY tr.id ASC;"
+    return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+# @feature X2  fetch_graph_export_nodes - fetches legal_text node metadata for graph export
+# @tests   backend/tests/f4_retrieval/test_graph.py
+# @demo    make demo F=F4.5
+def fetch_graph_export_nodes(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Fetch legal_text node attributes ordered by ref_key for GraphService.export.
+
+    Inputs: open SQLite connection.
+    Outputs: list of dicts with ref_key, title, kind, norm_rank, is_stub.
+    Example: fetch_graph_export_nodes(conn)
+    """
+    rows = conn.execute(
+        "SELECT ref_key, title, kind, norm_rank, is_stub FROM legal_text ORDER BY ref_key ASC;"
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+# @feature X2  fetch_rule_cards_for_versions - loads rule_card rows linked to version ids
+# @tests   backend/tests/f5_reasoning/test_rule_engine.py
+# @demo    make demo F=F5.4
+def fetch_rule_cards_for_versions(
+    conn: sqlite3.Connection,
+    article_version_ids: Sequence[int],
+    *,
+    validated_only: bool = True,
+) -> list[dict[str, Any]]:
+    """Fetch rule_card rows linked to article_version_ids ordered by rule_card.id.
+
+    Inputs: connection, version id sequence, validated_only boolean filter.
+    Outputs: list of rule_card row dicts (empty if rule_card table is absent).
+    Example: fetch_rule_cards_for_versions(conn, [1, 2], validated_only=True)
+    """
+    if not article_version_ids:
+        return []
+    exists = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='rule_card';"
+    ).fetchone()
+    if exists is None:
+        return []
+    placeholders = ",".join("?" for _ in article_version_ids)
+    sql = (
+        "SELECT id, article_version_id, name, conditions_json, conclusion_json, "
+        f"validated, notes FROM rule_card WHERE article_version_id IN ({placeholders})"
+    )
+    if validated_only:
+        sql += " AND validated = 1"
+    sql += " ORDER BY id ASC;"
+    rows = conn.execute(sql, list(article_version_ids)).fetchall()
+    return [dict(r) for r in rows]
+
+
+# @feature X2  fetch_latest_version_id_for_article - returns current version id for an article
+# @tests   backend/tests/f5_reasoning/test_rule_loader.py
+# @demo    make demo F=F5.4
+def fetch_latest_version_id_for_article(conn: sqlite3.Connection, article_id: int) -> int | None:
+    """Return the latest (preferring in-force) article_version.id for article_id.
+
+    Inputs: open connection and article primary key id.
+    Outputs: integer version id or None if no versions exist.
+    Example: fetch_latest_version_id_for_article(conn, 42)
+    """
+    row = conn.execute(
+        "SELECT id FROM article_version WHERE article_id = ? "
+        "ORDER BY (valid_to IS NULL) DESC, COALESCE(valid_from, '') DESC, id DESC LIMIT 1;",
+        (article_id,),
+    ).fetchone()
+    return int(row["id"]) if row is not None else None
+
+
+# @feature X2  upsert_rule_card - inserts or updates a rule_card row by (version_id, name)
+# @tests   backend/tests/f5_reasoning/test_rule_loader.py
+# @demo    make demo F=F5.4
+def upsert_rule_card(
+    conn: sqlite3.Connection,
+    *,
+    article_version_id: int,
+    name: str,
+    conditions_json: str,
+    conclusion_json: str,
+    validated: bool,
+    validated_by: str | None,
+    notes: str,
+    preserve_existing_validation: bool = False,
+) -> int:
+    """Upsert a rule_card keyed by (article_version_id, name) and return its primary key.
+
+    Inputs: connection, version id, rule name, JSON payloads, validation metadata, notes.
+    Outputs: integer rule_card.id. Caller commits.
+    Example: upsert_rule_card(conn, article_version_id=1, name="r", ...)
+    """
+    existing = conn.execute(
+        "SELECT id, validated, validated_by FROM rule_card "
+        "WHERE article_version_id = ? AND name = ?;",
+        (article_version_id, name),
+    ).fetchone()
+    is_val = 1 if validated else 0
+    if existing is not None:
+        rid = int(existing["id"])
+        if preserve_existing_validation and int(existing["validated"]) == 1 and not validated:
+            is_val = 1
+            validated_by = existing["validated_by"]
+        conn.execute(
+            "UPDATE rule_card SET conditions_json = ?, conclusion_json = ?, "
+            "validated = ?, validated_by = ?, "
+            "validated_at = CASE WHEN ? = 1 THEN COALESCE(validated_at, datetime('now')) "
+            "ELSE NULL END, notes = ? WHERE id = ?;",
+            (conditions_json, conclusion_json, is_val, validated_by, is_val, notes, rid),
+        )
+        return rid
+    cur = conn.execute(
+        "INSERT INTO rule_card "
+        "(article_version_id, name, conditions_json, conclusion_json, "
+        "validated, validated_by, validated_at, notes) "
+        "VALUES (?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') ELSE NULL END, ?);",
+        (
+            article_version_id,
+            name,
+            conditions_json,
+            conclusion_json,
+            is_val,
+            validated_by,
+            is_val,
+            notes,
+        ),
+    )
+    return int(cur.lastrowid or 0)
+
+
+# @feature X2  fetch_text_publication_date - returns source publication date for a legal text
+# @tests   backend/tests/f3_versions/test_apply_relation.py
+# @demo    make demo F=F3.2
+def fetch_text_publication_date(conn: sqlite3.Connection, legal_text_id: int) -> str | None:
+    """Return source_document.publication_date linked to legal_text_id, or None.
+
+    Inputs: open SQLite connection and legal_text primary key id.
+    Outputs: ISO YYYY-MM-DD publication date string or None.
+    Example: fetch_text_publication_date(conn, 2)
+    """
+    row = conn.execute(
+        "SELECT sd.publication_date FROM legal_text lt "
+        "LEFT JOIN source_document sd ON sd.id = lt.source_document_id "
+        "WHERE lt.id = ?;",
+        (legal_text_id,),
+    ).fetchone()
+    if row is None or row["publication_date"] is None:
+        return None
+    return str(row["publication_date"])
+
+
+# @feature X2  fetch_text_jo_number - returns JO issue number for deterministic same-day order
+# @tests   backend/tests/f3_versions/test_apply_relation.py
+# @demo    make demo F=F3.2
+def fetch_text_jo_number(conn: sqlite3.Connection, legal_text_id: int) -> str | None:
+    """Return legal_text.jo_number (falling back to source_document.jo_number) or None.
+
+    Inputs: open SQLite connection and legal_text primary key id.
+    Outputs: JO issue number string or None.
+    Example: fetch_text_jo_number(conn, 3)
+    """
+    row = conn.execute(
+        "SELECT COALESCE(lt.jo_number, sd.jo_number) AS jo_number FROM legal_text lt "
+        "LEFT JOIN source_document sd ON sd.id = lt.source_document_id "
+        "WHERE lt.id = ?;",
+        (legal_text_id,),
+    ).fetchone()
+    if row is None or row["jo_number"] is None:
+        return None
+    return str(row["jo_number"])
+
+
+# @feature X2  insert_boundary_review - inserts a boundary review queue record (E05, E06, F2.6)
+# @tests   backend/tests/f2_structure/test_review_queue.py
+# @demo    make demo F=F2.6
+def insert_boundary_review(
+    conn: sqlite3.Connection,
+    *,
+    summary: str,
+    evidence_snippet: str = "",
+    source_document_id: int | None = None,
+    legal_text_id: int | None = None,
+    page_start: int | None = None,
+    page_end: int | None = None,
+) -> int:
+    """Insert an open boundary_review item for human triage and return its primary key.
+
+    Inputs: connection, summary, optional evidence, source_document_id, legal_text_id, pages.
+    Outputs: inserted integer boundary_review.id. Caller commits.
+    Example: insert_boundary_review(conn, summary="Ambiguous enactment boundary pp. 3-4")
+    """
+    cur = conn.execute(
+        "INSERT INTO boundary_review "
+        "(source_document_id, legal_text_id, page_start, page_end, summary, evidence_snippet) "
+        "VALUES (?, ?, ?, ?, ?, ?);",
+        (source_document_id, legal_text_id, page_start, page_end, summary, evidence_snippet),
+    )
+    return int(cur.lastrowid or 0)
+
+
+def _review_status_sql(base: str) -> str:
+    """Build SQL status expression prioritizing logged review_decision over source status."""
+    return (
+        "CASE d.decision WHEN 'edit' THEN 'edited' "
+        "WHEN 'reject' THEN 'rejected' WHEN 'accept' THEN 'accepted' "
+        f"ELSE {base} END"
+    )
+
+
+_REVIEW_QUEUE_CTE = f"""
+WITH queue AS (
+    SELECT 'relation' AS kind, r.id AS item_id,
+           {
+    _review_status_sql(
+        "CASE r.status WHEN 'validated' THEN 'accepted' "
+        "WHEN 'rejected' THEN 'rejected' ELSE 'open' END"
+    )
+} AS status,
+           ft.ref_key || ' ' || r.relation_type || ' ' ||
+               COALESCE(tt.ref_key, tat.ref_key || '#' || ta.number, '?') AS summary,
+           COALESCE(r.evidence_snippet, '') AS evidence,
+           ft.page_start AS source_page,
+           ft.source_document_id AS source_document_id
+    FROM text_relation r
+    JOIN legal_text ft ON ft.id = r.from_text_id
+    LEFT JOIN legal_text tt ON tt.id = r.to_text_id
+    LEFT JOIN article ta ON ta.id = r.to_article_id
+    LEFT JOIN legal_text tat ON tat.id = ta.legal_text_id
+    LEFT JOIN review_decision d ON d.kind = 'relation' AND d.item_id = r.id
+
+    UNION ALL
+
+    SELECT 'rule_card', c.id,
+           {_review_status_sql("CASE c.validated WHEN 1 THEN 'accepted' ELSE 'open' END")},
+           COALESCE(c.name, '') || ' (article_version ' || c.article_version_id || ')',
+           COALESCE(c.conditions_json, '') || ' => ' || COALESCE(c.conclusion_json, ''),
+           v.page_start, lt.source_document_id
+    FROM rule_card c
+    JOIN article_version v ON v.id = c.article_version_id
+    JOIN article a ON a.id = v.article_id
+    JOIN legal_text lt ON lt.id = a.legal_text_id
+    LEFT JOIN review_decision d ON d.kind = 'rule_card' AND d.item_id = c.id
+
+    UNION ALL
+
+    SELECT 'concept_tag', ac.rowid,
+           {_review_status_sql("CASE ac.validated WHEN 1 THEN 'accepted' ELSE 'open' END")},
+           COALESCE(cn.label_fr, cn.label_ar, '') || ' <- art. ' ||
+               a.number || ' (' || lt.ref_key || ')',
+           'source: ' || COALESCE(ac.source, ''),
+           (SELECT MIN(v.page_start) FROM article_version v WHERE v.article_id = a.id),
+           lt.source_document_id
+    FROM article_concept ac
+    JOIN concept cn ON cn.id = ac.concept_id
+    JOIN article a ON a.id = ac.article_id
+    JOIN legal_text lt ON lt.id = a.legal_text_id
+    LEFT JOIN review_decision d ON d.kind = 'concept_tag' AND d.item_id = ac.rowid
+
+    UNION ALL
+
+    SELECT 'boundary', br.id,
+           {_review_status_sql("br.status")},
+           br.summary,
+           COALESCE(br.evidence_snippet, ''),
+           br.page_start,
+           br.source_document_id
+    FROM boundary_review br
+    LEFT JOIN review_decision d ON d.kind = 'boundary' AND d.item_id = br.id
+)
+"""
+
+_REVIEW_COLUMNS = "kind, item_id, status, summary, evidence, source_page, source_document_id"
+_REVIEW_KIND_ORDER = (
+    "CASE kind WHEN 'relation' THEN 1 WHEN 'rule_card' THEN 2 WHEN 'concept_tag' THEN 3 ELSE 4 END"
+)
+
+
+# @feature X2  list_review_rows - queries unified review queue across all 4 ReviewKinds
+# @tests   backend/tests/f2_structure/test_review_queue.py
+# @demo    make demo F=F2.6
+def list_review_rows(
+    conn: sqlite3.Connection,
+    *,
+    kind: str | None = None,
+    status: str | None = None,
+    limit: int = 50,
+) -> list[dict[str, Any]]:
+    """Query unified human review queue rows ordered deterministically (open first).
+
+    Inputs: open connection, optional kind and status filters, positive limit.
+    Outputs: list of row dicts with ReviewItem fields.
+    Example: list_review_rows(conn, kind="relation", status="open", limit=20)
+    """
+    rows = conn.execute(
+        f"{_REVIEW_QUEUE_CTE} SELECT {_REVIEW_COLUMNS} FROM queue "
+        "WHERE (:kind IS NULL OR kind = :kind) "
+        "AND (:status IS NULL OR status = :status) "
+        f"ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, "
+        f"{_REVIEW_KIND_ORDER}, item_id LIMIT :limit;",
+        {"kind": kind, "status": status, "limit": limit},
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+# @feature X2  fetch_review_row - fetches a single review queue item by (kind, item_id)
+# @tests   backend/tests/f2_structure/test_review_queue.py
+# @demo    make demo F=F2.6
+def fetch_review_row(conn: sqlite3.Connection, *, kind: str, item_id: int) -> dict[str, Any] | None:
+    """Fetch one review queue row by (kind, item_id), or None if absent.
+
+    Inputs: open connection, review kind string, positive item_id.
+    Outputs: row dict or None.
+    Example: fetch_review_row(conn, kind="relation", item_id=1)
+    """
+    row = conn.execute(
+        f"{_REVIEW_QUEUE_CTE} SELECT {_REVIEW_COLUMNS} FROM queue WHERE kind = ? AND item_id = ?;",
+        (kind, item_id),
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
+# @feature X2  apply_review_decision - persists a review decision to source table and audit log
+# @tests   backend/tests/f2_structure/test_review_queue.py
+# @demo    make demo F=F2.6
+def apply_review_decision(
+    conn: sqlite3.Connection,
+    *,
+    kind: str,
+    item_id: int,
+    decision: str,
+    reviewer: str,
+    edited_text: str | None = None,
+) -> None:
+    """Persist accept/reject/edit decision across source table and review_decision audit log.
+
+    Inputs: connection (caller manages transaction), kind, item_id, decision, reviewer, edited_text.
+    Outputs: None.
+    Example: apply_review_decision(conn, kind="relation", item_id=1, decision="accept", ...)
+    """
+    accepted = 0 if decision == "reject" else 1
+    note = f"edit by {reviewer}: {edited_text}" if decision == "edit" else None
+    if kind == "relation":
+        conn.execute(
+            "UPDATE text_relation SET status = ?, validated_by = ?, "
+            "validated_at = datetime('now') WHERE id = ?;",
+            ("validated" if accepted else "rejected", reviewer, item_id),
+        )
+    elif kind == "rule_card":
+        conn.execute(
+            "UPDATE rule_card SET validated = ?, validated_by = ?, "
+            "validated_at = datetime('now') WHERE id = ?;",
+            (accepted, reviewer, item_id),
+        )
+        if note:
+            conn.execute(
+                "UPDATE rule_card SET notes = CASE WHEN notes IS NULL OR notes = '' "
+                "THEN ? ELSE notes || char(10) || ? END WHERE id = ?;",
+                (note, note, item_id),
+            )
+    elif kind == "concept_tag":
+        conn.execute(
+            "UPDATE article_concept SET validated = ?, validated_by = ?, "
+            "validated_at = datetime('now') WHERE rowid = ?;",
+            (accepted, reviewer, item_id),
+        )
+    elif kind == "boundary":
+        status_val = {"accept": "accepted", "reject": "rejected", "edit": "edited"}[decision]
+        conn.execute(
+            "UPDATE boundary_review SET status = ?, edited_text = COALESCE(?, edited_text), "
+            "reviewed_by = ?, reviewed_at = datetime('now') WHERE id = ?;",
+            (status_val, edited_text, reviewer, item_id),
+        )
+    conn.execute(
+        "INSERT INTO review_decision (kind, item_id, decision, reviewer, edited_text) "
+        "VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT(kind, item_id) DO UPDATE SET "
+        "decision = excluded.decision, reviewer = excluded.reviewer, "
+        "edited_text = excluded.edited_text, decided_at = datetime('now');",
+        (kind, item_id, decision, reviewer, edited_text),
+    )
+
+
+# @feature X2  count_review_progress - counts review queue items grouped by (kind, status)
+# @tests   backend/tests/f2_structure/test_review_queue.py
+# @demo    make demo F=F2.6
+def count_review_progress(conn: sqlite3.Connection) -> list[tuple[str, str, int]]:
+    """Count review queue rows grouped by (kind, status).
+
+    Inputs: open SQLite connection.
+    Outputs: list of (kind, status, count) tuples.
+    Example: count_review_progress(conn)
+    """
+    rows = conn.execute(
+        f"{_REVIEW_QUEUE_CTE} SELECT kind, status, COUNT(*) AS n FROM queue GROUP BY kind, status;"
+    ).fetchall()
+    return [(str(r["kind"]), str(r["status"]), int(r["n"])) for r in rows]
