@@ -435,3 +435,80 @@ def test_cross_article_versions_diff_endpoint(
         )
     finally:
         get_settings.cache_clear()
+
+
+def test_articles_autocomplete_and_pdf_facsimile_endpoints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test GET /api/articles autocomplete and GET /api/source-documents/{doc_id}/page/{p}."""
+    import pymupdf
+
+    from app.api import routes as api_routes
+    from app.common.repository import insert_source_document
+
+    db_file, _, _, _ = _seed_api_db(tmp_path)
+    monkeypatch.setenv("DB_PATH", str(db_file))
+    get_settings.cache_clear()
+
+    # Create a tiny valid 2-page PDF inside a monkeypatched data/raw root.
+    fake_raw = tmp_path / "data" / "raw"
+    fake_raw.mkdir(parents=True)
+    pdf_file = fake_raw / "sample.pdf"
+    doc = pymupdf.open()
+    page1 = doc.new_page()
+    page1.insert_text((72, 72), "Page 1")
+    doc.new_page()
+    doc.save(pdf_file)
+    doc.close()
+
+    with connect(db_file) as conn:
+        valid_doc = insert_source_document(
+            conn,
+            source_id=1,
+            kind="jo_issue",
+            title="Sample JO",
+            language="fr",
+            url=None,
+            local_path=str(pdf_file),
+            sha256="1" * 64,
+            extraction_method="text_layer",
+            page_count=2,
+        )
+        traversal_doc = insert_source_document(
+            conn,
+            source_id=1,
+            kind="jo_issue",
+            title="Outside",
+            language="fr",
+            url=None,
+            local_path=str(tmp_path / "outside.pdf"),
+            sha256="2" * 64,
+            extraction_method="text_layer",
+            page_count=1,
+        )
+        conn.commit()
+
+    monkeypatch.setattr(
+        api_routes,
+        "_resolve_raw_pdf",
+        lambda lp: pdf_file if lp == str(pdf_file) else None,
+    )
+    tc = TestClient(create_app())
+    try:
+        res_all = tc.get("/api/articles", params={"limit": 10})
+        assert res_all.status_code == 200 and res_all.json()["total"] >= 1
+
+        res_q = tc.get("/api/articles", params={"q": "33"})
+        assert res_q.status_code == 200
+        assert any(item["number"] == "33" for item in res_q.json()["items"])
+
+        res_png = tc.get(f"/api/source-documents/{valid_doc}/page/1")
+        assert res_png.status_code == 200
+        assert res_png.headers["content-type"] == "image/png"
+        assert res_png.content.startswith(b"\x89PNG\r\n\x1a\n")
+
+        assert tc.get(f"/api/source-documents/{valid_doc}/page/99").status_code == 404
+        assert tc.get(f"/api/source-documents/{traversal_doc}/page/1").status_code == 404
+        assert tc.get("/api/source-documents/9999/page/1").status_code == 404
+    finally:
+        get_settings.cache_clear()

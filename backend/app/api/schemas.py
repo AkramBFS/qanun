@@ -366,3 +366,43 @@ class CollectRunResponse(BaseModel):
     status: str
     source: str | None = None
     documents_processed: int = 0
+
+
+# @feature F6.1  ArticleSearchItem - autocomplete summary for one matching article
+# @tests   backend/tests/api/test_endpoints.py
+# @demo    make demo F=F6.1
+class ArticleSearchItem(BaseModel):
+    """Single article hit returned by GET /api/articles command palette autocomplete.
+
+    Inputs: canonical ref, ref_key, number, text_title, norm_rank, language, snippet, version_count.
+    Outputs: validated ArticleSearchItem model.
+    Example: ArticleSearchItem(ref="loi-90-11#41", ref_key="loi-90-11", number="41", ...)
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    ref: str
+    ref_key: str
+    number: str
+    text_title: str
+    norm_rank: int
+    language: str
+    snippet: str = ""
+    version_count: int = 1
+
+
+# @feature F6.1  ArticleSearchResponse - REST payload for article search autocomplete
+# @tests   backend/tests/api/test_endpoints.py
+# @demo    make demo F=F6.1
+class ArticleSearchResponse(BaseModel):
+    """API response wrapping matching articles for command palette autocomplete.
+
+    Inputs: items list and total count.
+    Outputs: validated ArticleSearchResponse model.
+    Example: ArticleSearchResponse(items=[], total=0)
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[ArticleSearchItem] = Field(default_factory=list)
+    total: int = 0

@@ -7,3 +7,4 @@ requests==2.34.2
 Pillow==13.0.0
 pytesseract==0.3.13
 numpy==2.4.6
+rdflib==7.6.0

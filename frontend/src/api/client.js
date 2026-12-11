@@ -225,15 +225,20 @@ function buildAskBody({
   history = [],
   conversation_id = null,
   debug = true,
+  scope_ref_keys = null,
 }) {
-  return JSON.stringify({
+  const payload = {
     question,
     as_of_date,
     language,
     history: Array.isArray(history) ? history : [],
     conversation_id: conversation_id || null,
     debug,
-  })
+  }
+  if (Array.isArray(scope_ref_keys) && scope_ref_keys.length > 0) {
+    payload.scope_ref_keys = scope_ref_keys
+  }
+  return JSON.stringify(payload)
 }
 
 // @feature F5.5  askQuestion - submits a legal question to POST /api/ask
@@ -247,13 +252,14 @@ export async function askQuestion(
     history = [],
     conversation_id = null,
     debug = true,
+    scope_ref_keys = null,
   },
   { signal } = {}
 ) {
   /**
    * Submit a legal question (and optional history) to POST /api/ask and parse E22 PII headers.
    *
-   * @param {object} payload - AskRequest fields ({ question, as_of_date, language, history, conversation_id, debug }).
+   * @param {object} payload - AskRequest fields ({ question, as_of_date, language, history, conversation_id, debug, scope_ref_keys }).
    * @param {object} [opts] - Optional AbortSignal wrapper ({ signal }).
    * @returns {Promise<{ answer: object, personalDataWarning: boolean, personalDataCategories: string[] }>}
    *
@@ -263,7 +269,15 @@ export async function askQuestion(
   const { data, headers } = await requestJson('/api/ask', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: buildAskBody({ question, as_of_date, language, history, conversation_id, debug }),
+    body: buildAskBody({
+      question,
+      as_of_date,
+      language,
+      history,
+      conversation_id,
+      debug,
+      scope_ref_keys,
+    }),
     signal,
   })
   return {
@@ -674,4 +688,39 @@ export async function getTextDetail(refKey, { signal } = {}) {
     signal,
   })
   return data
+}
+
+// @feature F6.1  searchArticles - searches corpus articles for command palette autocomplete
+// @tests   frontend/tests/client.test.js
+// @demo    npm run dev
+export async function searchArticles({ q = '', limit = 20, signal } = {}) {
+  /**
+   * Search corpus articles via GET /api/articles?q=...&limit=...
+   *
+   * @param {object} [opts] - Optional { q, limit, signal }.
+   * @returns {Promise<object>} ArticleSearchResponse ({ items, total }).
+   *
+   * Example:
+   *   await searchArticles({ q: '73-4', limit: 10 })
+   */
+  const qs = buildQuery({ q, limit })
+  const { data } = await requestJson(`/api/articles${qs}`, { signal })
+  return data
+}
+
+// @feature F6.2  sourceDocumentPageUrl - builds REST URL for a PDF page facsimile PNG
+// @tests   frontend/tests/client.test.js
+// @demo    npm run dev
+export function sourceDocumentPageUrl(docId, pageNum) {
+  /**
+   * Build the image URL for one rendered official PDF page facsimile.
+   *
+   * @param {number|string} docId - source_document primary key id.
+   * @param {number|string} pageNum - 1-based page number inside the PDF.
+   * @returns {string} API path serving image/png.
+   *
+   * Example:
+   *   sourceDocumentPageUrl(1, 10) // => '/api/source-documents/1/page/10'
+   */
+  return `/api/source-documents/${encodeURIComponent(docId)}/page/${encodeURIComponent(pageNum)}`
 }

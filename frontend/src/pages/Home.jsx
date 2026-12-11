@@ -316,6 +316,7 @@ function HomeWorkspace() {
   const [composerValue, setComposerValue] = useState('')
   const [retainedDate, setRetainedDate] = useState('today')
   const [scopeText, setScopeText] = useState(null)
+  const [replyLanguage, setReplyLanguage] = useState(null)
   const [isRunning, setIsRunning] = useState(false)
   const [pendingQuestion, setPendingQuestion] = useState(null)
   const [pendingStages, setPendingStages] = useState([])
@@ -624,13 +625,24 @@ function HomeWorkspace() {
         }
       }
 
+      const matchedScope = scopeText
+        ? liveTexts.find(
+            (txt) =>
+              txt.ref_key === scopeText ||
+              txt.title === scopeText ||
+              txt.short_title === scopeText
+          )
+        : null
+      const scopeRefKeys = matchedScope?.ref_key ? [matchedScope.ref_key] : null
+
       try {
         const { answer, personalDataWarning, personalDataCategories } =
           await askQuestionStream(
             {
               question: trimmed,
               as_of_date: asOfDate,
-              language: null,
+              language: replyLanguage,
+              scope_ref_keys: scopeRefKeys,
               history: historyPayload,
               conversation_id: targetConvId,
               debug: true,
@@ -735,7 +747,7 @@ function HomeWorkspace() {
         }
       }
     },
-    [retainedDate, updateConvState, t, refreshHealth]
+    [retainedDate, scopeText, liveTexts, replyLanguage, updateConvState, t, refreshHealth]
   )
 
   const handleSubmitQuestion = () => {
@@ -1123,6 +1135,8 @@ function HomeWorkspace() {
                       onDateChange={setRetainedDate}
                       scopeText={scopeText}
                       onScopeChange={setScopeText}
+                      replyLanguage={replyLanguage}
+                      onReplyLanguageChange={setReplyLanguage}
                       retrievalOnly={false}
                       maintenanceMode={maintenanceMode}
                       corpusEmptyMode={corpusEmptyMode}
@@ -1415,6 +1429,9 @@ function HomeWorkspace() {
         onOpenText={(refKey) => {
           setLibraryInitialTextRefKey(refKey)
           setActivePage('bibliotheque')
+        }}
+        onOpenCitation={(ref) => {
+          handleOpenPaneTab('citation', { ref })
         }}
         onSelectPage={(p) => {
           if (p === 'bibliotheque') setLibraryInitialTextRefKey(null)

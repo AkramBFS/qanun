@@ -1,44 +1,46 @@
-"""Offline smoke tests ensuring all Lead-owned console demos run and exit cleanly."""
+"""Offline smoke tests ensuring all 41 feature console demos run and exit cleanly."""
 
 from __future__ import annotations
 
 import importlib
 import inspect
+import json
 from pathlib import Path
 
 import pytest
 
 from app.common.config import get_settings
 
-_LEAD_DEMOS = (
-    "x1",
-    "x2",
-    "x3",
-    "x4",
-    "f4_1",
-    "f4_2",
-    "f4_3",
-    "f5_5",
-    "f5_6",
-    "f6_1",
-    "f6_2",
-    "f6_3",
-    "f6_4",
-    "f6_5",
-    "f6_6",
-    "f7_2",
-)
+_FEATURES_PATH = Path(__file__).resolve().parents[3] / "tools" / "features.json"
 
 
-@pytest.mark.parametrize("module_name", _LEAD_DEMOS)
-def test_lead_demo_runs_offline_and_exits_zero(
+def _all_demo_modules() -> tuple[str, ...]:
+    """Return all 41 feature demo module names derived from tools/features.json."""
+    raw = json.loads(_FEATURES_PATH.read_text(encoding="utf-8"))
+    entries = raw.get("features", raw) if isinstance(raw, dict) else raw
+    ids = [e["id"] if isinstance(e, dict) else str(e) for e in entries]
+    return tuple(fid.lower().replace(".", "_") for fid in ids)
+
+
+_ALL_DEMOS = _all_demo_modules()
+
+
+def test_every_feature_in_registry_has_a_demo_file() -> None:
+    """All 41 features in tools/features.json must have a corresponding demo module."""
+    demos_dir = Path(__file__).resolve().parents[2] / "app" / "demos"
+    missing = [name for name in _ALL_DEMOS if not (demos_dir / f"{name}.py").is_file()]
+    assert len(_ALL_DEMOS) == 41
+    assert missing == [], f"Missing console demos: {missing}"
+
+
+@pytest.mark.parametrize("module_name", _ALL_DEMOS)
+def test_feature_demo_runs_offline_and_exits_zero(
     module_name: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Every Lead-owned feature demo runs offline without touching the real DB and exits 0."""
-    # Point DB_PATH at a nonexistent file so demos like f4_1 use their synthetic FAKE DB.
+    """Every feature demo runs offline without touching the real DB and exits 0."""
     monkeypatch.setenv("DB_PATH", str(tmp_path / "absent_demo.sqlite"))
     monkeypatch.setenv("LLM_MODE", "fake")
     monkeypatch.setenv("GROQ_API_KEY", "")

@@ -151,6 +151,7 @@ class _RunCtx:
     follow_up: bool = False
     prev_language: Language | None = None
     conversation_id: str | None = None
+    scope_ref_keys: tuple[str, ...] | None = None
     scope_conflict: bool = False
     traces: dict[str, StageTrace] = field(default_factory=dict)
     analysis: Analysis | None = None
@@ -696,7 +697,17 @@ class AnswerPipeline:
         """Run Q3 retrieval, returning (items, '') or (None, failure_summary)."""
 
         def _search() -> tuple[list[RetrievedArticle], str, dict[str, Any]]:
-            hits = self.deps.retriever.search(query, as_of=ctx.as_of, k=10, languages=None)
+            search_k = 30 if ctx.scope_ref_keys else 10
+            hits = self.deps.retriever.search(query, as_of=ctx.as_of, k=search_k, languages=None)
+            if ctx.scope_ref_keys:
+                allowed_keys = set(ctx.scope_ref_keys)
+                hits = [
+                    h.model_copy(update={"rank": idx})
+                    for idx, h in enumerate(
+                        (item for item in hits if item.ref.split("#", 1)[0] in allowed_keys),
+                        start=1,
+                    )
+                ][:10]
             method = getattr(self.deps.retriever, "name", "unknown")
             skipped = list(getattr(self.deps.retriever, "skipped", []))
             skip_reasons = dict(getattr(self.deps.retriever, "skip_reasons", {}))
@@ -719,6 +730,8 @@ class AnswerPipeline:
                 "count": len(hits),
                 "top_refs": [h.ref for h in hits[:3]],
             }
+            if ctx.scope_ref_keys:
+                data["scope_ref_keys"] = list(ctx.scope_ref_keys)
             if ctx.translation_fallback and ctx.fallback_reason:
                 data["translation_fallback_reason"] = ctx.fallback_reason
             if fallback:
@@ -1063,6 +1076,7 @@ class AnswerPipeline:
             follow_up=q0.follow_up,
             prev_language=prev_lang,
             conversation_id=request.conversation_id,
+            scope_ref_keys=tuple(request.scope_ref_keys) if request.scope_ref_keys else None,
             language=request.language or q0.offline_language,
             detected_language=q0.offline_language,
             explicit_language=request.language,

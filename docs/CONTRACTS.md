@@ -124,6 +124,7 @@ extra='forbid'
 | debug | bool | False |
 | history | list[Turn] | [] |
 | conversation_id | str \| None | None |
+| scope_ref_keys | list[str] \| None | None |
 
 extra='forbid'
 
@@ -659,6 +660,30 @@ extra='forbid'
 
 extra='forbid'
 
+### ArticleSearchItem
+
+| Field | Type | Default |
+| --- | --- | --- |
+| ref | str | required |
+| ref_key | str | required |
+| number | str | required |
+| text_title | str | required |
+| norm_rank | int | required |
+| language | str | required |
+| snippet | str | '' |
+| version_count | int | 1 |
+
+extra='forbid'
+
+### ArticleSearchResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| items | list[ArticleSearchItem] | [] |
+| total | int | 0 |
+
+extra='forbid'
+
 ### CollectRunRequest
 
 | Field | Type | Default |
@@ -1055,6 +1080,15 @@ extra='forbid'
 | OntologyService.descendants | `(self, concept_id: int) -> set[int]` | F4.4 |  | implemented |
 | OntologyService.expand | `(self, query: str, *, language: str = 'fr', max_terms: int = 8) -> app.common.models.ExpansionResult` | F4.4 | Moundji | implemented |
 
+### app.f4_retrieval.rdf_export
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| build_rdf_graph | `(db_path: pathlib.Path) -> rdflib.graph.Graph` | F4.5 |  | implemented |
+| export_rdf_turtle | `(db_path: pathlib.Path) -> str` | F4.5 |  | implemented |
+| run_sparql_select | `(db_path: pathlib.Path, query: str) -> list[dict[str, str]]` | F4.5 |  | implemented |
+| main | `(argv: list[str] \| None = None) -> int` | F4.5 |  | implemented |
+
 ### app.f4_retrieval.retriever
 
 | Class or function | Signature | Feature | Owner | Status |
@@ -1180,6 +1214,17 @@ extra='forbid'
 | normalize_for_match | `(text: str) -> str` | F5.3 | Anas | implemented |
 | CitationVerifier | `(db_path: pathlib.Path) -> None` | F5.3 | Anas | implemented |
 | CitationVerifier.verify | `(self, generated: app.common.models.GeneratedAnswer, *, context: collections.abc.Sequence[app.common.models.ArticleVersionView], as_of: str, calc_outputs: collections.abc.Sequence[str] = (), attempt: int = 1) -> app.common.models.VerificationReport` | F5.3 | Anas | implemented |
+
+### app.f7_eval.agentic_experiment
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| StrategyMetrics | `(name: str, evaluated: int, hit_at_1: float, hit_at_3: float, hit_at_5: float, hit_at_10: float, mrr: float, avg_steps: float, avg_latency_ms: float) -> None` | F7.2 |  | implemented |
+| QuestionDelta | `(external_id: str, expected_refs: tuple[str, ...], chain_rank: int \| None, agentic_rank: int \| None, agentic_steps: int, actions: tuple[str, ...]) -> None` | F7.2 |  | implemented |
+| ChainVsAgenticReport | `(retriever_name: str, chain: app.f7_eval.agentic_experiment.StrategyMetrics, agentic: app.f7_eval.agentic_experiment.StrategyMetrics, deltas: tuple[app.f7_eval.agentic_experiment.QuestionDelta, ...]) -> None` | F7.2 |  | implemented |
+| run_chain_vs_agentic | `(db_path: pathlib.Path, questions: collections.abc.Sequence[app.common.models.EvalQuestion], *, retriever: app.f4_retrieval.retriever.Retriever, k: int = 10, max_steps: int = 3, score_threshold: float = 0.68) -> app.f7_eval.agentic_experiment.ChainVsAgenticReport` | F7.2 |  | implemented |
+| render_chain_vs_agentic_markdown | `(reports: collections.abc.Sequence[app.f7_eval.agentic_experiment.ChainVsAgenticReport]) -> str` | F7.2 |  | implemented |
+| main | `(argv: list[str] \| None = None) -> int` | F7.2 |  | implemented |
 
 ### app.f7_eval.f7_3_testset
 
