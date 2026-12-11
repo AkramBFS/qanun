@@ -1,8 +1,8 @@
 {
   "manifest_version": 1,
   "transcribed_by": "Claude Code (AI draft read from the PDF page images)",
-  "confirmed_by": null,
-  "confirmed_on": null,
+  "confirmed_by": "Anas",
+  "confirmed_on": "2026-12-11",
   "target_ref_key": "loi-90-11",
   "sources": {
     "F1990017": {
@@ -442,7 +442,7 @@
           "pdf_page": 10,
           "jo_page": 496,
           "paragraphs": [
-            "Toute contestation portant sur les élections des délégués du personnel est portée devant le tribunal territorialement compétent siégeant en matière sociale qui se prononce dans les trente (30) jours de sa saisine par un jugement rendu en premier et dernier ressort."
+            "Toute contestation portant sur les élections des délégués du personnel est portée devant le tribunal territorialement compétent siègeant en matière sociale qui se prononce dans les trente (30) jours de sa saisine par un jugement rendu en premier et dernier ressort."
           ]
         },
         {
@@ -469,7 +469,7 @@
           "pdf_page": 11,
           "jo_page": 497,
           "paragraphs": [
-            "Le comité de participation établit son règlement intérieur et procède à l'élection en son sein d'un bureau composé d'au moins un président et un vice-président."
+            "Le comité de participation établit son règlement intérieur et procéde à l'élection en son sein d'un bureau composé d'au moins un président et un vice-président."
           ]
         },
         {

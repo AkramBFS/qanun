@@ -19,7 +19,7 @@ undated consolidated snapshots, so an `as_of` question about 1993 got the 1996 r
        PYTHONPATH=backend python -m app.f3_versions.art73_loader \
            --manifest data/manifests/loi-90-11-ord-96-21.verified.json
 
-Words are kept as printed in the JO, typos included: "colatéral", "pélérinage" (1990),
+Words are kept as printed in the JO, typos included: "colatéral", "pélérinage", "siègeant", "procéde" (1990),
 "profesionnelles", "réglementatire" (1996). The effective date follows P-001: Art. 22 only orders
 publication, so every 1996 version starts on 1996-07-10.
 
