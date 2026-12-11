@@ -31,3 +31,13 @@
 - When generating the English prose answer, the LLM faithfully translated `"au douzième"` as **`"one twelfth"`**.
 - `number_extraction.extract_numbers` parses English cardinal **`"one"` -> `"1"`** (while ignoring ordinal `"twelfth"`), and `_check_numbers` rejects `"1"` because `"1"` is absent from `_allowed_tokens(loi-90-11#52)`.
 - Because the retry still phrased `"au douzième"` as `"one twelfth"`, `numbers_grounded` failed a second time and `AnswerPipeline` refused safely as `unverified`.
+
+## Fix (F5.3)
+- `extract_numbers` now reads English `"one"` as a fraction numerator, not as `"1"`, when an
+  ordinal follows it in the same run (`"one twelfth"`, `"one-twelfth"`) or when `third`,
+  `quarter` or `half` follows it. This matches the French side, where `"au douzième"` gives
+  `12` and `"un tiers"` gives only `word:tiers`.
+- `"one twelfth"` now gives `12`, which `"au douzième"` grounds. No verifier check is weakened:
+  other numerators (`"two thirds"` gives `2`) and a lone `"one"` (`"one month"`) are unchanged.
+- Tests: `backend/tests/f5_reasoning/test_number_extraction.py`
+  (`test_english_fraction_numerator_one_is_not_a_number`, `test_only_the_numerator_one_is_dropped`).
