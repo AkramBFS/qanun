@@ -757,19 +757,30 @@ class AnswerPipeline:
             )
             return None
 
+    @staticmethod
+    def _top_relevance_score(item: RetrievedArticle) -> float:
+        """Return underlying cosine similarity when dense ran, else the top retriever score.
+
+        RRF fusion compresses rank-only scores into [0.014, 0.033], making rank scores unsuitable
+        for a semantic relevance cutoff. When dense retrieval scored the hit, use its cosine
+        similarity from method_scores['dense']; otherwise fall back to item.score (BM25/custom).
+        """
+        if "dense" in item.method_scores:
+            return float(item.method_scores["dense"])
+        return float(item.score)
+
     def _post_q3_refusal(self, ctx: _RunCtx) -> str | None:
-        """Return refusal reason key in strict order, or None to proceed."""
-        # TODO(Lead): when Q1 marks in_scope=False yet Q3 top-1 hit is found by both bm25
-        # and dense (e.g. "What about moral integrity" matching loi-90-11#6 at rank 1 on
-        # both retrievers), consider downgrading out_of_scope refusal to a rephrase/
-        # clarification prompt instead of a hard refusal. Trace-only signal scope_conflict
-        # is recorded on Q3 and Q8 for inspection without changing refusal behaviour.
+        """Return refusal reason key in strict order, or None to proceed.
+
+        Policy (D-042): keep hard refusal when Q1 marks in_scope=False while preserving the
+        trace-only scope_conflict signal on Q3/Q8 for auditability.
+        """
         if ctx.analysis is not None and not ctx.analysis.in_scope:
             return "out_of_scope"
         if not ctx.items:
             return "no_result"
         threshold = ctx.cfg.pipeline_min_top_score
-        if threshold > 0 and ctx.items[0].score < threshold:
+        if threshold > 0 and self._top_relevance_score(ctx.items[0]) < threshold:
             return "threshold"
         return None
 

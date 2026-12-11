@@ -66,11 +66,9 @@
     "id": 17,
     "question": "En 1995, un travailleur employé successivement par plusieurs employeurs dans l’année était-il payé pour son congé annuel par une caisse spécifique ?",
     "level": "direct",
-    "expected_version_ids": [
-      60
-    ],
+    "expected_version_ids": [],
     "as_of_date": "1995-01-01",
-    "should_refuse": false
+    "should_refuse": true
   },
   {
     "id": 19,
@@ -119,5 +117,77 @@
     ],
     "as_of_date": null,
     "should_refuse": false
+  },
+  {
+    "id": 34,
+    "question": "Pour le calcul du congé annuel, combien vaut la période de plus de quinze jours ouvrables du premier mois de recrutement ?",
+    "level": "direct",
+    "expected_version_ids": [
+      51
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 35,
+    "question": "En 1990, quel texte déterminait les conditions de l'indemnité de licenciement en cas de faute grave ?",
+    "level": "direct",
+    "expected_version_ids": [
+      189
+    ],
+    "as_of_date": "1990-10-01",
+    "should_refuse": false
+  },
+  {
+    "id": 39,
+    "question": "Mon licenciement est présumé abusif et mon employeur refuse de me réintégrer. Quelle compensation minimale le tribunal m'accorde-t-il ?",
+    "level": "practical",
+    "expected_version_ids": [
+      87
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 40,
+    "question": "Aujourd'hui, le jugement sur un licenciement abusif est-il susceptible de pourvoi en cassation ?",
+    "level": "direct",
+    "expected_version_ids": [
+      87
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 41,
+    "question": "Quel est le taux de la TVA applicable aux prestations informatiques en Algérie ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 44,
+    "question": "Comment créer une SARL et quel est le capital minimum selon le code de commerce algérien ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 46,
+    "question": "Quels sont les droits de douane à l'importation d'un véhicule d'occasion en Algérie ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 49,
+    "question": "Quelles sont les règles du licenciement économique selon le code du travail marocain ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
   }
 ]

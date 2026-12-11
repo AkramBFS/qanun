@@ -83,34 +83,20 @@
     "should_refuse": false
   },
   {
-    "id": 15,
-    "question": "Mon chef me fait commencer très tôt le matin et finir tard le soir, avec une longue pause au milieu. Y a-t-il une limite ?",
-    "level": "practical",
-    "expected_version_ids": [
-      185
-    ],
-    "as_of_date": null,
-    "should_refuse": false
-  },
-  {
     "id": 16,
     "question": "En juin 1991, un travailleur licencié avait-il droit à deux heures payées par jour pour chercher un autre emploi pendant son préavis ?",
     "level": "direct",
-    "expected_version_ids": [
-      89
-    ],
+    "expected_version_ids": [],
     "as_of_date": "1991-06-01",
-    "should_refuse": false
+    "should_refuse": true
   },
   {
     "id": 18,
     "question": "En 1993, quelle amende risquait un employeur qui dépassait, pour une urgence, la limite autorisée des heures supplémentaires ?",
     "level": "direct",
-    "expected_version_ids": [
-      162
-    ],
+    "expected_version_ids": [],
     "as_of_date": "1993-03-15",
-    "should_refuse": false
+    "should_refuse": true
   },
   {
     "id": 20,
@@ -159,16 +145,6 @@
     "should_refuse": false
   },
   {
-    "id": 28,
-    "question": "أعمل طوال اليوم دون انقطاع، ما أقصى مدة للتوقف من أجل الغداء، وهل تُحسب من وقت العمل؟",
-    "level": "direct",
-    "expected_version_ids": [
-      184
-    ],
-    "as_of_date": null,
-    "should_refuse": false
-  },
-  {
     "id": 30,
     "question": "عمري 18 عامًا، هل يستطيع رب العمل أن يشغّلني ليلا؟",
     "level": "direct",
@@ -177,5 +153,113 @@
     ],
     "as_of_date": null,
     "should_refuse": false
+  },
+  {
+    "id": 31,
+    "question": "En 1993, je travaillais dans le Sud. À combien de jours de congé supplémentaire avais-je droit au minimum ?",
+    "level": "direct",
+    "expected_version_ids": [
+      191
+    ],
+    "as_of_date": "1993-01-01",
+    "should_refuse": false
+  },
+  {
+    "id": 32,
+    "question": "Aujourd'hui, qui fixe les modalités d'octroi du congé supplémentaire des travailleurs des wilayas du Sud ?",
+    "level": "direct",
+    "expected_version_ids": [
+      49
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 33,
+    "question": "J'ai été recruté en 1994 et j'ai travaillé seize jours ouvrables le premier mois. Cette période compte-t-elle comme un mois de travail ?",
+    "level": "direct",
+    "expected_version_ids": [
+      192
+    ],
+    "as_of_date": "1994-06-01",
+    "should_refuse": false
+  },
+  {
+    "id": 36,
+    "question": "Un travailleur qui consomme de l'alcool sur le lieu de travail peut-il être licencié sans délai-congé ni indemnités ?",
+    "level": "direct",
+    "expected_version_ids": [
+      83
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 37,
+    "question": "Avant de qualifier une faute de grave, de quoi l'employeur doit-il tenir compte ?",
+    "level": "combined",
+    "expected_version_ids": [
+      84
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 38,
+    "question": "En 1994, j'ai été licencié sans respect de la procédure. Que pouvais-je demander devant le tribunal ?",
+    "level": "direct",
+    "expected_version_ids": [
+      190
+    ],
+    "as_of_date": "1994-03-01",
+    "should_refuse": false
+  },
+  {
+    "id": 42,
+    "question": "Quelles sont les conditions de divorce par kholâ dans le code de la famille algérien ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 43,
+    "question": "Quelle est la durée légale du service national en Algérie ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 45,
+    "question": "Quelle est la sanction pénale pour vol qualifié selon le code pénal algérien ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 47,
+    "question": "En tant que fonctionnaire titulaire d'un ministère, comment calculer mon avancement d'échelon ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 48,
+    "question": "Comment contester une augmentation de loyer de mon appartement à Alger ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 50,
+    "question": "Quelle est la vitesse maximale autorisée sur l'autoroute Est-Ouest selon le code de la route ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
   }
 ]

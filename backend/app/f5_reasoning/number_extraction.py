@@ -51,6 +51,25 @@ _FRENCH_STEMS = {
 _FRENCH_REWRITES = {f"{stem}ième": word for stem, word in _FRENCH_STEMS.items()}
 _FRENCH_REWRITES |= {f"{stem}aine": word for stem, word in _FRENCH_STEMS.items()}
 _FRENCH_REWRITES |= {"dizaine": "dix", "millier": "mille", "second": "deux", "seconde": "deux"}
+# Strict unit-fraction denominators (e.g. "au douzième de ..." <-> "one twelfth" <-> "1/12").
+_FR_UNIT_FRAC_DENOMS = {
+    "cinquième": 5, "sixième": 6, "septième": 7, "huitième": 8, "neuvième": 9,
+    "dixième": 10, "onzième": 11, "douzième": 12, "treizième": 13, "quatorzième": 14,
+    "quinzième": 15, "seizième": 16, "vingtième": 20, "trentième": 30,
+}  # fmt: skip
+_FR_UNIT_FRAC_RE = re.compile(
+    rf"\b(?:au|du|un)\s+({'|'.join(sorted(_FR_UNIT_FRAC_DENOMS, key=len, reverse=True))})"
+    r"(?=\s+(?:de|du|d'|des)\b)"
+)
+_EN_UNIT_FRAC_DENOMS = {
+    "half": 2, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9,
+    "tenth": 10, "eleventh": 11, "twelfth": 12, "thirteenth": 13, "fourteenth": 14,
+    "fifteenth": 15, "sixteenth": 16, "seventeenth": 17, "eighteenth": 18, "nineteenth": 19,
+    "twentieth": 20, "thirtieth": 30,
+}  # fmt: skip
+_EN_UNIT_FRAC_RE = re.compile(
+    rf"\bone[-\s]+({'|'.join(sorted(_EN_UNIT_FRAC_DENOMS, key=len, reverse=True))})s?\b"
+)
 # Quantities kept as words: the same word must be in the source. The Arabic keys are folded.
 _QUANTITY_WORDS = {
     "tiers": "tiers", "quart": "quart", "quarts": "quart", "moitié": "moitié",
@@ -221,6 +240,7 @@ def _fold(text: str) -> str:
     text = re.sub("[أإآ]", "ا", text).replace("\u066b", ",")
     text = re.sub("[\u2010-\u2015\u2212]", "-", text)
     text = re.sub(r"\bو (?=[\u0621-\u064a])", "و", text)
+    text = _FR_UNIT_FRAC_RE.sub(lambda m: f" 1/{_FR_UNIT_FRAC_DENOMS[m[1]]} ", text)
     return _FIRST_RE.sub("1", _REWRITE_RE.sub(lambda m: _FRENCH_REWRITES[m[1]], text))
 
 
@@ -267,6 +287,8 @@ def _take_fractions(text: str, tokens: list[str]) -> str:
     """
     tokens.extend("0.5" for _ in _HALF_UNIT_RE.finditer(text))
     text = _HALF_UNIT_RE.sub(" | ", text)
+    tokens.extend(f"1/{_EN_UNIT_FRAC_DENOMS[m[1]]}" for m in _EN_UNIT_FRAC_RE.finditer(text))
+    text = _EN_UNIT_FRAC_RE.sub(" | ", text)
     for match in re.finditer(r"[^\W\d_]+", text):
         word = match.group()
         if word == "half" and re.search(r"\band\s+a\s+$", text[: match.start()]):

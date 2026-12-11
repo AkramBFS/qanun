@@ -9,9 +9,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.llm_gateway import LLMGateway
+from app.common.llm_types import LLMError, LLMRequest
+from app.common.prompts import load_prompt, prompt_label, render_prompt
 from app.common.repository import (
     fetch_article_tagging_text,
     insert_concept_synonym,
@@ -21,6 +25,16 @@ from app.common.repository import (
     upsert_concept,
 )
 from app.f4_retrieval.ontology import OntologyService, _normalize_text
+
+_CONCEPT_TAG_TASK = "concept_tag"
+_CONCEPT_TAG_VERSION = 1
+
+
+class _LLMConceptLabels(BaseModel):
+    """Compact LLM schema for semantic concept tagging fallback."""
+
+    model_config = ConfigDict(extra="ignore")
+    labels: list[str] = Field(default_factory=list)
 
 
 def _match_concepts(norm_text: str, concepts: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -41,19 +55,61 @@ def _match_concepts(norm_text: str, concepts: list[dict[str, Any]]) -> list[dict
     return matched
 
 
+def _llm_tag_concepts(
+    gateway: LLMGateway, text: str, concepts: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Invoke cached LLM semantic tagging fallback, keeping only stored concept labels."""
+    by_norm = {_normalize_text(str(c["label_fr"])): c for c in concepts}
+    allowed_str = ", ".join(str(c["label_fr"]) for c in concepts)
+    safe_text = text[:1500].replace("<", "‹").replace(">", "›")
+    prompt = render_prompt(
+        load_prompt(_CONCEPT_TAG_TASK, _CONCEPT_TAG_VERSION),
+        concepts=allowed_str,
+        text=safe_text,
+    )
+    req = LLMRequest(
+        task=_CONCEPT_TAG_TASK,
+        prompt=prompt,
+        prompt_version=prompt_label(_CONCEPT_TAG_TASK, _CONCEPT_TAG_VERSION),
+        temperature=0.0,
+    )
+    try:
+        res = gateway.generate_json(req, _LLMConceptLabels)
+    except LLMError:
+        return []
+    parsed = res.parsed
+    if not isinstance(parsed, _LLMConceptLabels):
+        return []
+    matched: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for raw_label in parsed.labels[:4]:
+        concept = by_norm.get(_normalize_text(raw_label))
+        if concept is not None and int(concept["id"]) not in seen:
+            seen.add(int(concept["id"]))
+            matched.append(concept)
+    return matched
+
+
 def _tag_with_conn(
-    conn: sqlite3.Connection, article_id: int, concepts: list[dict[str, Any]]
+    conn: sqlite3.Connection,
+    article_id: int,
+    concepts: list[dict[str, Any]],
+    gateway: LLMGateway | None = None,
 ) -> list[str]:
     """Tag one article inside an open transaction and return matched concept labels."""
     text = fetch_article_tagging_text(conn, article_id)
     if not text:
         return []
     matched = _match_concepts(_normalize_text(text), concepts)
+    source = "manual"
+    if not matched and gateway is not None:
+        matched = _llm_tag_concepts(gateway, text, concepts)
+        source = "llm"
     replace_article_concepts(
         conn,
         article_id=article_id,
         concept_ids=[int(c["id"]) for c in matched],
-        source="manual",
+        source=source,
     )
     return [str(c["label_fr"]) for c in matched]
 
@@ -147,7 +203,7 @@ class OntologyTagger:
             if not concepts:
                 return []
             with conn:
-                return _tag_with_conn(conn, article_id, concepts)
+                return _tag_with_conn(conn, article_id, concepts, gateway=self.gateway)
         finally:
             conn.close()
 
@@ -172,7 +228,7 @@ class OntologyTagger:
             tagged_count = 0
             with conn:
                 for aid in article_ids:
-                    if _tag_with_conn(conn, aid, concepts):
+                    if _tag_with_conn(conn, aid, concepts, gateway=self.gateway):
                         tagged_count += 1
             return tagged_count
         finally:

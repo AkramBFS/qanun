@@ -895,6 +895,84 @@ def update_legal_text_snapshot_not_before(
     return int(cur.rowcount)
 
 
+# @feature X2  update_source_document_publication_date - sets publication_date on a source_document
+# @tests   backend/tests/f3_versions/test_amending_loader.py
+# @demo    make demo F=X2
+def update_source_document_publication_date(
+    conn: sqlite3.Connection, doc_id: int, publication_date: str
+) -> None:
+    """Set source_document.publication_date (YYYY-MM-DD) for a given source_document id.
+
+    Inputs: open SQLite connection, source_document id, ISO date YYYY-MM-DD.
+    Outputs: None. Caller commits transaction.
+    Example: update_source_document_publication_date(conn, 2, '1991-12-25')
+    """
+    _validate_date(publication_date, "publication_date")
+    conn.execute(
+        "UPDATE source_document SET publication_date = ? WHERE id = ?;",
+        (publication_date, doc_id),
+    )
+
+
+# @feature X2  find_source_document_by_filename - finds a source_document by local_path filename
+# @tests   backend/tests/f2_structure/test_arabic_loader.py
+# @demo    make demo F=X2
+def find_source_document_by_filename(conn: sqlite3.Connection, filename: str) -> int | None:
+    """Find source_document id whose local_path ends with filename (case-insensitive).
+
+    Inputs: open SQLite connection, PDF basename like 'A1990017.pdf'.
+    Outputs: source_document id or None.
+    Example: find_source_document_by_filename(conn, 'A1990017.pdf')
+    """
+    rows = conn.execute("SELECT id, local_path FROM source_document WHERE local_path IS NOT NULL;")
+    target = filename.lower()
+    for row in rows:
+        path = str(row["local_path"]).replace("\\", "/").lower()
+        if path == target or path.endswith(f"/{target}"):
+            return int(row["id"])
+    return None
+
+
+# @feature X2  update_legal_text_jo_and_parallel - updates jo_number and parallel_of_id
+# @tests   backend/tests/f2_structure/test_arabic_loader.py
+# @demo    make demo F=X2
+def update_legal_text_jo_and_parallel(
+    conn: sqlite3.Connection,
+    *,
+    text_id: int,
+    jo_number: str | None = None,
+    parallel_of_id: int | None = None,
+) -> None:
+    """Update jo_number and/or parallel_of_id on an existing legal_text row.
+
+    Inputs: open SQLite connection, legal_text id, optional jo_number, optional parallel_of_id.
+    Outputs: None. Caller commits transaction.
+    Example: update_legal_text_jo_and_parallel(conn, text_id=8, jo_number='17', parallel_of_id=2)
+    """
+    if jo_number is not None:
+        conn.execute("UPDATE legal_text SET jo_number = ? WHERE id = ?;", (jo_number, text_id))
+    if parallel_of_id is not None:
+        conn.execute(
+            "UPDATE legal_text SET parallel_of_id = ? WHERE id = ?;", (parallel_of_id, text_id)
+        )
+
+
+# @feature X2  count_articles_for_text - counts article rows belonging to a legal_text
+# @tests   backend/tests/f3_versions/test_amending_loader.py
+# @demo    make demo F=X2
+def count_articles_for_text(conn: sqlite3.Connection, legal_text_id: int) -> int:
+    """Return number of articles currently stored for legal_text_id.
+
+    Inputs: open SQLite connection, legal_text id.
+    Outputs: integer count of articles.
+    Example: count_articles_for_text(conn, 3) -> 4
+    """
+    row = conn.execute(
+        "SELECT COUNT(*) AS n FROM article WHERE legal_text_id = ?;", (legal_text_id,)
+    ).fetchone()
+    return int(row["n"]) if row is not None else 0
+
+
 # @feature F3.2  replace_article_version_source - updates a version with verified source text
 # @tests   backend/tests/f3_versions/test_ord_97_03_loader.py
 # @demo    make demo F=F3.2

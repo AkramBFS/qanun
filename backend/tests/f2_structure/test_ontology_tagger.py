@@ -133,3 +133,40 @@ def test_load_concepts_csv_rejects_unverified_validated_row(tmp_path: Path) -> N
     tagger = OntologyTagger(db_path)
     with pytest.raises(ValueError, match="lacks verified source"):
         tagger.load_concepts_csv(bad_csv)
+
+
+def test_tag_article_uses_llm_fallback_when_no_keyword_matches(tmp_path: Path) -> None:
+    """When keywords miss and gateway is set, cached LLM tags articles with source='llm'."""
+    from app.common.llm_gateway import FakeBackend, LLMGateway
+
+    db_path = tmp_path / "ont_llm.sqlite"
+    _a1, a2 = _seed_corpus(db_path)
+    csv_path = tmp_path / "concepts.csv"
+    csv_path.write_text(
+        "id,parent_id,label_fr,synonyms,source,status\n"
+        "10,,droit du travail,,test,draft\n"
+        "20,10,conge annuel,conge paye,test,draft\n",
+        encoding="utf-8",
+    )
+    gateway = LLMGateway(
+        backend=FakeBackend(
+            scripted={"concept_tag": ['{"labels": ["droit du travail", "unknown"]}']}
+        ),
+        db_path=db_path,
+    )
+    tagger = OntologyTagger(db_path, gateway=gateway)
+    tagger.load_concepts_csv(csv_path)
+
+    labels = tagger.tag_article(a2)
+    assert labels == ["droit du travail"]
+    assert gateway.stats()["requests"] == 1
+
+    conn = sqlite3.connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT concept_id, source, validated FROM article_concept WHERE article_id = ?",
+            (a2,),
+        ).fetchall()
+        assert rows == [(10, "llm", 0)]
+    finally:
+        conn.close()

@@ -857,6 +857,7 @@ extra='forbid'
 | RelationExtractor | `(gateway: app.common.llm_gateway.LLMGateway \| None = None) -> None` | F2.4 | Anas | implemented |
 | RelationExtractor.extract_from_preamble | `(self, preamble: str, *, main_ref_key: str) -> list[app.common.models.ProposedRelation]` | F2.4 | Anas | implemented |
 | RelationExtractor.extract_from_text | `(self, text: str, *, source_ref_key: str, known_ref_keys: collections.abc.Sequence[str]) -> list[app.common.models.ProposedRelation]` | F2.4 | Anas | implemented |
+| persist_proposed_relations | `(db_path: pathlib.Path, proposals: collections.abc.Sequence[app.common.models.ProposedRelation]) -> int` | F2.4 |  | implemented |
 
 ### app.f2_structure.ontology_tagger
 
@@ -876,6 +877,15 @@ extra='forbid'
 | ReviewQueue.list_items | `(self, *, kind: Optional[Literal['relation', 'rule_card', 'concept_tag', 'boundary']] = None, status: str = 'open', limit: int = 50) -> list[app.common.models.ReviewItem]` | F2.6 | Souki | implemented |
 | ReviewQueue.decide | `(self, kind: Literal['relation', 'rule_card', 'concept_tag', 'boundary'], item_id: int, decision: app.common.models.ReviewDecision) -> app.common.models.ReviewItem` | F2.6 | Souki | implemented |
 | ReviewQueue.progress | `(self) -> dict[str, dict[str, int]]` | F2.6 | Souki | implemented |
+
+### app.f3_versions.amending_loader
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| HydrateAmendingReport | `(texts_hydrated: int, articles_inserted: int, pub_dates_updated: int) -> None` | F3.2 |  | implemented |
+| split_outer_articles | `(raw_text: str) -> tuple[str, list[tuple[int, str]]]` | F3.2 |  | implemented |
+| hydrate_amending_texts | `(db_path: pathlib.Path, amending_dir: pathlib.Path = WindowsPath('data/amending_texts')) -> app.f3_versions.amending_loader.HydrateAmendingReport` | F3.2 |  | implemented |
+| main | `(argv: list[str] \| None = None) -> int` | F3.2 |  | implemented |
 
 ### app.f3_versions.amendment_parser
 
@@ -1040,6 +1050,7 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | OntologyService | `(db_path: pathlib.Path) -> None` | F4.4 | Moundji | implemented |
+| OntologyService.load_db | `(self) -> int` | F4.4 |  | implemented |
 | OntologyService.load_csv | `(self, csv_path: pathlib.Path) -> None` | F4.4 |  | implemented |
 | OntologyService.descendants | `(self, concept_id: int) -> set[int]` | F4.4 |  | implemented |
 | OntologyService.expand | `(self, query: str, *, language: str = 'fr', max_terms: int = 8) -> app.common.models.ExpansionResult` | F4.4 | Moundji | implemented |
@@ -1159,7 +1170,7 @@ extra='forbid'
 | --- | --- | --- | --- | --- |
 | enrich_facts_with_dates | `(facts: 'Mapping[str, Scalar]') -> 'tuple[dict[str, Scalar], list[DerivationStep]]'` | F5.4 |  | implemented |
 | apply_rule_computations | `(trace: 'RuleTrace', *, pre_steps: 'Sequence[DerivationStep]' = ()) -> 'RuleTrace'` | F5.4 |  | implemented |
-| load_rule_cards_manifest | `(db_path: 'Path', manifest_path: 'Path', *, approve_names: 'Sequence[str]' = (), validated_by: 'str \| None' = None) -> 'list[RuleCard]'` | F5.4 |  | implemented |
+| load_rule_cards_manifest | `(db_path: 'Path', manifest_path: 'Path', *, approve_names: 'Sequence[str]' = (), validated_by: 'str \| None' = None, preserve_existing_validation: 'bool' = False) -> 'list[RuleCard]'` | F5.4 |  | implemented |
 | main | `(argv: 'list[str] \| None' = None) -> 'int'` | F5.4 |  | implemented |
 
 ### app.f5_reasoning.verifier

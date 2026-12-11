@@ -284,3 +284,17 @@ def test_english_may_and_one(text: str, expected: list[str]) -> None:
 @pytest.mark.parametrize("word", ["on", "by", "the", "from", "since", "until", "before", "after"])
 def test_may_after_a_date_word_stays_a_month(word: str) -> None:
     assert extract_numbers(f"{word} 15 may work") == ["date:05-15"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("est égale au douzième de la rémunération", ["1/12"]),
+        ("un douzième du salaire", ["1/12"]),
+        ("equals one twelfth of total remuneration", ["1/12"]),
+        ("one-twelfth of total pay", ["1/12"]),
+        ("one half of the break", ["1/2"]),
+    ],
+)
+def test_cross_lingual_unit_fractions(text: str, expected: list[str]) -> None:
+    assert extract_numbers(text) == expected

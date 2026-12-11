@@ -166,19 +166,19 @@ def test_assign_split_d019_synthetic_groups_12_and_3() -> None:
 
 
 def test_load_real_test_set_v1_csv_and_split() -> None:
-    """Verify data/questions/test_set_v1.csv loads 40 rows with expected distributions."""
+    """Verify data/questions/test_set_v1.csv loads 50 rows with expected distributions."""
     repo_root = Path(__file__).resolve().parents[3]
     qs = assign_split(load_questions_csv(repo_root / "data" / "questions" / "test_set_v1.csv"))
-    assert len(qs) == 40
-    assert Counter(q.language for q in qs) == {"fr": 35, "ar": 5}
+    assert len(qs) == 50
+    assert Counter(q.language for q in qs) == {"fr": 45, "ar": 5}
     assert Counter(q.level for q in qs) == {
         "direct": 19,
         "combined": 6,
         "practical": 4,
         "dated": 8,
-        "out_of_scope": 3,
+        "out_of_scope": 13,
     }
-    assert Counter(q.split for q in qs) == {"dev": 24, "heldout": 16}
+    assert Counter(q.split for q in qs) == {"dev": 30, "heldout": 20}
 
 
 def test_adding_questions_keeps_the_first_30_splits() -> None:
@@ -205,7 +205,7 @@ def test_dated_wording_answers_are_quoted_from_the_jo_manifests() -> None:
             for version in article["versions"]:
                 wordings[ref] = wordings.get(ref, "") + " " + " ".join(version["paragraphs"])
     questions = load_questions_csv(repo_root / "data" / "questions" / "test_set_v1.csv")
-    new = [q for q in questions if int(q.external_id[1:]) > 30]
+    new = [q for q in questions if 31 <= int(q.external_id[1:]) <= 40]
     assert len(new) == 10
     for q in new:
         assert q.expected_answer, q.external_id

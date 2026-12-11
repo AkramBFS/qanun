@@ -2,10 +2,21 @@
 
 import re
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Literal
 
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.common.db import connect
 from app.common.llm_gateway import LLMGateway
+from app.common.llm_types import LLMError, LLMRequest
 from app.common.models import AmendmentOperation, ProposedRelation
+from app.common.prompts import load_prompt, prompt_label, render_prompt
+from app.common.repository import (
+    fetch_article_ids_by_ref,
+    find_legal_text_id,
+    insert_text_relation,
+)
 from app.f3_versions.amendment_parser import parse_amendment_text
 from app.f3_versions.amendment_text import (
     NUMBER,
@@ -22,7 +33,29 @@ RelationType = Literal["modifies", "abrogates", "completes", "applies", "cites"]
 CONFIDENCE_VISA = 0.9
 CONFIDENCE_CITATION = 0.8
 CONFIDENCE_WHOLE_TEXT = 0.7
+CONFIDENCE_LLM_FALLBACK = 0.6
 CONFIDENCE_UNRESOLVED = 0.3
+
+_REL_EXTRACT_TASK = "relation_extract"
+_REL_EXTRACT_VERSION = 1
+
+
+class _LLMRelationItem(BaseModel):
+    """Single relation item returned by the cached LLM fallback."""
+
+    model_config = ConfigDict(extra="ignore")
+    to_ref_key: str | None = None
+    to_article_number: str | None = None
+    relation_type: RelationType = "cites"
+    evidence: str = ""
+
+
+class _LLMRelationsPayload(BaseModel):
+    """Structured JSON wrapper returned by prompts/relation_extract.v1.txt."""
+
+    model_config = ConfigDict(extra="ignore")
+    relations: list[_LLMRelationItem] = Field(default_factory=list)
+
 
 _RELATION_BY_KIND: dict[str, RelationType] = {
     "modify": "modifies",
@@ -161,7 +194,7 @@ class RelationExtractor:
     """Deterministic extractor proposing cross-text relations from preambles and article bodies.
 
     Owner: Anas. Feature F2.4.
-    Inputs: optional LLMGateway, kept for a later fallback; no model is called today.
+    Inputs: optional LLMGateway for cached fallback when regex rules find no relation.
     Outputs: RelationExtractor instance.
     Example: RelationExtractor(gateway=None)
     """
@@ -266,6 +299,8 @@ class RelationExtractor:
                 continue
             cited = _citations(masked, raw, source_ref_key)
             relations += [_resolve(item, known) for item in cited]
+        if not relations and self.gateway is not None and text.strip():
+            relations += _llm_extract_relations(self.gateway, text, source_ref_key, known)
         return _unique(relations)
 
 
@@ -444,3 +479,84 @@ def _resolve(relation: ProposedRelation, known: set[str]) -> ProposedRelation:
     if relation.to_ref_key in known:
         return relation
     return relation.model_copy(update={"to_ref_key": None, "confidence": CONFIDENCE_UNRESOLVED})
+
+
+def _llm_extract_relations(
+    gateway: LLMGateway, text: str, source_ref_key: str, known: set[str]
+) -> list[ProposedRelation]:
+    """Run cached LLM fallback when deterministic extraction finds no relation.
+
+    Inputs: LLMGateway, cleaned excerpt, source ref_key, known target ref_keys.
+    Outputs: validated ProposedRelation proposals with fixed deterministic confidence.
+    Example: _llm_extract_relations(gw, excerpt, "dec-1", {"loi-90-11"})
+    """
+    safe_text = text[:2000].replace("<", "‹").replace(">", "›")
+    prompt = render_prompt(
+        load_prompt(_REL_EXTRACT_TASK, _REL_EXTRACT_VERSION),
+        source_ref_key=source_ref_key,
+        known_ref_keys=", ".join(sorted(known)) or "(none)",
+        text=safe_text,
+    )
+    req = LLMRequest(
+        task=_REL_EXTRACT_TASK,
+        prompt=prompt,
+        prompt_version=prompt_label(_REL_EXTRACT_TASK, _REL_EXTRACT_VERSION),
+        temperature=0.0,
+    )
+    try:
+        res = gateway.generate_json(req, _LLMRelationsPayload)
+    except LLMError:
+        return []
+    parsed = res.parsed
+    if not isinstance(parsed, _LLMRelationsPayload):
+        return []
+    out: list[ProposedRelation] = []
+    for item in parsed.relations[:10]:
+        target = item.to_ref_key if item.to_ref_key in known else None
+        art_num = normalize_number(item.to_article_number) if item.to_article_number else None
+        conf = CONFIDENCE_LLM_FALLBACK if target else CONFIDENCE_UNRESOLVED
+        evidence = item.evidence.strip() or text[:160].strip()
+        out.append(_relation(source_ref_key, target, art_num, item.relation_type, evidence, conf))
+    return out
+
+
+# @feature F2.4  persist_proposed_relations - persists proposed and unresolved relations to SQLite
+# @tests   backend/tests/f2_structure/test_relation_extractor.py
+# @demo    make demo F=F2.4
+def persist_proposed_relations(db_path: Path, proposals: Sequence[ProposedRelation]) -> int:
+    """Persist proposed relations into text_relation, keeping unresolved targets (E07).
+
+    Inputs: SQLite database path and sequence of ProposedRelation objects.
+    Outputs: number of rows inserted into text_relation.
+    Example: persist_proposed_relations(Path("data/db/jurideazor.sqlite"), proposals)
+    """
+    inserted = 0
+    with connect(db_path) as conn:
+        for prop in proposals:
+            from_text_id = find_legal_text_id(conn, prop.from_ref_key)
+            if from_text_id is None:
+                continue
+            to_text_id: int | None = None
+            to_article_id: int | None = None
+            if prop.to_ref_key and prop.to_article_number:
+                resolved = fetch_article_ids_by_ref(conn, prop.to_ref_key, prop.to_article_number)
+                if resolved is not None:
+                    to_article_id, to_text_id = resolved
+                else:
+                    to_text_id = find_legal_text_id(conn, prop.to_ref_key)
+            elif prop.to_ref_key:
+                to_text_id = find_legal_text_id(conn, prop.to_ref_key)
+            status = "unresolved" if (to_text_id is None and to_article_id is None) else "proposed"
+            insert_text_relation(
+                conn,
+                from_text_id=from_text_id,
+                relation_type=prop.relation_type,
+                to_text_id=to_text_id,
+                to_article_id=to_article_id,
+                effective_date=prop.effective_date,
+                evidence_snippet=prop.evidence_snippet,
+                status=status,
+            )
+            inserted += 1
+        conn.commit()
+    return inserted

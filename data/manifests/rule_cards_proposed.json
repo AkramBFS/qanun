@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "status": "proposed",
-  "note": "Pending Akram approval. Never set validated=1 in data/db/jurideazor.sqlite until Akram approves each card explicitly.",
+  "note": "Pending Akram approval for new cards. Never auto-set validated=1; preserve existing human-validated rows with --preserve-validated.",
   "rule_cards": [
     {
       "name": "annual_leave_monthly_accrual",
@@ -20,7 +20,7 @@
       },
       "validated": false,
       "validated_by": null,
-      "notes": "Drives deterministic paid annual leave calculation via calculator.elapsed + rate multiplication capped at 30 calendar days per year."
+      "notes": "Drives deterministic paid annual leave calculation via calculator_tool('elapsed') + calculator_tool('scale') capped at 30 calendar days per year."
     },
     {
       "name": "legal_weekly_hours_normal",
@@ -40,6 +40,25 @@
       "validated": false,
       "validated_by": null,
       "notes": "Statutory weekly working duration in normal working conditions (replaces abrogated loi-90-11#22 since 1997-03-12)."
+    },
+    {
+      "name": "overtime_min_surcharge",
+      "article_ref": "loi-90-11#32",
+      "source_file": "data/raw/F1990017.pdf",
+      "source_page": "4 (JO p. 490; consolidated loi90-11_1990.pdf p. 9)",
+      "verbatim_sentence": "Les heures supplémentaires effectuées donnent lieu au paiement d’une majoration qui ne peut en aucun cas être inférieure à 50% du salaire horaire normal.",
+      "conditions": [
+        {"field": "overtime_hours", "op": ">", "value": 0}
+      ],
+      "conclusion": {
+        "field": "overtime_min_surcharge_rate",
+        "value": 0.5,
+        "unit": "ratio",
+        "note": "min_surcharge_percent=50"
+      },
+      "validated": false,
+      "validated_by": null,
+      "notes": "Drives deterministic minimum overtime pay surcharge calculation via calculator_tool('scale') (hourly_wage * 0.5 * overtime_hours). Pending human sign-off."
     }
   ]
 }
