@@ -171,3 +171,35 @@ Note d'entrée : le fichier brouillon `RapportRCR_semaine5.md` n'était pas join
 
 - Aucune évaluation `--split heldout` n'a été exécutée.
 - Aucun fichier ou ligne de question `heldout` n'a été lu ou inspecté (`data/questions/test_set_v1.heldout.json` non lu ; requêtes `test_set_v1.csv` filtrées sur `Q008, Q010, Q012, Q016, Q018` ou `split != 'heldout'`).
+
+---
+
+## Tâche 11 — Audit de fuite F1.5 et évaluation v2 hors-échantillon (Partie A)
+
+- **Élément du rapport** : Remplacement du score biaisé F1.5 (`1.0000` sur 102 textes) par un audit de fuite et une évaluation gelée une passe sur 48 textes neufs.
+- **Gel du code F1.5 avant construction et scorage** :
+  - `docs/week5-evidence` base : `9944ab6fcb7428e080b081b7bbc6bbd98bfcb8ff` (depuis `origin/dev` `ff4f3de72e2822f7aab2644f29d20eb6cf6ba43f`).
+  - `backend/app/f1_collect/relevance.py` : `8e654c4866d42ed42bce7ec95dcb4ab9e5ced174` (`sha256[:16]=1037a36987390a94`).
+  - `prompts/relevance_classify.v1.txt` : `8e654c4866d42ed42bce7ec95dcb4ab9e5ced174` (`sha256[:16]=14852ae56a074f4f`).
+  - `backend/app/common/config.py` : `894ab4af5633ba59462d537144a527dd48763de1` (`sha256[:16]=48ba4cace5e8ced9`).
+  - `backend/app/f1_collect/f1_5_splitter.py` : `8e654c4866d42ed42bce7ec95dcb4ab9e5ced174` (`sha256[:16]=a95cab98040c906d`).
+  - `backend/app/f1_collect/collection_pipeline.py` : `c63eda8abcc9fb6a47f852c62993ee13c928979c` (`sha256[:16]=d69ddb33bde604a3`).
+- **Commandes exécutées** :
+  ```powershell
+  .venv\Scripts\python.exe "...\scratch\leakage_check.py"
+  .venv\Scripts\python.exe "...\scratch\gen_f1_5_candidates.py"   # 158 candidats dans data/interim/f1_5_candidates.csv (dont A1990001.pdf p.1-6)
+  .venv\Scripts\python.exe "...\scratch\build_eval_v2.py"           # 48 textes dans data/labels/relevance_eval_set_v2.csv
+  .venv\Scripts\python.exe -u "...\scratch\score_frozen_once.py"    # scorage unique en mode real (openai/gpt-oss-120b)
+  .venv\Scripts\python.exe "...\scratch\write_part_a_docs.py"
+  ```
+- **Fichiers générés / mis à jour** :
+  - `data/labels/relevance_eval_set_v2.csv` (48 lignes : 24 `pertinent`, 24 `non_pertinent` ; 30 FR, 18 AR ; `label_source=ai_proposed`, `human_verified` vide `0/48`).
+  - `docs/results/f1_5_relevance_eval_v2.md`
+  - `docs/results/f1_5_review_sheet.md` (48 lignes, extraits <= 200 car., colonne `confirmé oui/non` vide).
+  - `docs/results/RapportRCR_semaine5.md` (`Ce qui a avancé` = `3832` car. internes / `3863` car. section < `3900`).
+- **Faits observés** :
+  - **Fuite sur les 102 lignes** : `30/33` signaux de `_EXCLUSION_SIGNALS` (`'07-308'`, `'08-05'`, `'انشاء الوكالة'`, `'انشاء الاركسترا'`, `'الاعوان العاملين'`, etc.), `15/31` `_STRONG_POSITIVE`, `7/12` `_WEAK_POSITIVE` et les 4 règles négatives de `prompts/relevance_classify.v1.txt` proviennent des 102 textes et de `jo_text_inventory.csv` / `jo_inventory_notes.md`.
+  - **Scores sur `v2` (48 textes, scorage unique gelé)** : `TP=20, FP=6, FN=4, TN=18`, `Precision=0.7692` (Wilson 95 % `[0.5795, 0.8897]`), `Recall=0.8333` (Wilson 95 % `[0.6415, 0.9332]`), `F1=0.8000`, `Accuracy=0.7917`, bandes `high=22, borderline=5, low=21`, `5` appels LLM réels (`5949` jetons entrée, `437` sortie, `0` erreur, `5/5` justes en zone limite). Erreurs : `6 FP` (`V2-031, V2-032, V2-033, V2-036, V2-043, V2-048` en `keyword_high`) et `4 FN` (`V2-004, V2-013, V2-021, V2-023` en `keyword_low`).
+  - **Comparaison ancien jeu (102 textes)** : `TP=15, FP=0, FN=0, TN=87`, `Precision=1.0000` `[0.7961, 1.0000]`, `Recall=1.0000` `[0.7961, 1.0000]`, `F1=1.0000`, `0` appel LLM (`high=15, low=87`).
+  - **Critère « >= 20 textes vérifiés à la main »** : **NON ATTEINT** (`human_verified` vide pour les 48 lignes ; relecture humaine en attente).
+  - Note d'incident script : la 1re exécution de `score_frozen_once.py` a classé et affiché les 48 lignes et journalisé les 5 appels LLM dans `f1_5_eval_cache.sqlite`, puis a échoué à la lecture de `llm_call_log` (`no such column: prompt_tokens`) ; le script a été corrigé sur la requête `SELECT * FROM llm_call_log` uniquement (sans toucher ni au CSV ni au code F1.5, et en conservant le cache des 5 appels déjà effectués) pour produire `f1_5_v2_score_output.json`.

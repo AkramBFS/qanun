@@ -20,7 +20,7 @@ Par rapport à la semaine 4 (0,600), Q016 (1991-06-01 -> 1998-06-01) et Q018 (19
 
 3) Textes modificatifs, graphe et 30 relations : les 4 textes modificatifs (91-29, 94-03, 96-21, 97-02) ne sont plus des coquilles vides : 4, 2, 17 et 5 articles chargés (flags=["ocr_draft"], à relire). En base, text_relation compte 21 lignes dont 20 validées (8 modifies, 6 completes, 5 abrogates, 1 cites) et 1 rejetée. Le tableau de 30 relations (docs/results/relations_check_30.csv, PR #65) passe 27/30 contrôles mécaniques (3 échecs sur PDF scannés sans texte F1994020/F1996043), mais les 30 cases correcte restent vides : taux humain [NON VÉRIFIÉ : jugement humain requis].
 
-4) F1.5 et F2.6 (Houcine, complétés pour l'intégration par Akram et Anas) : RelevanceFilter (F1.5) est mesuré sur 102 textes de data/labels/relevance_eval_set.csv (87 négatifs repris de jo_text_inventory.csv + 15 positifs de A1990017_p002.txt et loi90-11.manifest.json, sans LLM) : TP=15, FP=0, FN=0, TN=87, Precision=Recall=F1=1,0000 (0 appel LLM), 18/18 tests F1.5+F2.6 réussis. ReviewQueue (F2.6) est implémentée en SQLite et câblée à l'API, sans mesure de débit/accord ; f1_5_splitter.py est implémenté sans mesure sur candidats extraits.
+4) F1.5 et F2.6 (Houcine, intégration Akram/Anas, éval v2 par agent IA) : l'audit du jeu initial (102 textes, 1,0000, 0 appel LLM) révèle une fuite (30/33 signaux d'exclusion repris des 87 négatifs JO 77/78). Un jeu neuf de 48 textes (24 pertinent, 24 non_pertinent ; 30 FR, 18 AR) a été constitué et pré-étiqueté par l'agent IA (label_source=ai_proposed, human_verified vide : relecture humaine en attente) dans data/labels/relevance_eval_set_v2.csv et scoré une fois sur code gelé (8e654c4) : TP=20, FP=6, FN=4, TN=18, Precision=0,7692 [IC95 0,5795-0,8897], Recall=0,8333 [0,6415-0,9332], F1=0,8000, 5 appels LLM (5/5 justes en zone limite ; 10 erreurs dans les bandes mots-clés). 18/18 tests F1.5+F2.6 verts ; ReviewQueue câblée sans mesure de débit/accord.
 
 5) Outil de calcul, ontologie et refus (Moundji, Akram, Anas) : dispatcher calculator_tool (D-041, PR #66) ; interrupteur ONTOLOGY_INCLUDE_UNVERIFIED (PR #77, défaut D-034 à 0) ; question anglaise art. 52 (« one twelfth ») corrigée et vérifiée au 1er essai sur dev et fix/f5-3-fraction-numerator (PR #76) ; jeu dev étendu à 60 questions au total dans test_set_v1.csv (held-out intact et non lu ni exécuté).
 
@@ -35,7 +35,7 @@ Par rapport à la semaine 4 (0,600), Q016 (1991-06-01 -> 1998-06-01) et Q018 (19
 - Constitution et décret : constitution-1996-extract reste marquée UNVERIFIED ORIGIN (D-039), AConsti.pdf/FConsti.pdf sont d'origine non vérifiée (0 article chargé), et aucun décret (norm_rank=3) n'est chargé en base. La démo hiérarchie des normes (Constitution + loi + décret) n'est donc pas exécutable sur sources réelles vérifiées. Règlement intérieur d'entreprise : source absente (hors textes publics).
 - Ancien blocage suivi : « What about moral integrity ? » après une question sur les droits des travailleurs est toujours refusée (out_of_scope, Q0 condenseur garde la phrase sans contexte).
 - Ancien blocage 1995 congé annuel : « En 1995, quelle était la durée du congé annuel payé en Algérie ? » reste refusée (no_result), l'art. 41 restant sans version datée 1990.
-- Critère « >= 20 textes vérifiés à la main » pour F1.5 : les 102 étiquettes proviennent d'un assemblage de jo_text_inventory.csv (semaine 3), A1990017_p002.txt et loi90-11.manifest.json, sans nouvelle annotation manuelle des candidats extraits (f1_5_candidates.csv).
+- Critère « >= 20 textes vérifiés à la main » pour F1.5 : non atteint à ce stade. Le jeu initial (102 textes, F1=1,0000) souffre de fuite de données. Le nouveau jeu de 48 textes (data/labels/relevance_eval_set_v2.csv, F1=0,8000 sur code gelé) a été construit et étiqueté par l'agent IA (label_source=ai_proposed) avec human_verified vide (0/48) : relecture humaine en attente via docs/results/f1_5_review_sheet.md.
 - Les 28 versions d'articles des 4 textes modificatifs (91-29, 94-03, 96-21, 97-02) sont marquées ocr_draft en attente de relecture humaine ligne à ligne.
 ```
 
@@ -60,7 +60,7 @@ Limite assumée : la question de suivi « What about moral integrity ? » reste 
 
 ```
 https://github.com/AkramBFS/qanun/blob/docs/week5-evidence/docs/results/week5_evidence_log.md
-(Tableaux associés sur la même branche : docs/results/dated_versions.md, docs/results/rag_graph_week5_rerun.md, docs/results/week5_pr_review_audit.md)
+(Tableaux associés sur la même branche : docs/results/dated_versions.md, docs/results/rag_graph_week5_rerun.md, docs/results/week5_pr_review_audit.md, docs/results/f1_5_relevance_eval_v2.md, docs/results/f1_5_review_sheet.md)
 ```
 
 **Lien vers le dépôt ou le dernier commit**
@@ -92,13 +92,14 @@ Commits de la semaine (09/12 et 11/12) : a7ca19e et e80bc30 (versions datées ar
 *Houcine SOUKI (GitHub : Souki-houcine-dev12 / zinousouki5-code)*
 
 ```
-Commits de la semaine (10/12 ; hors fenêtre, le 05/12 sur feature/F1 : 7ba48d1 et eb1a162) : 664059f et 3b6acaa (PR #71 : issue_splitter.py, jo_index.py, layout.py, ocr.py, metadata.py, tree.py, validation.py, prompts/relevance_classify.v1.txt et tests) ; 94d0121 (intégrée via PR #72 : collection_pipeline.py, f1_5_splitter.py, relevance.py, review_queue.py, migration 0003, extract_eval_candidates.py, data/labels/relevance_eval_set.csv, docs/results/f1_5_relevance_eval.md). Fini et mesuré : filtre F1.5 (1,0000 sur 102 textes assemblés depuis jo_text_inventory.csv et sources curées, 18/18 tests F1.5/F2.6 verts) et persistance ReviewQueue F2.6. Implémenté mais non mesuré : découpage f1_5_splitter.py / collection_pipeline.py sur nouveaux JO et métriques humaines sur la file F2.6. Partage réel : a touché ocr.py, review_queue.py, test_headings.py, test_contracts.py, prompts/README.md (créés par Akram) ; Akram et Anas ont ensuite corrigé l'intégration API/SQLite/CI (8e654c4, c63eda8, a6b5dc7).
+Commits de la semaine (10/12 ; hors fenêtre, le 05/12 sur feature/F1 : 7ba48d1 et eb1a162) : 664059f et 3b6acaa (PR #71 : issue_splitter.py, jo_index.py, layout.py, ocr.py, metadata.py, tree.py, validation.py, prompts/relevance_classify.v1.txt et tests) ; 94d0121 (intégrée via PR #72 : collection_pipeline.py, f1_5_splitter.py, relevance.py, review_queue.py, migration 0003, extract_eval_candidates.py, data/labels/relevance_eval_set.csv, docs/results/f1_5_relevance_eval.md). Fini et mesuré : filtre F1.5 (1,0000 sur 102 textes initiaux biaisés par fuite ; F1=0,8000 sur 48 nouveaux textes pré-étiquetés par l'agent IA, relecture humaine en attente ; 18/18 tests F1.5/F2.6 verts) et persistance ReviewQueue F2.6. Implémenté mais non mesuré : découpage f1_5_splitter.py / collection_pipeline.py sur nouveaux JO et métriques humaines sur la file F2.6. Partage réel : a touché ocr.py, review_queue.py, test_headings.py, test_contracts.py, prompts/README.md (créés par Akram) ; Akram et Anas ont ensuite corrigé l'intégration API/SQLite/CI (8e654c4, c63eda8, a6b5dc7).
 ```
 
 **Outils d'IA**
 
 ```
 Akram : Gemini (Antigravity) et Claude (revue/consignes) ; relecture humaine et vérification directe par commandes cette semaine.
+Agent IA (Gemini 4 Hydrogen dans Antigravity) : audit de fuite F1.5, constitution et pré-étiquetage (label_source=ai_proposed, human_verified vide : relecture humaine en attente) des 48 textes de data/labels/relevance_eval_set_v2.csv, scorage unique sur code gelé (docs/results/f1_5_relevance_eval_v2.md) et fiche de relecture (docs/results/f1_5_review_sheet.md).
 Anas : Claude Code (transcription initiale des manifestes relue et confirmée par Anas contre les images JO le 09/12).
 Moundji : [NON VÉRIFIÉ pour la semaine 5 : non déclaré dans les commits/docs ; semaine 4 : Gemini dans Antigravity].
 Houcine : [NON VÉRIFIÉ pour la semaine 5 : non déclaré dans les commits/docs ; semaine 4 : Antigravity/Gemini + ChatGPT].
