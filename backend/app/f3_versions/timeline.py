@@ -19,6 +19,8 @@ from app.common.repository import (
     fetch_article,
     fetch_article_versions,
     fetch_legal_text,
+    fetch_text_jo_number,
+    fetch_text_publication_date,
     fetch_text_relation,
     insert_article_in_order,
     insert_article_version,
@@ -63,6 +65,7 @@ class _Change:
     amending: dict[str, Any]
     article: dict[str, Any] | None
     operation: AmendmentOperation
+    flags: tuple[str, ...] = ()
 
     @property
     def date(self) -> str:
@@ -142,18 +145,37 @@ def _covering(
     return found[0] if found else None
 
 
-def _check_article_open(change: _Change, versions: list[dict[str, Any]]) -> None:
-    """Refuse a change after the abrogation, or on a day that already has a change.
+def _parse_jo_number(raw: str | None) -> int | None:
+    """Extract leading integer from a JO issue number string (e.g. '68' -> 68)."""
+    if not raw:
+        return None
+    match = re.search(r"\d+", str(raw))
+    return int(match.group()) if match else None
 
-    Inputs: change, version rows. Outputs: None, or TimelineConflict.
-    Example: _check_article_open(change, rows)
+
+def _check_article_open(
+    conn: sqlite3.Connection, change: _Change, versions: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    """Refuse a change after abrogation or on a day with an unorderable change (E08).
+
+    If two amending texts share effective_date and carry distinct numeric JO issue numbers
+    (new_jo > existing_jo), return the superseded same-day version for deterministic tie-break.
+    Inputs: connection, change, version rows. Outputs: superseded same-day row or None.
+    Example: _check_article_open(conn, change, rows)
     """
     abrogated = change.article["abrogated_on"] if change.article else None
     if abrogated is not None and change.date >= abrogated:
         raise TimelineConflict(f"{change.ref}: already abrogated on {abrogated}")
-    if any(row["valid_from"] == change.date for row in versions):
-        # TODO(Lead): E08 asks for the JO number order, but no table stores it for a text.
-        raise TimelineConflict(f"{change.ref}: another change already starts on {change.date}")
+    same_day = [row for row in versions if row["valid_from"] == change.date]
+    if not same_day:
+        return None
+    new_jo = _parse_jo_number(fetch_text_jo_number(conn, change.amending["id"]))
+    prev_row = same_day[-1]
+    prev_intro = prev_row.get("introduced_by_text_id")
+    prev_jo = _parse_jo_number(fetch_text_jo_number(conn, int(prev_intro))) if prev_intro else None
+    if new_jo is not None and prev_jo is not None and new_jo > prev_jo:
+        return prev_row
+    raise TimelineConflict(f"{change.ref}: another change already starts on {change.date}")
 
 
 def _already_applied(change: _Change, versions: list[dict[str, Any]]) -> bool:
@@ -212,10 +234,12 @@ def _apply_wording(conn: sqlite3.Connection, change: _Change) -> list[int]:
     versions = fetch_article_versions(conn, change.article["id"])
     if _already_applied(change, versions):
         return []
-    _check_article_open(change, versions)
+    same_day_prev = _check_article_open(conn, change, versions)
     snapshot = _undated_snapshot(versions, change.ref)
     contained = _snapshot_contains(change, snapshot)
-    previous = _covering(versions, change.date, snapshot if contained else None, change.ref)
+    previous = same_day_prev or _covering(
+        versions, change.date, snapshot if contained else None, change.ref
+    )
     dated = [row["valid_from"] for row in versions if row["valid_from"] is not None]
     later = sorted(date for date in dated if date > change.date)
     has_history = previous is not None or any(date < change.date for date in dated)
@@ -223,7 +247,18 @@ def _apply_wording(conn: sqlite3.Connection, change: _Change) -> list[int]:
     wording = _new_wording(change, previous, bool(later))
     if previous is not None and _same_wording(wording, previous["content"]):
         raise TimelineConflict(f"{change.ref}: the new wording equals the previous one")
-    touched = _close(conn, previous, change.date)
+    if same_day_prev is not None:
+        set_version_end(conn, same_day_prev["id"], change.date)
+        touched = [int(same_day_prev["id"])]
+        change = _Change(
+            change.law,
+            change.amending,
+            change.article,
+            change.operation,
+            flags=(*change.flags, "same_day_jo_tiebreak"),
+        )
+    else:
+        touched = _close(conn, previous, change.date)
     if contained and snapshot is not None and _same_wording(wording, snapshot["content"]):
         if later and later[0] <= change.law["snapshot_not_before"]:
             raise TimelineConflict(f"{change.ref}: the snapshot wording returns after a change")
@@ -284,6 +319,7 @@ def _insert(conn: sqlite3.Connection, change: _Change, wording: str, end: str | 
         valid_to=end,
         version_kind="amendment",
         introduced_by_text_id=change.amending["id"],
+        flags=list(change.flags),
     )
 
 
@@ -299,7 +335,7 @@ def _apply_abrogation(conn: sqlite3.Connection, change: _Change) -> list[int]:
     recorded = (change.article["abrogated_on"], change.article["abrogated_by_text_id"])
     if recorded == (change.date, change.amending["id"]):
         return []
-    _check_article_open(change, versions)
+    _check_article_open(conn, change, versions)
     if recorded[0] is not None:
         raise TimelineConflict(f"{change.ref}: already abrogated on {recorded[0]}")
     snapshot = _undated_snapshot(versions, change.ref)
@@ -346,7 +382,7 @@ def _apply_change(conn: sqlite3.Connection, change: _Change) -> list[int]:
         if change.operation.kind != "insert":
             raise TimelineConflict(f"{change.ref}: unknown article")
         created = _create_article(conn, change)
-        change = _Change(change.law, change.amending, created, change.operation)
+        change = _Change(change.law, change.amending, created, change.operation, change.flags)
     return _apply_wording(conn, change)
 
 
@@ -364,7 +400,6 @@ def _check_operation(
     if not article_chosen and operation.confidence < CONFIDENCE_CONTEXT:
         raise TimelineConflict(f"{name}: doubtful operation, link the relation to the article")
     if operation.effective_date is None:
-        # TODO(Lead): P-001 falls back to the JO publication date, which no table stores.
         raise TimelineConflict(f"{name}: no effective date")
     if relation["effective_date"] not in (None, operation.effective_date):
         raise TimelineConflict(
@@ -374,48 +409,74 @@ def _check_operation(
 
 
 def _select_operations(
-    relation: dict[str, Any], law: dict[str, Any], article: dict[str, Any] | None
-) -> list[AmendmentOperation]:
-    """Read the operations stated by the relation evidence.
+    conn: sqlite3.Connection,
+    relation: dict[str, Any],
+    law: dict[str, Any],
+    amending: dict[str, Any],
+    article: dict[str, Any] | None,
+) -> list[tuple[AmendmentOperation, tuple[str, ...]]]:
+    """Read operations from relation evidence, falling back to JO publication_date (P-001).
 
-    Inputs: relation row, target text row, target article row or None. Outputs: operations.
-    Example: evidence "L'article 5 est abrogé." -> one 'abrogate' operation
+    Inputs: connection, relation row, target law row, amending row, optional target article.
+    Outputs: list of (AmendmentOperation, flags) pairs.
+    Example: evidence "L'article 5 est abrogé." -> [(op, ())]
     """
-    parsed = parse_amendment_text(
+    pub_date = (
+        fetch_text_publication_date(conn, int(amending["id"]))
+        if relation["effective_date"] is None
+        else None
+    )
+    parsed_explicit = parse_amendment_text(
         relation["evidence_snippet"] or "",
         target_ref_key=law["ref_key"],
         default_effective_date=relation["effective_date"],
     )
     kinds = _KINDS_BY_RELATION[relation["relation_type"]]
-    selected = [
-        operation
-        for operation in parsed
-        if operation.kind in kinds
-        and (article is None or operation.target_number == article["number"])
+    selected_raw = [
+        op
+        for op in parsed_explicit
+        if op.kind in kinds and (article is None or op.target_number == article["number"])
     ]
-    if not selected or (article is not None and len(selected) > 1):
+    if not selected_raw or (article is not None and len(selected_raw) > 1):
         raise TimelineConflict(
-            f"relation {relation['id']}: the evidence states {len(selected)} usable operation(s)"
+            f"relation {relation['id']}: evidence states {len(selected_raw)} usable operation(s)"
         )
-    for operation in selected:
-        _check_operation(operation, relation, article_chosen=article is not None)
+    selected: list[tuple[AmendmentOperation, tuple[str, ...]]] = []
+    for op in selected_raw:
+        flags: tuple[str, ...] = ()
+        if op.effective_date is None and pub_date is not None:
+            op = op.model_copy(update={"effective_date": pub_date})
+            flags = ("publication_date_fallback",)
+        _check_operation(op, relation, article_chosen=article is not None)
+        selected.append((op, flags))
     return selected
 
 
 def _check_no_overlap(conn: sqlite3.Connection, article_id: int, law: dict[str, Any]) -> None:
-    """Check the result: no two versions of an article may cover the same day.
+    """Check the result: no two versions of an article may cover the same day (except E08 tiebreak).
 
     An undated snapshot counts from snapshot_not_before, when its wording becomes certain.
     Inputs: connection, article id, target text row. Outputs: None, or TimelineConflict.
     Example: _check_no_overlap(conn, 1, law)
     """
+    rows = fetch_article_versions(conn, article_id)
     spans = sorted(
-        (row["valid_from"] or law["snapshot_not_before"] or "", row["valid_to"] or "9999-12-31")
-        for row in fetch_article_versions(conn, article_id)
+        (
+            row["valid_from"] or law["snapshot_not_before"] or "",
+            row["valid_to"] or "9999-12-31",
+            str(row.get("flags_json") or ""),
+        )
+        for row in rows
     )
-    for (_, first_end), (second_start, _) in zip(spans, spans[1:], strict=False):
+    for (first_start, first_end, _), (second_start, _, second_flags) in zip(
+        spans, spans[1:], strict=False
+    ):
         if second_start <= first_end:
-            raise TimelineConflict(f"article id {article_id}: versions would overlap")
+            is_same_day_tiebreak = (
+                first_start == first_end == second_start and "same_day_jo_tiebreak" in second_flags
+            )
+            if not is_same_day_tiebreak:
+                raise TimelineConflict(f"article id {article_id}: versions would overlap")
 
 
 # @feature F3.2  apply_relation_to_timeline - applies one validated relation to its articles
@@ -444,10 +505,10 @@ def apply_relation_to_timeline(conn: sqlite3.Connection, relation_id: int) -> li
     assert law is not None
     assert amending is not None
     touched: list[int] = []
-    for operation in _select_operations(relation, law, article):
+    for operation, flags in _select_operations(conn, relation, law, amending, article):
         article_id = resolve_article_ref(conn, f"{law['ref_key']}#{operation.target_number}")
         target = fetch_article(conn, article_id) if article_id is not None else None
-        touched += _apply_change(conn, _Change(law, amending, target, operation))
+        touched += _apply_change(conn, _Change(law, amending, target, operation, flags))
         if target is not None:
             _check_no_overlap(conn, target["id"], law)
     return list(dict.fromkeys(touched))

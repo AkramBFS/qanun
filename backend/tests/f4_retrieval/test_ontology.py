@@ -165,8 +165,8 @@ def test_concepts_csv_has_no_heldout_question_ids() -> None:
             )
 
 
-def test_expand_currently_uses_draft_unverified_rows(tmp_path: Path) -> None:
-    """Document current runtime behaviour: expand includes draft-unverified concepts."""
+def test_expand_excludes_draft_unverified_rows_by_default(tmp_path: Path) -> None:
+    """D-034: expand excludes draft-unverified concepts by default unless opt-in is set."""
     toy_csv = tmp_path / "unverified_toy.csv"
     toy_csv.write_text(
         "id,parent_id,label_fr,synonyms,source,status\n"
@@ -177,10 +177,36 @@ def test_expand_currently_uses_draft_unverified_rows(tmp_path: Path) -> None:
     service = OntologyService(tmp_path / "db.sqlite")
     service.load_csv(toy_csv)
 
-    res = service.expand("question sur terme racine")
-    terms = [t.term for t in res.added_terms]
+    res_default = service.expand("question sur terme racine")
+    assert res_default.added_terms == []
+
+    service.include_unverified = True
+    res_opt_in = service.expand("question sur terme racine")
+    terms = [t.term for t in res_opt_in.added_terms]
     assert "alias racine" in terms
     assert "terme enfant" in terms
+
+
+def test_load_db_populates_concepts_and_expands(tmp_path: Path) -> None:
+    """OntologyService.load_db reads concepts and synonyms stored in SQLite."""
+    from app.common.migrate import db_init
+    from app.f2_structure.ontology_tagger import OntologyTagger
+
+    db_path = tmp_path / "ont.sqlite"
+    db_init(db_path)
+    toy_csv = tmp_path / "toy_db.csv"
+    toy_csv.write_text(
+        "id,parent_id,label_fr,synonyms,source,status\n"
+        "1,,conges,,loi-fake#1,draft\n"
+        "2,1,conge annuel,conge paye,loi-fake#2,draft\n",
+        encoding="utf-8",
+    )
+    OntologyTagger(db_path).load_concepts_csv(toy_csv)
+
+    service = OntologyService(db_path)
+    assert service.load_db() == 2
+    res = service.expand("regles sur les conges")
+    assert "conge annuel" in [t.term for t in res.added_terms]
 
 
 def test_concepts_csv_excludes_heldout_origin_terms() -> None:
