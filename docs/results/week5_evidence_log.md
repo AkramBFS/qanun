@@ -203,3 +203,25 @@ Note d'entrée : le fichier brouillon `RapportRCR_semaine5.md` n'était pas join
   - **Comparaison ancien jeu (102 textes)** : `TP=15, FP=0, FN=0, TN=87`, `Precision=1.0000` `[0.7961, 1.0000]`, `Recall=1.0000` `[0.7961, 1.0000]`, `F1=1.0000`, `0` appel LLM (`high=15, low=87`).
   - **Critère « >= 20 textes vérifiés à la main »** : **NON ATTEINT** (`human_verified` vide pour les 48 lignes ; relecture humaine en attente).
   - Note d'incident script : la 1re exécution de `score_frozen_once.py` a classé et affiché les 48 lignes et journalisé les 5 appels LLM dans `f1_5_eval_cache.sqlite`, puis a échoué à la lecture de `llm_call_log` (`no such column: prompt_tokens`) ; le script a été corrigé sur la requête `SELECT * FROM llm_call_log` uniquement (sans toucher ni au CSV ni au code F1.5, et en conservant le cache des 5 appels déjà effectués) pour produire `f1_5_v2_score_output.json`.
+
+---
+
+## Tâche 12 — Partie B : Audit des flux de démo UI et plan minimal (`docs/results/demo_flows_plan.md`)
+
+- **Règles respectées** : aucune modification de code produit, seuil, prompt, règle ou composant UI ; aucune lecture de `data/questions/test_set_v1.heldout.json` ni de question `heldout`. Essais exécutés sur une copie temporaire hors dépôt (`scratch/db_demo_ro.sqlite`) en `LLM_MODE=real` (`openai/gpt-oss-120b`), `pipeline_retriever=hybrid`, `HF_HUB_OFFLINE=1`.
+- **Constat mécanisme démo (B1)** : `starterQuestions` dans `frontend/src/pages/Home.jsx` (L535–564, clés `starter.q1..q4` dans `fr.json`/`en.json`) + grille `2x2` et accordéon « Plus d'exemples » (`primary: false`) déjà existants dans `frontend/src/components/ask/AskSurface.jsx` (L653–760).
+- **Constat capacités (B2)** :
+  - (a) Réponse + sources citées : `yes` (`AnswerSheet.jsx`, `CitationTab`).
+  - (b) Trace du raisonnement : `partial` (`WorkLog.jsx` Q0–Q8, `DerivationLadder.jsx` Q5, `TimeMachineTab`, `ComparatifTab`, mais pas de vue dédiée du chemin graphe/conflits Q4 hors JSON brut, et sensibilité d'extraction Q1 -> Q5 sur `months_worked` / `working_conditions`).
+  - (c) Comparatif modèle seul (LLM seul) : `no` (CLI `baseline` existe dans `llm_gateway.py` L833–954 et `docs/results/llm_alone_baseline.md`, aucune route API ni UI).
+  - (d) Abstention hors corpus : `yes` (`TurnOutcomes.jsx` `RefusalCard`, déjà câblé via `starter-4`).
+  - (e) Résultats d'évaluation : `partial` (`EvaluationPage` L993–1741 montre métriques, `dev`/`heldout`, comparaison ; mais les 12 runs en DB ont `use_llm=false`, `0` run `heldout`, aucune carte « Limites », et aucune vue de `f1_5_relevance_eval_v2.md` qui reste à `relecture humaine en attente`).
+- **Exécutions réelles sur candidats hors held-out (B3)** :
+  - `Q031` (`as_of=1993-01-01`) : `answered`, `confidence=medium`, `checks=11/11`, `llm_calls=3`, cite `loi-90-11#42` v1 (`191`, `1990-04-25 -> 1996-07-09`), Q4 `3 addition(s), 0 conflict(s)`.
+  - `Q032` (`as_of=None`) : `answered`, `confidence=medium`, `checks=11/11`, `llm_calls=2`, cite `ordonnance-96-21#6` (`216`) + `loi-90-11#42` v2 (`49`, `1996-07-10 -> None`), Q4 `9 addition(s), 0 conflict(s)`.
+  - `Q038` (`as_of=1994-03-01`) : `answered`, `confidence=medium`, `checks=11/11`, `llm_calls=3`, cite `loi-90-11#73-4` v1 (`190`, `1991-12-25 -> 1996-07-09`) + `loi-91-29#3` (`209`), Q4 `3 addition(s), 0 conflict(s)`.
+  - `Q025` (`as_of=None`) : `answered`, `confidence=medium`, `checks=11/11`, `llm_calls=3`, cite `constitution-1996-extract#57` (`4`), Q4 `8 addition(s), 56 conflict(s); rank_by_norm: ok` (56 paires `Lex superior` rang 1 > rang 2 injectées dans `limitations`).
+  - `Q008` exact, `Q012`, `BASELINE_7`, `BASELINE_8`, `Q008_TURN2`, `BASELINE_8_CLARIF` : `needs_clarification` (faits `months_worked` / `working_conditions` non extraits par Q1).
+  - `Q008_WITH_FACTS` (*« ... soit 1 mois complet (months_worked = 1) ... »*) : `answered`, `confidence=medium`, `checks=11/11`, `llm_calls=2`, `Q5: 1 rule(s) fired, 0 missing fact(s)` (`annual_leave_monthly_accrual`, `1.0 * 2.5 = 2.5 jours`), `derivation=4` étapes, cite `loi-90-11#43` + `loi-90-11#41`.
+  - `Q020` et `Q048` : `refused`, `refusal_reason=out_of_scope`, `llm_calls=1`, `Q4`/`Q5` non atteints.
+- **Livrable** : `docs/results/demo_flows_plan.md` (modifications marquées `à valider avant implémentation`).
