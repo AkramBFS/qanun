@@ -2867,6 +2867,7 @@ def fetch_graph_export_edges(
     sql = (
         "SELECT tr.id, lt_from.ref_key AS from_ref_key, "
         "COALESCE(lt_to.ref_key, lt_art.ref_key) AS to_ref_key, "
+        "a_to.number AS to_article_number, "
         "tr.relation_type, tr.effective_date, tr.status, tr.evidence_snippet "
         "FROM text_relation tr "
         "JOIN legal_text lt_from ON lt_from.id = tr.from_text_id "
@@ -3341,3 +3342,41 @@ def search_articles_autocomplete(
             }
         )
     return out
+
+
+# @feature F4.5  fetch_rdf_articles - fetches articles and parent ref_keys for RDF graph export
+# @tests   backend/tests/f4_retrieval/test_rdf_export.py
+# @demo    make demo F=F4.5
+def fetch_rdf_articles(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Fetch article identities with parent legal_text ref_key and abrogation metadata for RDF.
+
+    Inputs: open SQLite connection.
+    Outputs: list of dicts with article_id, ref_key, number, abrogated_on.
+    Example: fetch_rdf_articles(conn)
+    """
+    rows = conn.execute(
+        "SELECT a.id AS article_id, lt.ref_key, a.number, a.abrogated_on "
+        "FROM article a JOIN legal_text lt ON lt.id = a.legal_text_id "
+        "ORDER BY lt.ref_key ASC, a.order_idx ASC;"
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+# @feature F4.5  fetch_rdf_article_concepts - fetches article-to-concept links for RDF export
+# @tests   backend/tests/f4_retrieval/test_rdf_export.py
+# @demo    make demo F=F4.5
+def fetch_rdf_article_concepts(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Fetch article_concept rows joined with ref_key and article number for RDF export.
+
+    Inputs: open SQLite connection.
+    Outputs: list of dicts with ref_key, number, concept_id, validated.
+    Example: fetch_rdf_article_concepts(conn)
+    """
+    rows = conn.execute(
+        "SELECT lt.ref_key, a.number, ac.concept_id, ac.validated "
+        "FROM article_concept ac "
+        "JOIN article a ON a.id = ac.article_id "
+        "JOIN legal_text lt ON lt.id = a.legal_text_id "
+        "ORDER BY lt.ref_key ASC, a.order_idx ASC, ac.concept_id ASC;"
+    ).fetchall()
+    return [dict(r) for r in rows]
