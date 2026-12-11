@@ -1170,7 +1170,7 @@ extra='forbid'
 | --- | --- | --- | --- | --- |
 | enrich_facts_with_dates | `(facts: 'Mapping[str, Scalar]') -> 'tuple[dict[str, Scalar], list[DerivationStep]]'` | F5.4 |  | implemented |
 | apply_rule_computations | `(trace: 'RuleTrace', *, pre_steps: 'Sequence[DerivationStep]' = ()) -> 'RuleTrace'` | F5.4 |  | implemented |
-| load_rule_cards_manifest | `(db_path: 'Path', manifest_path: 'Path', *, approve_names: 'Sequence[str]' = (), validated_by: 'str \| None' = None) -> 'list[RuleCard]'` | F5.4 |  | implemented |
+| load_rule_cards_manifest | `(db_path: 'Path', manifest_path: 'Path', *, approve_names: 'Sequence[str]' = (), validated_by: 'str \| None' = None, preserve_existing_validation: 'bool' = False) -> 'list[RuleCard]'` | F5.4 |  | implemented |
 | main | `(argv: 'list[str] \| None' = None) -> 'int'` | F5.4 |  | implemented |
 
 ### app.f5_reasoning.verifier

@@ -19,16 +19,26 @@ from app.common.temporal import version_reliably_in_force
 from app.f5_reasoning.number_extraction import extract_numbers
 
 # Check 6: exact sentence the answer must contain when a newer version exists. The generator
-# prompt (F5.2) must use the same sentences. Existing FR/AR wording must not change.
-# Never add a text written by the model: these sentences are accepted without any claim.
+# prompt (F5.2) must use the same sentences. Per Lead-confirmed D-028 amendment, only
+# hand-written entries belong here: never add text written by the model.
 NEWER_VERSION_NOTICES = {
     "fr": "Une version plus récente d'un article cité existe.",
     "ar": "توجد نسخة أحدث من مادة مذكورة.",
     "en": "A newer version of a cited article exists.",
 }
 
-# TODO(Lead): confirm. A quote of one or two words is found in almost any article.
+# Confirmed by Lead: quotes shorter than 3 words are rejected unless quoting the whole article.
 MIN_QUOTE_WORDS = 3
+
+# Closed cross-lingual fraction equivalences for check 4 (no numeric relaxation).
+_FRACTION_EQUIV: dict[str, tuple[str, ...]] = {
+    "word:moitié": ("1/2",),
+    "1/2": ("word:moitié",),
+    "word:tiers": ("1/3",),
+    "1/3": ("word:tiers",),
+    "word:quart": ("1/4",),
+    "1/4": ("word:quart",),
+}
 
 # U+2019 and U+2018 curly quotes, U+02BC modifier apostrophe, U+0060 grave, U+00B4 acute.
 _APOSTROPHES_RE = re.compile("[\u2019\u2018\u02bc\u0060\u00b4]")
@@ -66,6 +76,7 @@ def normalize_for_match(text: str) -> str:
     """
     text = unicodedata.normalize("NFC", text).lower()
     text = _APOSTROPHES_RE.sub("'", text)
+    text = _HYPHENS_RE.sub("-", text)
     text = _ARABIC_MARKS_RE.sub("", text)
     text = _WHITESPACE_RE.sub(" ", text).strip()
     # Removing a tatweel can leave a letter next to a combining mark: compose them now,
@@ -205,7 +216,10 @@ def _allowed_tokens(
     """
     allowed: set[str] = {f"date:{as_of}"}
     for text in [*(view.content for view in sources), *calc_outputs]:
-        allowed.update(extract_numbers(text))
+        for tok in extract_numbers(text):
+            allowed.add(tok)
+            for equiv in _FRACTION_EQUIV.get(tok, ()):
+                allowed.add(equiv)
     for view in sources:
         for date in (view.valid_from, view.valid_to, view.snapshot_not_before, view.abrogated_on):
             if date is not None:

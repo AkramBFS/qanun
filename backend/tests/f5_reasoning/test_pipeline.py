@@ -309,6 +309,30 @@ def test_pipeline_no_result_out_of_scope_and_threshold_refusals(fake_db: Path) -
     assert len(thr.closest_articles) >= 1
 
 
+def test_top_relevance_score_prefers_dense_similarity_over_rrf() -> None:
+    """RRF scores live in [0.014, 0.033]; threshold uses dense cosine similarity when present."""
+    hybrid_hit = RetrievedArticle(
+        version_id=1,
+        ref="fake-law#1",
+        language="fr",
+        rank=1,
+        score=0.0328,
+        found_by=["bm25", "dense"],
+        method_scores={"bm25": 4.2, "dense": 0.64},
+    )
+    bm25_only = RetrievedArticle(
+        version_id=2,
+        ref="fake-law#2",
+        language="fr",
+        rank=1,
+        score=3.5,
+        found_by=["bm25"],
+        method_scores={"bm25": 3.5},
+    )
+    assert AnswerPipeline._top_relevance_score(hybrid_hit) == pytest.approx(0.64)
+    assert AnswerPipeline._top_relevance_score(bm25_only) == pytest.approx(3.5)
+
+
 def test_pipeline_successful_answer_restricts_cited_and_q2_q4(fake_db: Path) -> None:
     """Verify full answered path restricts citations to used claims and runs Q2/Q4 safely."""
     gw = LLMGateway(FakeBackend(), db_path=fake_db)
