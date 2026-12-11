@@ -1,0 +1,581 @@
+{
+  "manifest_version": 1,
+  "transcribed_by": "Claude Code (AI draft read from the PDF page images)",
+  "confirmed_by": null,
+  "confirmed_on": null,
+  "target_ref_key": "loi-90-11",
+  "sources": {
+    "F1990017": {
+      "local_path": "data/raw/F1990017.pdf",
+      "sha256": "b7c60b8cee3d5a6ca2ef1e3df2e0263d9da823196220ed8597da4e6132d101d1",
+      "url": "https://www.joradp.dz/FTP/jo-francais/1990/F1990017.pdf",
+      "jo_year": 1990,
+      "jo_number": "17",
+      "page_count": 15,
+      "jo_publication_date": "1990-04-25"
+    },
+    "F1996043": {
+      "local_path": "data/raw/F1996043.pdf",
+      "sha256": "4bacbe5021c5cb3832d8d13af34c203d516603bc0c7a2137d1e3bb1a5fe2116f",
+      "url": "https://www.joradp.dz/FTP/jo-francais/1996/F1996043.pdf",
+      "jo_year": 1996,
+      "jo_number": "43",
+      "page_count": 24,
+      "jo_publication_date": "1996-07-10"
+    }
+  },
+  "amending_texts": {
+    "ordonnance-96-21": {
+      "source": "F1996043",
+      "pdf_page_start": 6,
+      "pdf_page_end": 8,
+      "jo_page_start": 6,
+      "jo_page_end": 8,
+      "effective_date": "1996-07-10",
+      "effective_date_rule": "P-001 fallback: Art. 22 only orders publication, so the JO publication date applies."
+    }
+  },
+  "relations": [
+    {
+      "from": "ordonnance-96-21",
+      "article": "12",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 2. — L'article 12 de la loi n° 90-11 du 21 avril 1990 susvisée, est complété par un 5ème paragraphe rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "12 bis",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 3. — Les dispositions de la loi n° 90-11 du 21 avril 1990 susvisée sont complétées par un article 12 bis rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "13",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 4. — L'article 13 de la loi n° 90-11 du 21 avril 1990 susvisée est complété par un alinéa 2, rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "31",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 5. — L'article 31 de la loi n° 90-11 du 21 avril 1990 susvisée est complété par deux alinéas rédigés comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "54",
+      "relation_type": "modifies",
+      "evidence_snippet": "Art. 8. — L'article 54, 3ème paragraphe de l'alinéa 1er de la loi n° 90-11 du 21 avril 1990 susvisée est modifié, complété et rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "91",
+      "relation_type": "modifies",
+      "evidence_snippet": "Art. 10. — L'article 91 de la loi n° 90-11 du 21 avril 1990 susvisée est modifié et rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "93",
+      "relation_type": "modifies",
+      "evidence_snippet": "Art. 11. — L'article 93 de la loi n° 90-11 du 21 avril 1990 susvisée est modifié, complété et rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "93 bis",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 12. — Les dispositions de la loi n° 90-11 du 21 avril 1990 susvisée sont complétées par un article 93 bis rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "97",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 13. — L'article 97 de la loi n° 90-11 du 21 avril 1990 susvisée est complété et rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "98",
+      "relation_type": "modifies",
+      "evidence_snippet": "Art. 14. — L'article 98 de la loi n° 90-11 du 21 avril 1990 susvisée est modifié, complété et rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "100",
+      "relation_type": "modifies",
+      "evidence_snippet": "Art. 15. — L'article 100 de la loi n° 90-11 du 21 avril 1990 susvisée est modifié et rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "102",
+      "relation_type": "modifies",
+      "evidence_snippet": "Art. 16. — L'article 102 de la loi n° 90-11 du 21 avril 1990 susvisée est modifié et rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "114",
+      "relation_type": "modifies",
+      "evidence_snippet": "Art. 17. — L'article 114 de la loi n° 90-11 du 21 avril 1990 susvisée est modifié, complété et rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "134",
+      "relation_type": "modifies",
+      "evidence_snippet": "Art. 19. — L'article 134 de la loi n° 90-11 du 21 avril 1990 susvisée est modifié et rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "143 bis",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 20. — Les dispositions de la loi n° 90-11 du 21 avril 1990 susvisée sont complétées par un article 143 bis rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-96-21",
+      "article": "146 bis",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 21. — Les dispositions de la loi n° 90-11 du 21 avril 1990 susvisée sont complétées par un article 146 bis rédigé comme suit :"
+    }
+  ],
+  "articles": [
+    {
+      "number": "12",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 3,
+          "jo_page": 489,
+          "paragraphs": [
+            "Le contrat de travail peut être conclu pour une durée déterminée, à temps plein ou partiel, dans les cas expressément prévus ci-après :",
+            "— lorsque le travailleur est recruté pour l'exécution d'un travail lié à des contrats de travaux ou de prestation non renouvelables,",
+            "— lorsqu'il s'agit de remplacer le titulaire d'un poste qui s'absente temporairement et au profit duquel l'employeur est tenu de conserver le poste de travail,",
+            "— lorsqu'il s'agit pour l'organisme employeur d'effectuer des travaux périodiques à caractère discontinu,",
+            "— lorsqu'un surcroît de travail, ou lorsque des motifs saisonniers le justifient.",
+            "Dans l'ensemble de ces cas, le contrat de travail précisera la durée de la relation de travail ainsi que les motifs de la durée arrêtée."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 6,
+          "jo_page": 6,
+          "paragraphs": [
+            "Le contrat de travail peut être conclu pour une durée déterminée, à temps plein ou partiel, dans les cas expressément prévus ci-après :",
+            "— lorsque le travailleur est recruté pour l'exécution d'un travail lié à des contrats de travaux ou de prestation non renouvelables,",
+            "— lorsqu'il s'agit de remplacer le titulaire d'un poste qui s'absente temporairement et au profit duquel l'employeur est tenu de conserver le poste de travail,",
+            "— lorsqu'il s'agit pour l'organisme employeur d'effectuer des travaux périodiques à caractère discontinu,",
+            "— lorsqu'un surcroît de travail, ou lorsque des motifs saisonniers le justifient.",
+            "— Lorsqu'il s'agit d'activités ou d'emplois à durée limitée ou qui sont par nature temporaires.",
+            "Dans l'ensemble de ces cas, le contrat de travail précisera la durée de la relation de travail ainsi que les motifs de la durée arrêtée."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "12 bis",
+      "versions": [
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 6,
+          "jo_page": 6,
+          "paragraphs": [
+            "En vertu des attributions qui lui sont dévolues par la législation et la réglementation en vigueur, l'inspecteur du travail territorialement compétent s'assure que le contrat de travail à durée déterminée est conclu pour l'un des cas expressément cités par l'article 12 de la présente loi, et que la durée prévue au contrat correspond à l'activité pour laquelle le travailleur a été recruté."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "13",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 3,
+          "jo_page": 489,
+          "paragraphs": [
+            "Le contrat de travail peut être conclu également pour une durée indéterminée mais pour un temps partiel, c'est-à-dire pour un volume horaire moyen inférieur à la durée légale de travail et ce lorsque :",
+            "— le volume de travail disponible ne permet pas de recourir aux services à plein temps d'un travailleur,",
+            "— le travailleur en activité en fait la demande pour des raisons familiales ou convenances personnelles et que l'employeur accepte.",
+            "En aucun cas le temps partiel de travail ne peut être inférieur à la moitié de la durée légale de travail."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 6,
+          "jo_page": 6,
+          "paragraphs": [
+            "Le contrat de travail peut être conclu également pour une durée indéterminée mais pour un temps partiel, c'est-à-dire pour un volume horaire moyen inférieur à la durée légale de travail et ce lorsque :",
+            "— le volume de travail disponible ne permet pas de recourir aux services à plein temps d'un travailleur,",
+            "— le travailleur en activité en fait la demande pour des raisons familiales ou convenances personnelles et que l'employeur accepte.",
+            "En aucun cas le temps partiel de travail ne peut être inférieur à la moitié de la durée légale de travail.",
+            "Les modalités d'application du présent article sont fixées par voie réglementaire."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "31",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 5,
+          "jo_page": 491,
+          "paragraphs": [
+            "Le recours aux heures supplémentaires doit répondre à une nécessité absolue de service et revêtir un caractère exceptionnel.",
+            "Dans ce cas, l'employeur peut requérir tout travailleur pour effectuer des heures supplémentaires au-delà de la durée légale de travail sans que ces heures n'excèdent 20 % de ladite durée légale, sous réserve des dispositions de l'article 26 ci-dessus."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 6,
+          "jo_page": 6,
+          "paragraphs": [
+            "Le recours aux heures supplémentaires doit répondre à une nécessité absolue de service et revêtir un caractère exceptionnel.",
+            "Dans ce cas, l'employeur peut requérir tout travailleur pour effectuer des heures supplémentaires au-delà de la durée légale de travail sans que ces heures n'excèdent 20 % de ladite durée légale, sous réserve des dispositions de l'article 26 ci-dessus.",
+            "Toutefois et dans les cas expressément prévus ci-après, il peut être dérogé aux limites fixées à l'alinéa 2 du présent article dans les conditions déterminées dans les conventions et accords collectifs, à savoir :",
+            "— prévenir des accidents imminents ou réparer les dommages résultant d'accidents;",
+            "— achever des travaux dont l'interruption risque du fait de leur nature d'engendrer des dommages.",
+            "Dans ces cas, les représentants des travailleurs sont obligatoirement consultés et l'inspecteur du travail territorialement compétent tenu informé."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "54",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 6,
+          "jo_page": 492,
+          "paragraphs": [
+            "Outre les cas d'absences pour des causes prévues par la législation relative à la sécurité sociale, le travailleur peut bénéficier, sous réserve de notification et de justification préalable à l'employeur, d'absences sans perte de rémunération pour les motifs suivants :",
+            "— pour s'acquitter des tâches liées à une représentation syndicale ou une représentation du personnel, selon les durées fixées par les dispositions légales ou conventionnelles,",
+            "— pour suivre des cycles de formation professionnelle ou syndicale autorisés par l'employeur et pour passer des examens académiques ou professionnels,",
+            "— à l'occasion de chacun des évènements familiaux suivants mariage du travailleur, naissance d'un enfant du travailleur, mariage de l'un des descendants du travailleur, décès d'ascendant, descendant, et colatéral direct du travailleur ou de son conjoint, décès du conjoint du travailleur. Le travailleur bénéficie dans ces cas de trois (3) jours ouvrables rémunérés,",
+            "— l'accomplissement du pélérinage aux lieux saints une fois durant la carrière professionnelle du travailleur."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 7,
+          "jo_page": 7,
+          "paragraphs": [
+            "Outre les cas d'absences pour des causes prévues par la législation relative à la sécurité sociale, le travailleur peut bénéficier, sous réserve de notification et de justification préalable à l'employeur, d'absences sans perte de rémunération pour les motifs suivants :",
+            "— pour s'acquitter des tâches liées à une représentation syndicale ou une représentation du personnel, selon les durées fixées par les dispositions légales ou conventionnelles,",
+            "— pour suivre des cycles de formation professionnelle ou syndicale autorisés par l'employeur et pour passer des examens académiques ou professionnels,",
+            "— A l'occasion de chacun des évènements familiaux suivants : mariage du travailleur, naissance d'un enfant du travailleur, mariage de l'un des descendants du travailleur, décès d'ascendant, descendant et collatéral au 1er dégré du travailleur ou de son conjoint, décès du conjoint du travailleur, circoncision d'un enfant du travailleur, le travailleur bénéficie dans ces cas de trois (3) jours ouvrables rémunérés.",
+            "Toutefois, dans les cas de naissance ou de décès la justification intervient ultérieurement.",
+            "— l'accomplissement du pélérinage aux lieux saints une fois durant la carrière professionnelle du travailleur."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "91",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 9,
+          "jo_page": 495,
+          "paragraphs": [
+            "Au sein de l'organisme employeur, la participation des travailleurs est assurée :",
+            "— au niveau de tout lieu de travail distinct comprenant au moins vingt (20) travailleurs par des délégués du personnel,",
+            "— au niveau du siège de l'organisme employeur par un comité de participation regroupant l'ensemble des délégués du personnel."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 7,
+          "jo_page": 7,
+          "paragraphs": [
+            "Au sein de l'organisme employeur, la participation des travailleurs est assurée :",
+            "— au niveau de tout lieu de travail distinct comprenant au moins vingt (20) travailleurs par des délégués du personnel;",
+            "— au niveau du siège de l'organisme employeur par un comité de participation composé de délégués du personnel élus conformément à l'article 93 ci-dessous."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "93",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 9,
+          "jo_page": 495,
+          "paragraphs": [
+            "Au sein d'un même organisme employeur, il est institué un comité de participation constitué par l'ensemble des délégués du personnel élus conformément aux articles 91, 92 et 99 de la présente loi."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 7,
+          "jo_page": 7,
+          "paragraphs": [
+            "Au sein d'un même organisme employeur, les délégués du personnel élus conformément aux articles 91 et 92 de la présente loi, élisent en leur sein un comité de participation dont le nombre de délégués est déterminé dans les conditions fixées à l'article 99 ci-dessous."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "93 bis",
+      "versions": [
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 7,
+          "jo_page": 7,
+          "paragraphs": [
+            "Dans les cas où l'organisme employeur n'est constitué que d'un lieu de travail distinct unique, le délégué du personnel élu conformément aux articles 91 et 99 de la présente loi, exerce les prérogatives du comité de participation prévues à l'article 94 ci-dessous."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "97",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 10,
+          "jo_page": 496,
+          "paragraphs": [
+            "Les délégués du personnel sont élus en conformité avec les articles 91 et 92 précédents, par les travailleurs concernés au suffrage personnel libre, secret et direct.",
+            "Ne sont pas éligibles, les cadres dirigeants de l'organisme employeur, les ascendants, descendants, colatéraux ou parents par alliance au premier dégré de l'employeur et des cadres dirigeants, les travailleurs occupant des postes de responsabilité avec pouvoir disciplinaire et les travailleurs ne jouissant pas de leurs droits civils et civiques.",
+            "Les délégués du personnel sont élus parmi les travailleurs confirmés réunissant les conditions pour être électeurs, âgés de vingt et un (21) ans révolus et justifiant de plus d'une année d'ancienneté au sein de l'organisme employeur."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 7,
+          "jo_page": 7,
+          "paragraphs": [
+            "Les délégués du personnel sont élus en conformité avec les articles 91 et 92 précédents, par les travailleurs concernés au suffrage personnel libre, secret et direct.",
+            "Ne sont pas éligibles, les cadres dirigeants de l'organisme employeur, les ascendants, descendants, colatéraux ou parents par alliance au premier dégré de l'employeur et des cadres dirigeants, les travailleurs occupant des postes de responsabilité avec pouvoir disciplinaire et les travailleurs ne jouissant pas de leurs droits civils et civiques.",
+            "Les délégués du personnel sont élus parmi les travailleurs confirmés réunissant les conditions pour être électeurs, âgés de vingt et un (21) ans révolus et justifiant de plus d'une année d'ancienneté au sein de l'organisme employeur.",
+            "La condition d'ancienneté prévue à l'alinéa 3 ci-dessus n'est pas requise pour l'organisme employeur créé depuis moins d'une année."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "98",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 10,
+          "jo_page": 496,
+          "paragraphs": [
+            "Le mode d'élection devra permettre une représentation équitable des différentes catégories socio-professionnelles au sein du lieu de travail et de l'organisme employeur concerné.",
+            "Les modalités d'organisation des élections sont fixées par voie réglementaire après consultation des organisation syndicales de travailleurs et d'employeurs les plus représentatives."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 7,
+          "jo_page": 7,
+          "paragraphs": [
+            "Le scrutin est à deux (2) tours. Au premier tour de scrutin, les candidats à l'élection des délégués du personnel sont présentés par les organisations syndicales représentatives au sein de l'organisme employeur, parmi les travailleurs remplissant les critères d'éligibilité fixés à l'article 97 ci-dessus.",
+            "Si le nombre de votants est inférieur à la moitié des électeurs, il est procédé dans un délai n'excédant pas trente (30) jours à un second tour de scrutin.",
+            "Dans ce cas, peuvent se présenter aux élections tous les travailleurs remplissant les critères d'éligibilité fixés à l'article 97 ci-dessus.",
+            "En cas d'absence d'organisation(s) syndicale(s) représentative(s) au sein de l'organisme employeur, les élections des délégués du personnel sont organisées dans les conditions prévues à l'alinéa 3 précédent, compte-tenu du taux minimal de participation au scrutin tel que fixé à l'alinéa 2 ci-dessus.",
+            "Le mode du scrutin devra permettre, en outre, une représentation équitable des différentes catégories socio-professionnelles au sein du lieu de travail et de l'organisme employeur concerné.",
+            "Sont déclarés élus, les candidats ayant recueilli le plus grand nombre de voix. Lorsque deux ou plusieurs candidats ont recueilli le même nombre de voix, l'ancienneté au sein de l'organisme employeur est prise en considération pour les départager. Toutefois, dans le cas où les candidats élus ont la même ancienneté; le plus âgé d'entre-eux l'emporte.",
+            "Les modalités d'application du présent article notamment celles relatives à l'organisation des élections sont fixées par voie réglementatire, après consultation des organisations syndicales des travailleurs et des employeurs les plus représentatives."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "100",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 10,
+          "jo_page": 496,
+          "paragraphs": [
+            "Toute contestation portant sur les élections des délégués du personnel est portée devant le tribunal territorialement compétent siégeant en matière sociale qui se prononce dans les trente (30) jours de sa saisine par un jugement rendu en premier et dernier ressort."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 8,
+          "jo_page": 8,
+          "paragraphs": [
+            "Toute contestation portant sur les élections des délégués du personnel est portée dans les trente (30) jours suivant les élections devant le tribunal territorialement compétent qui se prononce dans un délai de trente (30) jours de sa saisine par un jugement rendu en premier et dernier ressort."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "102",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 11,
+          "jo_page": 497,
+          "paragraphs": [
+            "Le comité de participation établit son règlement intérieur et procède à l'élection en son sein d'un bureau composé d'au moins un président et un vice-président."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 8,
+          "jo_page": 8,
+          "paragraphs": [
+            "Lorsque le comité de participation est composé d'au moins deux délégués du personnel, il établit son règlement intérieur et procède à l'élection en son sein d'un bureau composé d'un président et d'un vice-président."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "114",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 11,
+          "jo_page": 497,
+          "paragraphs": [
+            "La convention est un accord écrit sur les conditions d'emploi et de travail pour une ou plusieurs catégories professionnelles. Elle est conclue au sein d'un même organisme employeur entre l'employeur et les représentants syndicaux des travailleurs.",
+            "Elle est également conclue entre un groupe d'employeurs ou une ou plusieurs organisations syndicales d'employeurs représentatives d'une part et une ou plusieurs organisations syndicales représentatives des travailleurs d'autres part.",
+            "La représentativité des parties à la négociation est déterminée dans les conditions fixées par la loi."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 8,
+          "jo_page": 8,
+          "paragraphs": [
+            "La convention collective est un accord écrit sur l'ensemble des conditions d'emploi et de travail pour une ou plusieurs catégories profesionnelles.",
+            "L'accord collectif est un accord écrit dont l'objet traite d'un ou des aspects déterminés des conditions d'emploi et de travail pour une ou plusieurs catégories socio-professionnelles de cet ensemble. Il peut constituer un avenant à la convention collective.",
+            "Les conventions et accords collectifs sont conclus au sein d'un même organisme employeur entre l'employeur et les représentants syndicaux des travailleurs.",
+            "Ils sont également conclus entre un groupe d'employeurs ou une ou plusieurs organisations syndicales d'employeurs représentatives d'une part, et une ou plusieurs organisations syndicales représentatives des travailleurs d'autre part.",
+            "La représentativité des parties à la négociation est déterminée dans les conditions fixées par la loi."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "134",
+      "versions": [
+        {
+          "introduced_by": "loi-90-11",
+          "source": "F1990017",
+          "version_kind": "original",
+          "valid_from": "1990-04-25",
+          "pdf_page": 13,
+          "jo_page": 499,
+          "paragraphs": [
+            "Lorsque l'inspecteur du travail estime qu'une convention collective est contraire à la législation et à la réglementation en vigueur ou lèse gravement les intérêts de tiers, il la soumet d'office à la juridiction compétente."
+          ]
+        },
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 8,
+          "jo_page": 8,
+          "paragraphs": [
+            "Lorsque l'inspecteur du travail constate qu'une convention collective ou un accord collectif est contraire à la législation et à la réglementation en vigueur, il la (le) soumet d'office à la juridiction compétente."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "143 bis",
+      "versions": [
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 8,
+          "jo_page": 8,
+          "paragraphs": [
+            "Tout contrevenant aux dispositions de la présente loi relative au dépassement dérogatoire en matière d'heures supplémentaires tel que précisé par l'article 31 ci-dessus, est puni d'une amende de 1.000 à 2.000 DA appliquée autant de fois qu'il y a de travailleurs concernés."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "146 bis",
+      "versions": [
+        {
+          "introduced_by": "ordonnance-96-21",
+          "source": "F1996043",
+          "version_kind": "amendment",
+          "valid_from": "1996-07-10",
+          "pdf_page": 8,
+          "jo_page": 8,
+          "paragraphs": [
+            "Toute infraction aux dispositions de la présente loi relative au recours au contrat à durée déterminée en dehors des cas et des conditions expressément prévus à l'article 12 et 12 bis de la présente loi, est punie d'une amende de 1.000 à 2.000 DA appliquée autant de fois qu'il y a infractions."
+          ]
+        }
+      ]
+    }
+  ]
+}
