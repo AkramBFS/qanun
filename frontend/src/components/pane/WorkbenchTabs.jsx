@@ -16,6 +16,7 @@ import {
   getArticleDiff,
   getVersionsDiff,
   parseArticleRef,
+  sourceDocumentPageUrl,
 } from '../../api/client'
 
 function HighlightedParagraph({ text, quote }) {
@@ -1436,12 +1437,26 @@ export function PreuveTab({
 // @demo    npm run dev
 export function PageSourceTab({ article, loading = false, error = null, onRetry }) {
   /**
-   * Display real Official Gazette source metadata, SHA-256 checksum, and external JORADP PDF link.
+   * Display Official Gazette source metadata, live PDF facsimile page image, and JORADP link.
    *
    * Example:
    *   <PageSourceTab article={citationView} />
    */
   const { t } = useLocale()
+  const ver = article?.currentVersion || article?.versions?.[article.versions.length - 1]
+  const docId = ver?.source_document_id ?? article?.sourceDocumentId ?? null
+  const minPage = ver?.page_start || 1
+  const maxPage = Math.max(minPage, ver?.page_end || minPage, article?.pageCount || minPage)
+  const articleKey = `${docId || ''}:${minPage}:${article?.ref || ''}`
+  const [viewerState, setViewerState] = useState({
+    key: articleKey,
+    page: minPage,
+    zoomed: false,
+    error: false,
+  })
+  const pageNum = viewerState.key === articleKey ? viewerState.page : minPage
+  const zoomed = viewerState.key === articleKey ? viewerState.zoomed : false
+  const imgError = viewerState.key === articleKey ? viewerState.error : false
 
   if (loading) {
     return (
@@ -1459,7 +1474,6 @@ export function PageSourceTab({ article, loading = false, error = null, onRetry 
     )
   }
 
-  const ver = article?.currentVersion || article?.versions?.[article.versions.length - 1]
   if (!article || !ver) {
     return (
       <div className="p-5">
@@ -1480,6 +1494,7 @@ export function PageSourceTab({ article, loading = false, error = null, onRetry 
         : article.pageCount
           ? `${article.pageCount} p.`
           : '—'
+  const facsimileUrl = docId ? sourceDocumentPageUrl(docId, pageNum) : null
 
   return (
     <div className="p-5 space-y-5">
@@ -1535,6 +1550,89 @@ export function PageSourceTab({ article, loading = false, error = null, onRetry 
         )}
       </div>
 
+      {/* Live PDF page facsimile rendered via GET /api/source-documents/{id}/page/{p} */}
+      {facsimileUrl && (
+        <div className="rounded-[12px] bg-[var(--raised)] border border-[var(--hairline)] p-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="small-caps-label">{t('workbench.source.facsimileTitle')}</span>
+            <div className="inline-flex items-center gap-1.5 text-[12px]">
+              <button
+                type="button"
+                disabled={pageNum <= 1}
+                onClick={() =>
+                  setViewerState({
+                    key: articleKey,
+                    page: Math.max(1, pageNum - 1),
+                    zoomed,
+                    error: false,
+                  })
+                }
+                aria-label={t('workbench.source.prevPage')}
+                className="btn-secondary px-2 py-1 rounded-[6px] disabled:opacity-40 cursor-pointer"
+              >
+                ←
+              </button>
+              <span className="font-mono-code tabular-nums px-1.5 text-[var(--text-2)]">
+                p. {pageNum} / {maxPage}
+              </span>
+              <button
+                type="button"
+                disabled={pageNum >= maxPage}
+                onClick={() =>
+                  setViewerState({
+                    key: articleKey,
+                    page: Math.min(maxPage, pageNum + 1),
+                    zoomed,
+                    error: false,
+                  })
+                }
+                aria-label={t('workbench.source.nextPage')}
+                className="btn-secondary px-2 py-1 rounded-[6px] disabled:opacity-40 cursor-pointer"
+              >
+                →
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setViewerState({
+                    key: articleKey,
+                    page: pageNum,
+                    zoomed: !zoomed,
+                    error: imgError,
+                  })
+                }
+                className="btn-secondary px-2.5 py-1 rounded-[6px] ms-1 cursor-pointer"
+              >
+                {zoomed ? t('workbench.source.zoomOut') : t('workbench.source.zoomIn')}
+              </button>
+            </div>
+          </div>
+          {imgError ? (
+            <Callout
+              type="info"
+              label={t('callout.note')}
+              body={t('workbench.source.facsimileUnavailable')}
+            />
+          ) : (
+            <div className="overflow-auto max-h-[520px] rounded-[8px] border border-[var(--hairline)] bg-[var(--sunken)] p-2">
+              <img
+                src={facsimileUrl}
+                alt={`${article.textTitle} p. ${pageNum}`}
+                onError={() =>
+                  setViewerState({
+                    key: articleKey,
+                    page: pageNum,
+                    zoomed,
+                    error: true,
+                  })
+                }
+                className={zoomed ? 'max-w-none w-[160%] h-auto' : 'w-full h-auto rounded-[4px]'}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Extracted article excerpt as recorded from the JORADP source */}
       <div className="rounded-[10px] bg-[var(--sunken)] border border-[var(--hairline)] p-4 space-y-2">
         <div className="small-caps-label">{t('panel.fullText')}</div>
@@ -1545,7 +1643,13 @@ export function PageSourceTab({ article, loading = false, error = null, onRetry 
         </div>
       </div>
 
-      <Callout type="info" label={t('callout.note')} body={t('workbench.source.facsimileNotice')} />
+      {!facsimileUrl && (
+        <Callout
+          type="info"
+          label={t('callout.note')}
+          body={t('workbench.source.facsimileUnavailable')}
+        />
+      )}
     </div>
   )
 }

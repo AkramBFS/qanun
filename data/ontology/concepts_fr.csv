@@ -1,35 +1,35 @@
 id,parent_id,label_fr,synonyms,source,status
 1,,droit du travail,,data/manifests/loi90-11.manifest.json:line 23,draft
-2,1,relation de travail,,UNVERIFIED,draft-unverified
-3,2,contrat de travail,,UNVERIFIED,draft-unverified
-5,3,contrat a duree determinee,CDD,UNVERIFIED,draft-unverified
-6,3,periode d'essai,,UNVERIFIED,draft-unverified
-7,2,parties a la relation de travail,,UNVERIFIED,draft-unverified
-8,7,travailleur,salarie,UNVERIFIED,draft-unverified
-9,7,employeur,patron|organisme employeur,UNVERIFIED,draft-unverified
-10,1,conditions de travail,,UNVERIFIED,draft-unverified
-11,10,duree du travail,,UNVERIFIED,draft-unverified
-12,11,duree legale du travail,,UNVERIFIED,draft-unverified
-13,11,amplitude journaliere,,UNVERIFIED,draft-unverified
-14,11,travail de nuit,,UNVERIFIED,draft-unverified
-15,11,travail poste,travail par equipes,UNVERIFIED,draft-unverified
-16,11,heures supplementaires,,UNVERIFIED,draft-unverified
-17,10,repos et conges,,UNVERIFIED,draft-unverified
-18,17,repos hebdomadaire,jour de repos legal|repos legal,UNVERIFIED,draft-unverified
-20,17,conge annuel,conge paye|conge remunere,UNVERIFIED,draft-unverified
-21,20,conge supplementaire,conge sud,UNVERIFIED,draft-unverified
-22,17,conge de maladie,,UNVERIFIED,draft-unverified
-23,17,conge de maternite,,UNVERIFIED,draft-unverified
-24,20,indemnite de conge,indemnite afferente au conge annuel,UNVERIFIED,draft-unverified
-25,10,hygiene et securite,hygiene et de securite,UNVERIFIED,draft-unverified
-26,10,remuneration,salaire,UNVERIFIED,draft-unverified
-28,1,licenciement,licencie|renvoyer,UNVERIFIED,draft-unverified
-29,28,licenciement pour faute grave,,UNVERIFIED,draft-unverified
-30,28,compression d'effectifs,licenciement economique,UNVERIFIED,draft-unverified
-31,28,licenciement sans motif,licenciement abusif,UNVERIFIED,draft-unverified
-32,1,delai-conge,preavis,UNVERIFIED,draft-unverified
-34,1,droits collectifs et contentieux,,UNVERIFIED,draft-unverified
-36,34,droit de greve,greve,UNVERIFIED,draft-unverified
-37,34,conflits de travail,litige de travail,UNVERIFIED,draft-unverified
-38,34,inspection du travail,inspecteur du travail,UNVERIFIED,draft-unverified
-39,34,recours judiciaire,,UNVERIFIED,draft-unverified
+2,1,relation de travail,,loi-90-11#6;loi-90-11#8,draft
+3,2,contrat de travail,,loi-90-11#6;loi-90-11#8,draft
+5,3,contrat a duree determinee,CDD,loi-90-11#12;loi-90-11#146 bis,draft
+6,3,periode d'essai,,loi-90-11#18;loi-90-11#19;loi-90-11#20,draft
+7,2,parties a la relation de travail,,loi-90-11#2;loi-90-11#20,draft
+8,7,travailleur,salarie,loi-90-11#2;loi-90-11#12,draft
+9,7,employeur,patron|organisme employeur,loi-90-11#2;loi-90-11#5,draft
+10,1,conditions de travail,,loi-90-11#17;loi-90-11#120,draft
+11,10,duree du travail,,loi-90-11#23;ordonnance-97-03#4,draft
+12,11,duree legale du travail,,ordonnance-97-03#1;loi-90-11#157,draft
+13,11,amplitude journaliere,,loi-90-11#26;ordonnance-97-03#7,draft
+14,11,travail de nuit,,loi-90-11#27;loi-90-11#28;loi-90-11#29,draft
+15,11,travail poste,travail par equipes,loi-90-11#30;loi-90-11#81,draft
+16,11,heures supplementaires,,loi-90-11#31;loi-90-11#32,draft
+17,10,repos et conges,,loi-90-11#33;loi-90-11#39,draft
+18,17,repos hebdomadaire,jour de repos legal|repos legal,loi-90-11#33;loi-90-11#35;loi-90-11#36,draft
+20,17,conge annuel,conge paye|conge remunere,loi-90-11#39;loi-90-11#40;loi-90-11#41,draft
+21,20,conge supplementaire,conge sud,loi-90-11#42,draft
+22,17,conge de maladie,,loi-90-11#47;loi-90-11#50,draft
+23,17,conge de maternite,,loi-90-11#55,draft
+24,20,indemnite de conge,indemnite afferente au conge annuel,loi-90-11#52;loi-90-11#52 bis,draft
+25,10,hygiene et securite,hygiene et de securite,loi-90-11#7,draft
+26,10,remuneration,salaire,loi-90-11#2;loi-90-11#6;loi-90-11#32,draft
+28,1,licenciement,licencie|renvoyer,loi-90-11#66;loi-90-11#69;loi-90-11#73,draft
+29,28,licenciement pour faute grave,,loi-90-11#73;loi-90-11#73-1;loi-90-11#73-2,draft
+30,28,compression d'effectifs,licenciement economique,loi-90-11#69;loi-90-11#70,draft
+31,28,licenciement sans motif,licenciement abusif,loi-90-11#73-3;loi-90-11#73-4,draft
+32,1,delai-conge,preavis,loi-90-11#20;loi-90-11#68;loi-90-11#73,draft
+34,1,droits collectifs et contentieux,,loi-90-11#5;loi-90-11#114,draft
+36,34,droit de greve,greve,loi-90-11#5;loi-90-11#64,draft
+37,34,conflits de travail,litige de travail,loi-90-11#5,draft
+38,34,inspection du travail,inspecteur du travail,loi-90-11#12 bis;loi-90-11#29;loi-90-11#31,draft
+39,34,recours judiciaire,,loi-90-11#73-4,draft

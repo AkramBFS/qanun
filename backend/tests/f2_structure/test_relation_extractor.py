@@ -386,3 +386,86 @@ def test_date_only_arrete_changes_are_unresolved(text: str, expected_kind: str) 
 def test_term_insertion_into_existing_articles_is_completes() -> None:
     text = "Il est ajouté une mention aux articles 5 et 6 de la loi n° 00-99."
     assert _text(text) == [(A, "5", "completes"), (A, "6", "completes")]
+
+
+def test_llm_fallback_extracts_relations_when_regex_finds_none(tmp_path) -> None:  # noqa: ANN001
+    """Cached LLM fallback triggers only when deterministic rules find no relation."""
+    from app.common.migrate import db_init
+
+    db_path = tmp_path / "rel_llm.sqlite"
+    db_init(db_path)
+    payload = (
+        '{"relations": ['
+        '{"to_ref_key": "loi-00-99", "to_article_number": "5", "relation_type": "cites", '
+        '"evidence": "le regime antérieur"},'
+        '{"to_ref_key": "loi-inconnue", "to_article_number": null, "relation_type": "abrogates", '
+        '"evidence": "texte antérieur"}'
+        "]}"
+    )
+    gateway = LLMGateway(
+        backend=FakeBackend(scripted={"relation_extract": [payload]}),
+        db_path=db_path,
+    )
+    extractor = RelationExtractor(gateway)
+    found = extractor.extract_from_text(
+        "Le présent texte renvoie au régime antérieur sur le repos.",
+        source_ref_key=SOURCE,
+        known_ref_keys=[A],
+    )
+    assert gateway.stats()["requests"] == 1
+    assert [(r.to_ref_key, r.to_article_number, r.relation_type, r.confidence) for r in found] == [
+        (A, "5", "cites", 0.6),
+        (None, None, "abrogates", 0.3),
+    ]
+
+
+def test_persist_proposed_relations_saves_resolved_and_unresolved(tmp_path) -> None:  # noqa: ANN001
+    """persist_proposed_relations stores both resolved ('proposed') and E07 ('unresolved') rows."""
+    import sqlite3
+
+    from app.common.migrate import db_init
+    from app.common.repository import insert_article, insert_legal_text
+    from app.f2_structure.relation_extractor import persist_proposed_relations
+    from app.f2_structure.review_queue import ReviewQueue
+
+    db_path = tmp_path / "rel_persist.sqlite"
+    db_init(db_path)
+    conn = sqlite3.connect(db_path)
+    try:
+        insert_legal_text(conn, ref_key=SOURCE, kind="loi", norm_rank=2)
+        target_id = insert_legal_text(conn, ref_key=A, kind="loi", norm_rank=2)
+        insert_article(
+            conn,
+            legal_text_id=target_id,
+            unit_id=None,
+            number="5",
+            base_number=5,
+            sub_number=None,
+            suffix=None,
+            order_idx=1,
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    proposals = _all(
+        "L'article 5 de la loi n° 00-99 est abrogé. La loi n° 00-77 est abrogée.",
+        known=(A,),
+    )
+    assert persist_proposed_relations(db_path, proposals) == 2
+
+    conn = sqlite3.connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT to_text_id, to_article_id, relation_type, status FROM text_relation ORDER BY id"
+        ).fetchall()
+        assert rows == [
+            (target_id, 1, "abrogates", "proposed"),
+            (None, None, "abrogates", "unresolved"),
+        ]
+    finally:
+        conn.close()
+
+    items = ReviewQueue(db_path).list_items(kind="relation", status="open")
+    assert len(items) == 2
+    assert all(item.status == "open" for item in items)

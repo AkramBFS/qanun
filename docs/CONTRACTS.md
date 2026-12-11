@@ -124,6 +124,7 @@ extra='forbid'
 | debug | bool | False |
 | history | list[Turn] | [] |
 | conversation_id | str \| None | None |
+| scope_ref_keys | list[str] \| None | None |
 
 extra='forbid'
 
@@ -659,6 +660,30 @@ extra='forbid'
 
 extra='forbid'
 
+### ArticleSearchItem
+
+| Field | Type | Default |
+| --- | --- | --- |
+| ref | str | required |
+| ref_key | str | required |
+| number | str | required |
+| text_title | str | required |
+| norm_rank | int | required |
+| language | str | required |
+| snippet | str | '' |
+| version_count | int | 1 |
+
+extra='forbid'
+
+### ArticleSearchResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| items | list[ArticleSearchItem] | [] |
+| total | int | 0 |
+
+extra='forbid'
+
 ### CollectRunRequest
 
 | Field | Type | Default |
@@ -857,6 +882,7 @@ extra='forbid'
 | RelationExtractor | `(gateway: app.common.llm_gateway.LLMGateway \| None = None) -> None` | F2.4 | Anas | implemented |
 | RelationExtractor.extract_from_preamble | `(self, preamble: str, *, main_ref_key: str) -> list[app.common.models.ProposedRelation]` | F2.4 | Anas | implemented |
 | RelationExtractor.extract_from_text | `(self, text: str, *, source_ref_key: str, known_ref_keys: collections.abc.Sequence[str]) -> list[app.common.models.ProposedRelation]` | F2.4 | Anas | implemented |
+| persist_proposed_relations | `(db_path: pathlib.Path, proposals: collections.abc.Sequence[app.common.models.ProposedRelation]) -> int` | F2.4 |  | implemented |
 
 ### app.f2_structure.ontology_tagger
 
@@ -872,10 +898,19 @@ extra='forbid'
 
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
-| ReviewQueue | `(db_path: 'Path')` | F2.6 |  | implemented |
-| ReviewQueue.list_items | `(self, kind: 'ReviewKind \| None' = None, status: 'str' = 'open', limit: 'int' = 50) -> 'list[ReviewItem]'` | F2.6 |  | implemented |
-| ReviewQueue.decide | `(self, kind: 'ReviewKind', item_id: 'int', decision: 'ReviewDecision') -> 'ReviewItem'` | F2.6 |  | implemented |
-| ReviewQueue.progress | `(self) -> 'dict[str, Any]'` | F2.6 |  | implemented |
+| ReviewQueue | `(db_path: pathlib.Path) -> None` | F2.6 | Souki | implemented |
+| ReviewQueue.list_items | `(self, *, kind: Optional[Literal['relation', 'rule_card', 'concept_tag', 'boundary']] = None, status: str = 'open', limit: int = 50) -> list[app.common.models.ReviewItem]` | F2.6 | Souki | implemented |
+| ReviewQueue.decide | `(self, kind: Literal['relation', 'rule_card', 'concept_tag', 'boundary'], item_id: int, decision: app.common.models.ReviewDecision) -> app.common.models.ReviewItem` | F2.6 | Souki | implemented |
+| ReviewQueue.progress | `(self) -> dict[str, dict[str, int]]` | F2.6 | Souki | implemented |
+
+### app.f3_versions.amending_loader
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| HydrateAmendingReport | `(texts_hydrated: int, articles_inserted: int, pub_dates_updated: int) -> None` | F3.2 |  | implemented |
+| split_outer_articles | `(raw_text: str) -> tuple[str, list[tuple[int, str]]]` | F3.2 |  | implemented |
+| hydrate_amending_texts | `(db_path: pathlib.Path, amending_dir: pathlib.Path = WindowsPath('data/amending_texts')) -> app.f3_versions.amending_loader.HydrateAmendingReport` | F3.2 |  | implemented |
+| main | `(argv: list[str] \| None = None) -> int` | F3.2 |  | implemented |
 
 ### app.f3_versions.amendment_parser
 
@@ -1040,9 +1075,19 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | OntologyService | `(db_path: pathlib.Path) -> None` | F4.4 | Moundji | implemented |
+| OntologyService.load_db | `(self) -> int` | F4.4 |  | implemented |
 | OntologyService.load_csv | `(self, csv_path: pathlib.Path) -> None` | F4.4 |  | implemented |
 | OntologyService.descendants | `(self, concept_id: int) -> set[int]` | F4.4 |  | implemented |
 | OntologyService.expand | `(self, query: str, *, language: str = 'fr', max_terms: int = 8) -> app.common.models.ExpansionResult` | F4.4 | Moundji | implemented |
+
+### app.f4_retrieval.rdf_export
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| build_rdf_graph | `(db_path: pathlib.Path) -> rdflib.graph.Graph` | F4.5 |  | implemented |
+| export_rdf_turtle | `(db_path: pathlib.Path) -> str` | F4.5 |  | implemented |
+| run_sparql_select | `(db_path: pathlib.Path, query: str) -> list[dict[str, str]]` | F4.5 |  | implemented |
+| main | `(argv: list[str] \| None = None) -> int` | F4.5 |  | implemented |
 
 ### app.f4_retrieval.retriever
 
@@ -1159,7 +1204,7 @@ extra='forbid'
 | --- | --- | --- | --- | --- |
 | enrich_facts_with_dates | `(facts: 'Mapping[str, Scalar]') -> 'tuple[dict[str, Scalar], list[DerivationStep]]'` | F5.4 |  | implemented |
 | apply_rule_computations | `(trace: 'RuleTrace', *, pre_steps: 'Sequence[DerivationStep]' = ()) -> 'RuleTrace'` | F5.4 |  | implemented |
-| load_rule_cards_manifest | `(db_path: 'Path', manifest_path: 'Path', *, approve_names: 'Sequence[str]' = (), validated_by: 'str \| None' = None) -> 'list[RuleCard]'` | F5.4 |  | implemented |
+| load_rule_cards_manifest | `(db_path: 'Path', manifest_path: 'Path', *, approve_names: 'Sequence[str]' = (), validated_by: 'str \| None' = None, preserve_existing_validation: 'bool' = False) -> 'list[RuleCard]'` | F5.4 |  | implemented |
 | main | `(argv: 'list[str] \| None' = None) -> 'int'` | F5.4 |  | implemented |
 
 ### app.f5_reasoning.verifier
@@ -1169,6 +1214,17 @@ extra='forbid'
 | normalize_for_match | `(text: str) -> str` | F5.3 | Anas | implemented |
 | CitationVerifier | `(db_path: pathlib.Path) -> None` | F5.3 | Anas | implemented |
 | CitationVerifier.verify | `(self, generated: app.common.models.GeneratedAnswer, *, context: collections.abc.Sequence[app.common.models.ArticleVersionView], as_of: str, calc_outputs: collections.abc.Sequence[str] = (), attempt: int = 1) -> app.common.models.VerificationReport` | F5.3 | Anas | implemented |
+
+### app.f7_eval.agentic_experiment
+
+| Class or function | Signature | Feature | Owner | Status |
+| --- | --- | --- | --- | --- |
+| StrategyMetrics | `(name: str, evaluated: int, hit_at_1: float, hit_at_3: float, hit_at_5: float, hit_at_10: float, mrr: float, avg_steps: float, avg_latency_ms: float) -> None` | F7.2 |  | implemented |
+| QuestionDelta | `(external_id: str, expected_refs: tuple[str, ...], chain_rank: int \| None, agentic_rank: int \| None, agentic_steps: int, actions: tuple[str, ...]) -> None` | F7.2 |  | implemented |
+| ChainVsAgenticReport | `(retriever_name: str, chain: app.f7_eval.agentic_experiment.StrategyMetrics, agentic: app.f7_eval.agentic_experiment.StrategyMetrics, deltas: tuple[app.f7_eval.agentic_experiment.QuestionDelta, ...]) -> None` | F7.2 |  | implemented |
+| run_chain_vs_agentic | `(db_path: pathlib.Path, questions: collections.abc.Sequence[app.common.models.EvalQuestion], *, retriever: app.f4_retrieval.retriever.Retriever, k: int = 10, max_steps: int = 3, score_threshold: float = 0.68) -> app.f7_eval.agentic_experiment.ChainVsAgenticReport` | F7.2 |  | implemented |
+| render_chain_vs_agentic_markdown | `(reports: collections.abc.Sequence[app.f7_eval.agentic_experiment.ChainVsAgenticReport]) -> str` | F7.2 |  | implemented |
+| main | `(argv: list[str] \| None = None) -> int` | F7.2 |  | implemented |
 
 ### app.f7_eval.f7_3_testset
 

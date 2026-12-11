@@ -64,12 +64,12 @@
   },
   {
     "id": 17,
-    "question": "En 1995, un travailleur employé successivement par plusieurs employeurs dans l’année était-il payé pour son congé annuel par une caisse spécifique ?",
+    "question": "En 1999, un travailleur employé successivement par plusieurs employeurs dans l’année était-il payé pour son congé annuel par une caisse spécifique ?",
     "level": "direct",
     "expected_version_ids": [
       60
     ],
-    "as_of_date": "1995-01-01",
+    "as_of_date": "1999-01-01",
     "should_refuse": false
   },
   {
@@ -119,5 +119,109 @@
     ],
     "as_of_date": null,
     "should_refuse": false
+  },
+  {
+    "id": 34,
+    "question": "Pour le calcul du congé annuel, combien vaut la période de plus de quinze jours ouvrables du premier mois de recrutement ?",
+    "level": "direct",
+    "expected_version_ids": [
+      51
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 35,
+    "question": "En 1990, quel texte déterminait les conditions de l'indemnité de licenciement en cas de faute grave ?",
+    "level": "direct",
+    "expected_version_ids": [
+      189
+    ],
+    "as_of_date": "1990-10-01",
+    "should_refuse": false
+  },
+  {
+    "id": 39,
+    "question": "Mon licenciement est présumé abusif et mon employeur refuse de me réintégrer. Quelle compensation minimale le tribunal m'accorde-t-il ?",
+    "level": "practical",
+    "expected_version_ids": [
+      87
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 40,
+    "question": "Aujourd'hui, le jugement sur un licenciement abusif est-il susceptible de pourvoi en cassation ?",
+    "level": "direct",
+    "expected_version_ids": [
+      87
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 41,
+    "question": "Quelle est la recette du couscous aux légumes ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 44,
+    "question": "Quels sont les symptômes de la grippe et quand faut-il voir un médecin ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 46,
+    "question": "Peux-tu m’expliquer le théorème de Pythagore avec un exemple ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 49,
+    "question": "Quelle est l’amende pour un excès de vitesse sur l’autoroute ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 51,
+    "question": "Mon voisin a construit un mur sur mon terrain, que puis-je faire ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 54,
+    "question": "Combien de temps faut-il pour aller d’Alger à Constantine en train ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 56,
+    "question": "كيف أحسب مساحة دائرة نصف قطرها خمسة سنتيمترات؟",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 59,
+    "question": "ما هي عقوبة السرقة في القانون الجزائري؟",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
   }
 ]

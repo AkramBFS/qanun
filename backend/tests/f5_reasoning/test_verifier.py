@@ -656,3 +656,23 @@ def test_english_modal_may_is_not_a_date() -> None:
 def test_invented_date_in_may_is_still_caught() -> None:
     report = _say("The rule ends on 15 May each year.", "Le délai fictif est de 15 jours.")
     assert not _check(report, "numbers_grounded")
+
+
+def test_cross_lingual_fraction_words_and_unicode_hyphens() -> None:
+    """FR 'au douzième' <-> EN 'one twelfth' <-> '1/12', and half/moitié <-> 1/2 stay strict."""
+    src_twelfth = "La prime fictive est égale au douzième de la rémunération totale."
+    assert _say("The allowance equals one twelfth of total pay.", src_twelfth).passed
+    assert _say("The allowance equals 1/12 of total pay.", src_twelfth).passed
+    # Strictly rejects ungrounded standalone '1' or '12'
+    assert not _check(_say("The allowance equals 1 month of pay.", src_twelfth), "numbers_grounded")
+    assert not _check(
+        _say("The allowance equals 12 months of pay.", src_twelfth), "numbers_grounded"
+    )
+
+    src_half = "La pause fictive est dont la moitié compte comme travail."
+    assert _say("One half of the break counts as work.", src_half).passed
+    assert _say("1/2 of the break counts as work.", src_half).passed
+    assert _say("Half of the break counts as work.", src_half).passed
+
+    # Non-breaking hyphen U+2011 normalizes to ASCII hyphen for exact quote matching.
+    assert normalize_for_match("vingt\u2011quatre jours") == "vingt-quatre jours"

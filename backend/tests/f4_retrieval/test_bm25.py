@@ -453,10 +453,10 @@ def _assert_real_results_valid(
     assert [r.rank for r in results] == list(range(1, len(results) + 1))
     scores = [r.score for r in results]
     assert scores == sorted(scores, reverse=True)
-    assert all(
-        r.ref.startswith("loi-90-11#") or r.ref.startswith("constitution-1996-extract#")
-        for r in results
-    )
+    known_ref_keys = {
+        str(row["ref_key"]) for row in conn.execute("SELECT ref_key FROM legal_text").fetchall()
+    }
+    assert all("#" in r.ref and r.ref.split("#", 1)[0] in known_ref_keys for r in results)
     views = {v.version_id: v for v in fetch_version_views(conn, [r.version_id for r in results])}
     for res in results:
         view = views[res.version_id]

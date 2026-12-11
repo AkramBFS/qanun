@@ -12,12 +12,15 @@ erDiagram
   LEGAL_TEXT ||--o{ ARTICLE : abrogated_by_text_id
   LEGAL_TEXT ||--o{ ARTICLE : legal_text_id
   LEGAL_TEXT ||--o{ ARTICLE_VERSION : introduced_by_text_id
+  LEGAL_TEXT ||--o{ BOUNDARY_REVIEW : legal_text_id
+  LEGAL_TEXT ||--o{ LEGAL_TEXT : parallel_of_id
   LEGAL_TEXT ||--o{ STRUCTURAL_UNIT : legal_text_id
   LEGAL_TEXT ||--o{ TEXT_RELATION : from_text_id
   LEGAL_TEXT ||--o{ TEXT_RELATION : to_text_id
   QA_RUN ||--o{ QA_RESULT : run_id
   QA_TEST ||--o{ QA_RESULT : test_id
   SOURCE ||--o{ SOURCE_DOCUMENT : source_id
+  SOURCE_DOCUMENT ||--o{ BOUNDARY_REVIEW : source_document_id
   SOURCE_DOCUMENT ||--o{ LEGAL_TEXT : source_document_id
   STRUCTURAL_UNIT ||--o{ ARTICLE : unit_id
   STRUCTURAL_UNIT ||--o{ STRUCTURAL_UNIT : parent_id
@@ -39,6 +42,8 @@ erDiagram
     int concept_id PK, FK
     string source
     boolean validated
+    string validated_by
+    datetime validated_at
   }
   ARTICLE_EMBEDDING {
     int article_version_id PK, FK
@@ -60,6 +65,19 @@ erDiagram
     int page_end
     boolean is_abrogated_marker
     json flags_json
+  }
+  BOUNDARY_REVIEW {
+    int id PK
+    int source_document_id FK
+    int legal_text_id FK
+    int page_start
+    int page_end
+    string summary
+    text evidence_snippet
+    string status
+    string edited_text
+    string reviewed_by
+    datetime reviewed_at
   }
   CONCEPT {
     int id PK
@@ -93,6 +111,9 @@ erDiagram
     text notes
     int page_start
     int page_end
+    string language
+    int parallel_of_id FK
+    string jo_number
   }
   LLM_CACHE {
     string cache_key PK
@@ -149,6 +170,7 @@ erDiagram
     boolean should_refuse
     string annotated_by
     text notes
+    string language
   }
   REVIEW_DECISION {
     string kind PK
@@ -167,6 +189,7 @@ erDiagram
     boolean validated
     string validated_by
     text notes
+    datetime validated_at
   }
   SOURCE {
     int id PK
@@ -190,6 +213,7 @@ erDiagram
     string extraction_method
     int page_count
     datetime ingested_at
+    date publication_date
   }
   STRUCTURAL_UNIT {
     int id PK

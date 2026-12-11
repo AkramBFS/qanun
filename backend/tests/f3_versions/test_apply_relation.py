@@ -752,3 +752,56 @@ def test_final_overlap_check(plain: Db, end: str | None, start: str, overlaps: b
             _check_no_overlap(plain.conn, 1, law)
     else:
         _check_no_overlap(plain.conn, 1, law)
+
+
+def test_same_day_jo_tiebreak_succeeds_with_distinct_jo_numbers(plain: Db) -> None:
+    """E08: two amendments on the same day succeed when their JO numbers break the tie."""
+    first_law = plain.law("loi-00-01")
+    second_law = plain.law("loi-00-02")
+    plain.conn.execute("UPDATE legal_text SET jo_number = '10' WHERE id = ?", (first_law,))
+    plain.conn.execute("UPDATE legal_text SET jo_number = '11' WHERE id = ?", (second_law,))
+    plain.conn.commit()
+
+    plain.apply(modify("Premier."), by="loi-00-01", date="1992-01-01")
+    ids = plain.apply(modify("Second."), by="loi-00-02", date="1992-01-01")
+    assert len(ids) == 2
+    flags_rows = plain.conn.execute(
+        "SELECT flags_json FROM article_version WHERE article_id = 1"
+    ).fetchall()
+    assert any("same_day_jo_tiebreak" in (row[0] or "") for row in flags_rows)
+    lookup = plain.vm.as_of(f"{LAW}#5", "1992-06-01")
+    assert lookup.status == "in_force" and lookup.reliable is True
+    assert lookup.version is not None and lookup.version.content == "Second."
+
+
+def test_publication_date_fallback_when_no_explicit_date(plain: Db) -> None:
+    """P-001: absent explicit dates, source_document.publication_date is used as fallback."""
+    from app.common.repository import get_or_create_source, insert_source_document
+
+    src_id = get_or_create_source(plain.conn, name="fake-jo")
+    doc_id = insert_source_document(
+        plain.conn,
+        source_id=src_id,
+        kind="jo_issue",
+        title="JO 1993-04",
+        language="fr",
+        url="https://example.invalid/jo-1993-04.pdf",
+        local_path="data/fixtures/jo-1993-04.pdf",
+        sha256="c" * 64,
+        extraction_method="text_layer",
+        page_count=1,
+        publication_date="1993-04-15",
+    )
+    amending_id = plain.law("loi-00-93")
+    plain.conn.execute(
+        "UPDATE legal_text SET source_document_id = ? WHERE id = ?", (doc_id, amending_id)
+    )
+    plain.conn.commit()
+
+    plain.apply(modify("Via JO."), by="loi-00-93", date=None)
+    views = plain.vm.list_versions(f"{LAW}#5")
+    assert views[-1].valid_from == "1993-04-15"
+    flags_row = plain.conn.execute(
+        "SELECT flags_json FROM article_version WHERE id = ?", (views[-1].version_id,)
+    ).fetchone()
+    assert flags_row is not None and "publication_date_fallback" in (flags_row[0] or "")

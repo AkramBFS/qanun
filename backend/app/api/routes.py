@@ -14,6 +14,7 @@ from fastapi import Path as FastAPIPath
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import (
+    get_collection_pipeline,
     get_eval_runner,
     get_graph_service,
     get_pipeline,
@@ -23,6 +24,8 @@ from app.api.deps import (
 from app.api.schemas import (
     ArticleDetailResponse,
     ArticleListItem,
+    ArticleSearchItem,
+    ArticleSearchResponse,
     CollectRunRequest,
     CollectRunResponse,
     CorpusStatsResponse,
@@ -56,6 +59,7 @@ from app.common.repository import (
     fetch_article_versions,
     fetch_corpus_stats,
     fetch_legal_text_by_ref,
+    fetch_source_document,
     fetch_text_relations_for_article,
     fetch_text_relations_for_text,
     fetch_version_views,
@@ -66,9 +70,11 @@ from app.common.repository import (
     list_sources,
     list_structural_units,
     resolve_article_ref,
+    search_articles_autocomplete,
 )
 from app.common.temporal import parse_iso_date
 from app.common.textutil import detect_personal_data
+from app.f1_collect.collection_pipeline import CollectionPipeline
 from app.f2_structure.review_queue import ReviewQueue
 from app.f3_versions.version_manager import VersionManager
 from app.f3_versions.word_diff import compute_word_diff
@@ -113,21 +119,6 @@ def _not_available(feature: str, owner: str) -> HTTPException:
             "message": f"not available yet, waiting for {feature}",
         },
     )
-
-
-def _progress_counts(progress: dict[str, Any]) -> dict[str, dict[str, int]]:
-    """Keep only the per-kind integer counts that ReviewItemsResponse.progress declares.
-
-    ReviewQueue.progress() also returns overall totals and a float percent_done.
-    Example: {"by_kind": {"relation": {"open": 1, "percent_done": 0.0}}}
-        -> {"relation": {"open": 1}}
-    """
-    by_kind = progress.get("by_kind", progress)
-    return {
-        kind: {name: value for name, value in counts.items() if isinstance(value, int)}
-        for kind, counts in by_kind.items()
-        if isinstance(counts, dict)
-    }
 
 
 def _require_db_path() -> Path:
@@ -584,7 +575,7 @@ def list_review_items(
     """List review queue items by kind and status alongside per-kind completion counts.
 
     Inputs: optional ReviewKind filter, status string, limit 1..200, ReviewQueue dependency.
-    Outputs: ReviewItemsResponse, or 501 waiting for F2.6 (Souki) until implemented.
+    Outputs: ReviewItemsResponse with filtered items and per-kind progress counts.
     Example: GET /api/review/items?kind=relation&status=open
     """
     try:
@@ -592,7 +583,9 @@ def list_review_items(
         progress = queue.progress()
     except NotImplementedError as exc:
         raise _not_available("F2.6", "Souki") from exc
-    return ReviewItemsResponse(items=items, progress=_progress_counts(progress))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return ReviewItemsResponse(items=items, progress=progress)
 
 
 # @feature F2.6  submit_review_decision - records accept, reject or edit decision
@@ -608,28 +601,40 @@ def submit_review_decision(
     """Record a reviewer decision for an item in the review queue.
 
     Inputs: path ReviewKind and positive item_id, ReviewDecisionRequest, ReviewQueue dependency.
-    Outputs: updated ReviewItem, or 501 waiting for F2.6 (Souki) until implemented.
-    Example: POST /api/review/relation/1 -> 501 waiting for F2.6
+    Outputs: updated ReviewItem (or 404 when item is missing, 400 on invalid decision).
+    Example: POST /api/review/relation/1 -> 200 ReviewItem
     """
     try:
         return queue.decide(kind, item_id, body.decision)
     except NotImplementedError as exc:
         raise _not_available("F2.6", "Souki") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-# @feature F1.5  run_collection - triggers corpus collection pipeline (waiting for F1.5)
+# @feature F1.5  run_collection - triggers corpus collection and relevance filtering
 # @tests   backend/tests/api/test_endpoints.py
 # @demo    make demo F=F1.5
 @router.post("/collect/run", response_model=CollectRunResponse)
-def run_collection(body: CollectRunRequest) -> CollectRunResponse:
-    """Trigger automated JORADP collection and relevance filtering.
+def run_collection(
+    body: CollectRunRequest,
+    collector: Annotated[CollectionPipeline, Depends(get_collection_pipeline)],
+) -> CollectRunResponse:
+    """Trigger automated JORADP collection planning or local PDF relevance filtering.
 
-    Inputs: CollectRunRequest specifying optional source filter and dry_run toggle.
-    Outputs: CollectRunResponse, or 501 waiting for F1.5 (Souki) until implemented.
-    Example: POST /api/collect/run -> 501 waiting for F1.5
+    Inputs: CollectRunRequest (optional source filter, dry_run toggle) and CollectionPipeline.
+    Outputs: CollectRunResponse with status, source name, and processed document count.
+    Example: POST /api/collect/run {"source": "JORADP", "dry_run": true} -> 200 CollectRunResponse
     """
-    _ = body
-    raise _not_available("F1.5", "Souki")
+    try:
+        outcome = collector.run_api(source=body.source, dry_run=body.dry_run)
+    except NotImplementedError as exc:
+        raise _not_available("F1.5", "Souki") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return CollectRunResponse(**outcome)
 
 
 # @feature X2  get_corpus_stats - returns corpus inventory, index sizes and sources
@@ -729,3 +734,76 @@ def get_legal_text_detail(ref_key: str) -> LegalTextDetailResponse:
         articles=[ArticleListItem(**a) for a in articles],
         relations=relations,
     )
+
+
+def _resolve_raw_pdf(local_path: str | None) -> Path | None:
+    """Resolve a source_document.local_path strictly inside the repo's data/raw directory."""
+    if not local_path:
+        return None
+    repo_root = Path(__file__).resolve().parents[3]
+    raw_root = (repo_root / "data" / "raw").resolve()
+    candidate = Path(local_path)
+    if not candidate.is_absolute():
+        candidate = repo_root / candidate
+    try:
+        resolved = candidate.resolve(strict=False)
+        resolved.relative_to(raw_root)
+    except ValueError:
+        return None
+    return resolved if resolved.is_file() else None
+
+
+# @feature F6.2  get_source_document_page - renders one official PDF page as PNG facsimile
+# @tests   backend/tests/api/test_endpoints.py
+# @demo    make demo F=F6.2
+@router.get("/source-documents/{doc_id}/page/{page_num}")
+def get_source_document_page(
+    doc_id: int = FastAPIPath(..., ge=1),
+    page_num: int = FastAPIPath(..., ge=1),
+) -> Response:
+    """Render one 1-based page from a local JORADP/source PDF inside data/raw as PNG.
+
+    Inputs: positive source_document id and 1-based page_num.
+    Outputs: PNG Response (image/png) at 150 DPI, or 404 when absent or out of bounds.
+    Example: GET /api/source-documents/1/page/10 -> 200 image/png
+    """
+    with closing(connect(_require_db_path())) as conn:
+        doc = fetch_source_document(conn, doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="source document not found")
+    pdf_path = _resolve_raw_pdf(doc.get("local_path"))
+    if pdf_path is None:
+        raise HTTPException(status_code=404, detail="local PDF facsimile unavailable")
+    try:
+        import pymupdf
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail="PDF renderer unavailable") from exc
+    with pymupdf.open(pdf_path) as pdf:
+        if page_num < 1 or page_num > len(pdf):
+            raise HTTPException(status_code=404, detail="page number out of bounds")
+        png_bytes = pdf[page_num - 1].get_pixmap(dpi=150).tobytes("png")
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+# @feature F6.1  search_articles - autocomplete search over corpus articles for command palette
+# @tests   backend/tests/api/test_endpoints.py
+# @demo    make demo F=F6.1
+@router.get("/articles", response_model=ArticleSearchResponse)
+def search_articles(
+    q: str = Query(default="", max_length=120),
+    limit: int = Query(default=20, ge=1, le=50),
+) -> ArticleSearchResponse:
+    """Search corpus articles by ref, article number, title, or text snippet.
+
+    Inputs: optional search query q (up to 120 chars) and limit (1..50).
+    Outputs: ArticleSearchResponse with matching ArticleSearchItem entries.
+    Example: GET /api/articles?q=73-4&limit=10 -> 200 ArticleSearchResponse
+    """
+    with closing(connect(_require_db_path())) as conn:
+        rows = search_articles_autocomplete(conn, q, limit=limit)
+    items = [ArticleSearchItem(**r) for r in rows]
+    return ArticleSearchResponse(items=items, total=len(items))

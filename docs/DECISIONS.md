@@ -408,54 +408,70 @@ Renumbered from D-007 (duplicate number).
 - **Decision**: Add `calculator_tool(name: str, args: Mapping[str, Any]) -> dict[str, Any]` in `backend/app/f5_reasoning/calculator.py` accepting only five whitelisted operations: `elapsed`, `add_period`, `seniority_months`, `seniority`, and `scale` (`value * factor`). Enforce exact argument key sets and strict types (rejecting booleans as numbers, non-finite floats, unknown names, and extra or missing keys with `ValueError`), and always return `{"name", "args", "result", "formula"}`. Existing `calculator.py` function signatures remain unchanged.
 - **Consequences**: Q5 callers (`pipeline.py` / `rule_loader.py`) can route deterministic date and scaling arithmetic through one validated dispatcher with inspectable formulas while keeping zero legal constants in code.
 
+### D-042: Schema completion (migration `0004`), E07/E08/P-001 timeline rules, and Arabic parallel edition modelling
+- **Status**: Accepted
+- **Context**: Completing bilingual support, same-day amendment disambiguation (E08), unresolved relation persistence (E07), and boundary review required extending the SQLite schema cleanly on top of PR #72's `0003_review_queue.sql`. Meanwhile, `P-001`, `P-006`, `P-007`, `P-008`, and `P-009` awaited final Lead confirmation.
+- **Decision**:
+  1. *Migration `0004_schema_completion.sql`* (resolving `P-008`): Adds `source_document.publication_date`, `legal_text.language`, `legal_text.parallel_of_id`, `legal_text.jo_number`, `qa_test.language`, `article_concept.validated_by`/`validated_at`, `rule_card.validated_at`; relaxes `text_relation` target CHECK for `status='unresolved'` (E07); adds `'boundary'` to `review_decision`; and creates `boundary_review`.
+  2. *Norm rank (`P-006`)*: Confirmed that `decret_legislatif` shares `norm_rank = 2` with `loi` and `ordonnance`.
+  3. *Effective-date fallback (`P-001`) & E08 tie-breaking*: `timeline.py` falls back to `source_document.publication_date` (flagged `publication_date_fallback`) when no explicit date is stated, and disambiguates same-day amendments by distinct `legal_text.jo_number` (flagged `same_day_jo_tiebreak`, refusing with `TimelineConflict` when JO numbers are missing or equal).
+  4. *Consolidated snapshot replacement (`P-007`)*: Confirmed verified per-article manifests (`art73_loader.py`, `ord_97_03_loader.py`) replace consolidated snapshots with dated JO versions; raw amending texts are hydrated cleanly via `amending_loader.py` flagged `ocr_draft`.
+  5. *Arabic parallel edition (`P-009`, `B-006`)*: Confirmed separate `legal_text` rows (`ref_key='loi-90-11-ar'`, `language='ar'`, linked via `parallel_of_id` to `loi-90-11`), loaded idempotently from hand-verified `data/ocr_reference/A1990017_p005.txt` (`arabic_loader.py`) with `D-036` abrogation parity on Arts. 22–26.
+- **Consequences**: Zero raw SQL remains outside `repository.py`/`db.py`/`migrate.py`, `parallel_ref` resolves bidirectionally, and `POST /api/collect/run` + `GET/POST /api/review/*` operate end-to-end with zero HTTP 501 routes (`B-003`, `B-008` resolved).
+
+### D-043: Runtime `draft-unverified` ontology exclusion, cross-lingual fraction verification, and dev refusal threshold calibration
+- **Status**: Accepted
+- **Context**: Three reasoning/retrieval refinements were open: (1) whether `OntologyService.expand` should filter out `draft-unverified` rows (`D-034`), (2) `leave_refusal_diagnosis.md` showed faithful translations (`"au douzième"` ↔ `"one twelfth"`) triggering spurious standalone `"1"` failures in `verifier.py`, and (3) `PIPELINE_MIN_TOP_SCORE` (`D-023`) needed empirical calibration on an expanded `dev` refusal split without touching held-out data.
+- **Decision**:
+  1. *Ontology runtime guard (`D-034`)*: Attached corpus article provenance to attested rows in `data/ontology/concepts_fr.csv` (keeping status `draft` until human sign-off), enabled `OntologyService.load_db()` + curly-apostrophe normalization, and excluded `draft-unverified` rows from `OntologyService.expand` by default (`include_unverified = False`).
+  2. *Strict cross-lingual unit-fraction grounding & verifier confirmations*: Confirmed `MIN_QUOTE_WORDS = 3` and hand-written-only `NEWER_VERSION_NOTICES` (amending `D-028` point 4). Normalized strict unit fractions (`"au douzième"` / `"one twelfth"` / `"1/12"` → `"1/12"`, `"one half"` → `"1/2"`, plus closed equivalences `word:moitié ↔ 1/2`, `word:tiers ↔ 1/3`, `word:quart ↔ 1/4`) and Unicode hyphens `U+2010..U+2015` in `normalize_for_match` without relaxing standalone numeric grounding.
+  3. *Scope conflict & refusal threshold (`D-023`, `B-007`)*: Retained hard refusal on `in_scope=False` while emitting trace-only `scope_conflict`. Switched `AnswerPipeline._top_relevance_score` to evaluate `method_scores["dense"]` cosine similarity when dense ran (avoiding rank-only RRF compression). Converted pre-existence dated questions `Q016`–`Q018` to `should_refuse=1` and appended `Q041`–`Q050` (`out_of_scope`) without altering `Q001`–`Q040` splits (`dev` now holds 11 refusal cases). Dev-only `bge-m3` calibration (`docs/results/refusal_threshold_calibration.md`) selected `PIPELINE_MIN_TOP_SCORE = 0.50` in `.env.example` (Precision 1.000, Recall 0.875, F1 0.933, 0% false refusals across 18/18 in-scope dev questions).
+  4. *Second rule-calculation family (`F5.4`)*: Routed `rule_loader.py` through `calculator_tool` (`elapsed`, `scale`) and added `overtime_min_surcharge` (`loi-90-11#32`, 50% minimum surcharge, `validated=0` pending human approval while preserving Akram's existing `validated=1` rows).
+- **Consequences**: Cross-lingual leave and overtime questions verify deterministically without weakening numeric checks, and hybrid refusal gating separates off-topic queries from in-scope labour law cleanly.
+
+### D-044: PDF facsimile endpoint, structured scope filtering, reply-language control, autocomplete, and Blueprint stretch deliverables
+- **Status**: Accepted
+- **Context**: Closing `B-001`, `B-010`, `B-011`, and `B-012` plus the two approved Blueprint stretch items (RDF/SPARQL export via `rdflib` and simple chain vs. bounded agentic retrieval evaluation).
+- **Decision**:
+  1. *PDF facsimile (`B-010`)*: Added `GET /api/source-documents/{doc_id}/page/{page_num}` rendering 150 DPI PNG pages via PyMuPDF with strict path containment inside `data/raw/`, wired into `PageSourceTab` with page navigation, zoom, and graceful fallback.
+  2. *Structured `@` scope & reply language (`B-001`, `B-011`)*: Added validated `scope_ref_keys: list[str] | None` to `AskRequest` filtering Q3 retrieval candidates, and exposed an explicit `Auto`/`FR`/`AR`/`EN` reply-language selector in `Composer` mapped to `AskRequest.language`.
+  3. *Live article autocomplete (`B-012`)*: Added `GET /api/articles?q=...&limit=...` wired into the `CommandPalette` with debounced querying and direct citation opening.
+  4. *Stretch items*: Added `backend/app/f4_retrieval/rdf_export.py` (Turtle export + read-only SPARQL `SELECT` via pre-approved `rdflib`) and `backend/app/f7_eval/agentic_experiment.py` (hand-written max-3-step bounded retrieval loop benchmarked against single-pass chain on `dev` in `docs/results/chain_vs_agentic_eval.md`: Hybrid Hit@1 `0.556 → 0.667`, MRR `0.706 → 0.761`).
+- **Consequences**: All 18 REST routes return real responses (0 HTTP 501 stubs), all 41/41 features have verified offline console demos, and both Blueprint stretch items are tested and documented.
+
+### D-045: Runtime switch `ONTOLOGY_INCLUDE_UNVERIFIED` for A/B ontology ablations (F4.4)
+- **Status**: Accepted
+- **Context**: Moundji added the `ONTOLOGY_INCLUDE_UNVERIFIED` runtime switch in `feature/f4-4-ontology-policy-w5` (originally numbered D-042 on that branch) so `OntologyService.expand` and `OntologyService.descendants` can toggle `draft-unverified` concepts without breaking hierarchy validation or altering frozen method signatures. Lead subsequently confirmed D-034 exclusion by default (D-043).
+- **Decision**: Retain `ONTOLOGY_INCLUDE_UNVERIFIED` with default `"0"` (excluding `draft-unverified` concepts per D-034/D-043), allowing `ONTOLOGY_INCLUDE_UNVERIFIED=1` to opt in at runtime for A/B ablations while `descendants()` traverses through unverified intermediate nodes so verified descendants remain reachable.
+- **Consequences**: Production defaults exclude unverified ontology rows while preserving a zero-code-edit runtime toggle for controlled retrieval ablations.
+
 ---
 
-## Pending Decisions
+## Pending Decisions (Resolved Summary)
 
-- **P-001: Effective-date rule for amendments**
-  - Use the date explicitly stated in the amending text; otherwise fall back to the JORADP publication date. Confirm against one or two real amending texts in P2 before treating as final.
-- **P-002: Dev / held-out split rule for benchmark evaluation (Resolved — see D-021)**
-  - Resolved by **D-021**: within each level, sort by `external_id`; 1-based positions with `(pos mod 5) in {2, 4}` are `heldout`, all others are `dev`. Held-out is never evaluated before final numbers.
-- **P-003: Language of code and documentation**
-  - Retain English as the sole language for code, comments, docstrings, commit messages, and PRs per AGENTS.md, with Arabic/French reserved for legal domain text.
-- **P-004: Common model name (Resolved — see D-008)**
-  - Resolved by **D-008**: the course-imposed model is `openai/gpt-oss-120b` served via Groq (`LLM_MODEL` default in `config.py`). Keep `LLM_MODE=fake` for tests and CI, and set personal `GROQ_API_KEY` in `.env` only when running real calls.
-- **P-005: UI language vs answer language (Resolved — see D-028)**
-  - Resolved by **D-028**: UI interface language (`EN`/`FR`) never decides the answer language. Each message's reply language follows `request.language` (if explicitly set) > explicit language requested inside the message (`Analysis.reply_language`) > detected `question_language`, while citation quotes stay verbatim in the original legal text.
-- **P-006: Norm rank of décret législatif vs ordonnance**
-  - Norm rank of `decret_legislatif` vs `ordonnance` (Status: Pending, Lead to confirm whether `decret_legislatif` should share norm rank 2 with `ordonnance` and `loi` or be ranked separately).
-- **P-007: Policy for splitting consolidated snapshots into individual article versions**
-  - Policy for splitting consolidated snapshots into individual article versions when amending texts are added to the corpus (Status: Pending, Lead to confirm).
-- **P-008: migration 0003: legal_text.language, legal_text.parallel_of_id, qa_test.language (needed for the Arabic edition and parallel_ref)**
-  - Pending schema migration `0003` to store text-level language, parallel edition links (`parallel_ref`), and question language on `qa_test`.
-- **P-009: how the Arabic edition is modelled (separate legal_text with the same article numbers) — confirm with Lead**
-  - Confirm with Lead that the Arabic JORADP edition is modelled as a separate `legal_text` sharing canonical article numbers and linked via `parallel_of_id`.
+- **P-001** (Effective-date fallback): Resolved — see **D-042**.
+- **P-002** (Dev/held-out split rule): Resolved — see **D-021**.
+- **P-003** (Code/docs language): Resolved — English retained across code, docs, and commits; FR/AR reserved for legal text.
+- **P-004** (Common model name): Resolved — see **D-008**.
+- **P-005** (UI vs answer language): Resolved — see **D-028**.
+- **P-006** (Norm rank of `decret_legislatif`): Resolved — shares `norm_rank = 2` (**D-042**).
+- **P-007** (Consolidated snapshot splitting): Resolved — see **D-042**.
+- **P-008** (Schema columns for language/parallel/pub date): Resolved by migration `0004_schema_completion.sql` (**D-042**).
+- **P-009** (Arabic parallel edition modelling): Resolved — separate `legal_text` linked via `parallel_of_id` (**D-042**).
 
 ---
 
-## Open backend needs
+## Backend Needs Status (All Closed)
 
-- **B-001: Optional `ui_lang` parameter on `/api/ask`**
-  - Allow the frontend to pass `ui_lang: "en" | "fr"` so Q6 can optionally synthesize the four-part answer prose in the selected UI language while keeping all statutory titles, numbers, and verbatim JORADP quotes in their original French/Arabic text.
-- **B-002: Stage telemetry in Q0–Q8 `work_log` payload (Resolved — see D-025)**
-  - Resolved by **D-025**: `LLMGateway.capture_telemetry()` records `model_name`, `cache_hit`, `prompt_file`, `schema_name`, and `repair_attempts`; `AnswerPipeline._stage` and `_merge_traces` attach them to Q1/Q6 `StageTrace.data`; and `POST /api/ask` preserves public B-002 and E22 keys even when `debug=false`.
-- **B-003: Review queue backend implementation (`GET /api/review/items`, `POST /api/review/{kind}/{item_id}`) — Owner: Souki (`F2.6`)**
-  - The REST endpoints `GET /api/review/items` and `POST /api/review/{kind}/{item_id}` are live and return structured HTTP `501 waiting for F2.6 (Souki)` (`D-025`, `CLICKTHROUGH.md`), and `RevuePage` renders an honest `NotAvailableState` (`D-026`). Implementing `ReviewQueue.list_items`, `ReviewQueue.decide`, and `ReviewQueue.progress` (including concurrent-edit handling for E24) activates the Review workflow automatically.
-- **B-004: Evaluation metrics and comparison table implementations (`app/f7_eval/metrics.py`, `app/f7_eval/tables.py`) — Owner: Moundji**
-  - Implement F7.3 (`hit_at_k`, `recall_at_k`, `reciprocal_rank`, `rank_of_first_expected`, `summarize`) and F7.4 (`comparison_table` accepting `RunReport` models). Until implemented, `EvalRunner` reuses Moundji's `app.f4_retrieval.f4_6_metrics` and `app.f7_eval.f7_4_report`.
-- **B-005: Rules and calculator stage (`F5.4`) — Owner: Moundji** *(Anas's `F5.1–F5.3` — `QueryAnalyzer`, `AnswerGenerator`, `CitationVerifier` — are implemented and merged on `dev`)*
-  - Implement `RuleEngine.forward_chain`, `load_rule_cards`, and `calculator` (`elapsed`, `add_period`, `seniority_months`) so Q5 activates and `calculation_accuracy` becomes computable end-to-end instead of `"not computable"`.
-- **B-006: Arabic corpus ingestion & real amending-text loading (`F1`/`F2`) — Owner: Souki** *(Anas's `F3.1–F3.4` — `amendment_parser`, `timeline`, `VersionManager.as_of`, `versions_in_force`, `diff`, `apply_relation` — are implemented and merged on `dev`)*
-  - Ingest the Arabic constitutional/labour texts (`constitution-2020-ar`, etc.) and real amending texts into SQLite so `ar` and pre-snapshot `dated` benchmark questions resolve to in-force versions instead of returning 0 retrieval hits.
-- **B-007: Ontology expansion, graph expansion, norm ranking (`F4.4`, `F4.5`), and dev refusal expansion — Owner: Moundji (`F4.4`, `F4.5`) / Team (`F7.1`)**
-  - Implement `OntologyService.expand`, `GraphService.expand`, and `GraphService.rank_by_norm` on `dev` so Q2 and Q4 activate without changing `AnswerPipeline`, and add `10–15` off-topic (non-labour-law) refusal questions to the `dev` set so `PIPELINE_MIN_TOP_SCORE` can be empirically calibrated (`D-023`).
-- **B-008: Collection pipeline orchestrator (`CollectionPipeline` / `F1.5`) — Owner: Souki**
-  - Provide a callable collection pipeline entrypoint (`CollectionPipeline.run`) so `POST /api/collect/run` can replace its structured `501 waiting for F1.5` response with live source collection and relevance filtering.
-- **B-009: Multilingual question handling (`F5.1`, `F5.2`, `F5.3`, `F5.5`, `F6`) — Resolved (see D-028)**
-  - Resolved by **D-028**: `QueryAnalyzer` (`query_analysis.v2.txt`) detects any question language, optional explicit `reply_language`, and `search_query_fr` in one call; `AnswerGenerator` (`answer_generation.v2.txt`) writes answers in the resolved language while keeping quotes verbatim; `CitationVerifier` & `number_extraction.py` check multi-script digits and FR/AR/EN/ES spelled-out numbers/dates; `fixed_messages.py` provides hand-written FR/AR/EN and cached LLM-localized notices; and the frontend renders per-block RTL/LTR + Under-the-hood language trace. Arabic native retrieval activates automatically once Arabic texts are ingested (`B-006`).
-- **B-010: PDF page facsimile endpoint for `Citation > Source` (`GET /api/source-documents/{id}/page/{n}`) — Owners: Souki (`F1`/`F2`), Lead (`X2`)**
-  - `GET /api/texts/{ref_key}` returns real JORADP metadata (`source_url`, `sha256`, `extraction_method`, `page_count`), but no backend endpoint yet renders or serves raw PDF page images or page-level highlights. Until implemented, `PageSourceTab` displays verified provenance metadata, SHA-256 checksum, and an explicit note that raw PDF page rendering is not yet exposed.
-- **B-011: Optional single-text scope filter (`scope_ref_key`) on `POST /api/ask` — Owners: Lead (`X2`/`F4`), Anas (`F5`)**
-  - The Ask Composer lets the user pick a corpus text from `GET /api/texts` via the `@` trigger, currently appending `@<ref_key>` context to the question because `AskRequest` does not yet carry a dedicated `scope_ref_key` / `ref_keys` filter field. Adding an optional scope field would let Q3 constrain candidate retrieval cleanly without prompt text hints.
-- **B-012: Corpus-wide article search endpoint (`GET /api/articles?q=...`) — Owner: Lead (`X2`)**
-  - `GET /api/texts` supports Command Palette jumping to legal texts and `GET /api/article/{ref_key}/{number}` resolves known article refs, while direct article-by-keyword autocomplete in Command Palette requires a dedicated lightweight search endpoint.
+- **B-001** (`AskRequest.language` reply selector in UI): Resolved — see **D-044**.
+- **B-002** (Stage telemetry in `work_log`): Resolved — see **D-025**.
+- **B-003** (Review queue backend): Resolved — see **D-042**.
+- **B-004** (Evaluation metrics & tables `F7.3`/`F7.4`): Resolved (`app/f7_eval/metrics.py`, `tables.py`, `f7_4_report.py`).
+- **B-005** (Rules & calculator `F5.4`): Resolved — see **D-038**, **D-041**, **D-043**.
+- **B-006** (Arabic corpus & amending-text loading): Resolved — see **D-036**, **D-042**.
+- **B-007** (Ontology/graph + expanded dev refusal calibration): Resolved — see **D-031**, **D-032**, **D-043**.
+- **B-008** (`CollectionPipeline` + `POST /api/collect/run`): Resolved — see **D-042**.
+- **B-009** (Multilingual QA): Resolved — see **D-028**, **D-043**.
+- **B-010** (PDF page facsimile endpoint & viewer): Resolved — see **D-044**.
+- **B-011** (Structured `scope_ref_keys` filter): Resolved — see **D-044**.
+- **B-012** (Article autocomplete `GET /api/articles`): Resolved — see **D-044**.

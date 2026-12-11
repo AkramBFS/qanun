@@ -300,7 +300,7 @@ class RelevanceFilter:
         val, _, _ = _analyze_signals(combined)
         return val
 
-    # @feature F1.5  RelevanceFilter.classify - rules for high/low, LLM for borderline
+    # @feature F1.5  RelevanceFilter.classify - classifies texts via keyword bands and LLM
     # @tests   backend/tests/f1_collect/test_relevance.py
     # @demo    make demo F=F1.5
     def classify(self, text: str, *, title: str = "", doc_type: str = "") -> RelevanceResult:
@@ -444,9 +444,8 @@ def evaluate_relevance(
 
     Inputs: sequence of dicts with title, text, doc_type, label; RelevanceFilter instance.
     Outputs: RelevanceMetrics with confusion counts, precision, recall, F1, and errors.
-    Example: evaluate_relevance(
-        [{"title": "Loi relations de travail", "label": "pertinent"}], RelevanceFilter()
-    ).recall
+    Example: evaluate_relevance([{"title": "Loi relations de travail",
+        "label": "pertinent"}], RelevanceFilter()).recall
     """
     tp = fp = fn = tn = llm_calls = cache_hits = 0
     bands: Counter[str] = Counter()

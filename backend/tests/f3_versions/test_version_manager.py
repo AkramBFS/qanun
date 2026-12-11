@@ -345,3 +345,35 @@ def test_abrogated_article_never_lists_later_versions(db: FakeDb) -> None:
     db.abrogate(article, "2000-01-01", None)
     lookup = db.vm.as_of("fake-law#1", "2001-01-01")
     assert (lookup.status, lookup.later_version_ids) == ("abrogated", [])
+
+
+def test_same_day_jo_tiebreak_prefers_higher_jo_number_as_of(db: FakeDb) -> None:
+    """E08: two same-day versions where the first closed on that day resolve reliably."""
+    article = db.article(7)
+    t1 = insert_legal_text(db.conn, ref_key="fake-am-1", kind="loi", norm_rank=2, jo_number="12")
+    t2 = insert_legal_text(db.conn, ref_key="fake-am-2", kind="loi", norm_rank=2, jo_number="15")
+    v1 = insert_article_version(
+        db.conn,
+        article_id=article,
+        content="Version JO 12.",
+        paragraphs=["Version JO 12."],
+        valid_from="1995-05-01",
+        valid_to="1995-05-01",
+        version_kind="amendment",
+        introduced_by_text_id=t1,
+    )
+    v2 = insert_article_version(
+        db.conn,
+        article_id=article,
+        content="Version JO 15.",
+        paragraphs=["Version JO 15."],
+        valid_from="1995-05-01",
+        valid_to=None,
+        version_kind="amendment",
+        introduced_by_text_id=t2,
+    )
+    db.conn.commit()
+    assert v1 != v2
+    lookup = db.vm.as_of("fake-law#7", "1995-05-01")
+    assert (lookup.status, lookup.reliable) == ("in_force", True)
+    assert lookup.version is not None and lookup.version.version_id == v2

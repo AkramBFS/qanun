@@ -151,6 +151,7 @@ class _RunCtx:
     follow_up: bool = False
     prev_language: Language | None = None
     conversation_id: str | None = None
+    scope_ref_keys: tuple[str, ...] | None = None
     scope_conflict: bool = False
     traces: dict[str, StageTrace] = field(default_factory=dict)
     analysis: Analysis | None = None
@@ -696,7 +697,17 @@ class AnswerPipeline:
         """Run Q3 retrieval, returning (items, '') or (None, failure_summary)."""
 
         def _search() -> tuple[list[RetrievedArticle], str, dict[str, Any]]:
-            hits = self.deps.retriever.search(query, as_of=ctx.as_of, k=10, languages=None)
+            search_k = 30 if ctx.scope_ref_keys else 10
+            hits = self.deps.retriever.search(query, as_of=ctx.as_of, k=search_k, languages=None)
+            if ctx.scope_ref_keys:
+                allowed_keys = set(ctx.scope_ref_keys)
+                hits = [
+                    h.model_copy(update={"rank": idx})
+                    for idx, h in enumerate(
+                        (item for item in hits if item.ref.split("#", 1)[0] in allowed_keys),
+                        start=1,
+                    )
+                ][:10]
             method = getattr(self.deps.retriever, "name", "unknown")
             skipped = list(getattr(self.deps.retriever, "skipped", []))
             skip_reasons = dict(getattr(self.deps.retriever, "skip_reasons", {}))
@@ -719,6 +730,8 @@ class AnswerPipeline:
                 "count": len(hits),
                 "top_refs": [h.ref for h in hits[:3]],
             }
+            if ctx.scope_ref_keys:
+                data["scope_ref_keys"] = list(ctx.scope_ref_keys)
             if ctx.translation_fallback and ctx.fallback_reason:
                 data["translation_fallback_reason"] = ctx.fallback_reason
             if fallback:
@@ -757,19 +770,30 @@ class AnswerPipeline:
             )
             return None
 
+    @staticmethod
+    def _top_relevance_score(item: RetrievedArticle) -> float:
+        """Return underlying cosine similarity when dense ran, else the top retriever score.
+
+        RRF fusion compresses rank-only scores into [0.014, 0.033], making rank scores unsuitable
+        for a semantic relevance cutoff. When dense retrieval scored the hit, use its cosine
+        similarity from method_scores['dense']; otherwise fall back to item.score (BM25/custom).
+        """
+        if "dense" in item.method_scores:
+            return float(item.method_scores["dense"])
+        return float(item.score)
+
     def _post_q3_refusal(self, ctx: _RunCtx) -> str | None:
-        """Return refusal reason key in strict order, or None to proceed."""
-        # TODO(Lead): when Q1 marks in_scope=False yet Q3 top-1 hit is found by both bm25
-        # and dense (e.g. "What about moral integrity" matching loi-90-11#6 at rank 1 on
-        # both retrievers), consider downgrading out_of_scope refusal to a rephrase/
-        # clarification prompt instead of a hard refusal. Trace-only signal scope_conflict
-        # is recorded on Q3 and Q8 for inspection without changing refusal behaviour.
+        """Return refusal reason key in strict order, or None to proceed.
+
+        Policy (D-042): keep hard refusal when Q1 marks in_scope=False while preserving the
+        trace-only scope_conflict signal on Q3/Q8 for auditability.
+        """
         if ctx.analysis is not None and not ctx.analysis.in_scope:
             return "out_of_scope"
         if not ctx.items:
             return "no_result"
         threshold = ctx.cfg.pipeline_min_top_score
-        if threshold > 0 and ctx.items[0].score < threshold:
+        if threshold > 0 and self._top_relevance_score(ctx.items[0]) < threshold:
             return "threshold"
         return None
 
@@ -1052,6 +1076,7 @@ class AnswerPipeline:
             follow_up=q0.follow_up,
             prev_language=prev_lang,
             conversation_id=request.conversation_id,
+            scope_ref_keys=tuple(request.scope_ref_keys) if request.scope_ref_keys else None,
             language=request.language or q0.offline_language,
             detected_language=q0.offline_language,
             explicit_language=request.language,

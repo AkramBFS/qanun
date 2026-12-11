@@ -309,6 +309,44 @@ def test_pipeline_no_result_out_of_scope_and_threshold_refusals(fake_db: Path) -
     assert len(thr.closest_articles) >= 1
 
 
+def test_top_relevance_score_prefers_dense_similarity_over_rrf() -> None:
+    """RRF scores live in [0.014, 0.033]; threshold uses dense cosine similarity when present."""
+    hybrid_hit = RetrievedArticle(
+        version_id=1,
+        ref="fake-law#1",
+        language="fr",
+        rank=1,
+        score=0.0328,
+        found_by=["bm25", "dense"],
+        method_scores={"bm25": 4.2, "dense": 0.64},
+    )
+    bm25_only = RetrievedArticle(
+        version_id=2,
+        ref="fake-law#2",
+        language="fr",
+        rank=1,
+        score=3.5,
+        found_by=["bm25"],
+        method_scores={"bm25": 3.5},
+    )
+    assert AnswerPipeline._top_relevance_score(hybrid_hit) == pytest.approx(0.64)
+    assert AnswerPipeline._top_relevance_score(bm25_only) == pytest.approx(3.5)
+
+
+def test_pipeline_scope_ref_keys_filters_q3_hits(fake_db: Path) -> None:
+    """AskRequest.scope_ref_keys restricts Q3 retrieval hits to selected legal texts."""
+    pipe = _make_pipe(fake_db)
+    matching = pipe.run(AskRequest(question="zorbax", scope_ref_keys=["fake-law"]))
+    q3_match = next(s for s in matching.stages if s.stage == "Q3")
+    assert q3_match.data["count"] >= 1
+    assert q3_match.data["scope_ref_keys"] == ["fake-law"]
+
+    excluded = pipe.run(AskRequest(question="zorbax", scope_ref_keys=["other-law"]))
+    assert excluded.status == "refused" and excluded.refusal_reason == "no_result"
+    q3_excl = next(s for s in excluded.stages if s.stage == "Q3")
+    assert q3_excl.data["count"] == 0
+
+
 def test_pipeline_successful_answer_restricts_cited_and_q2_q4(fake_db: Path) -> None:
     """Verify full answered path restricts citations to used claims and runs Q2/Q4 safely."""
     gw = LLMGateway(FakeBackend(), db_path=fake_db)

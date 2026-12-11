@@ -55,7 +55,7 @@ What changed:
    Art. 73-6 "en juin 1991" (`as_of_date = 1991-06-01`). Art. 73-6 was inserted by the same
    loi 91-29, published on 1991-12-25 (JO n° 68/1991 p. 2168). On 1991-06-01 the article did not
    exist, so the expected answer `loi-90-11#73-6` is wrong for that date.
-   TODO(Lead): change the date of Q016, or make it a "not yet in force" question.
+   Fixed later in `test_set_v1.csv`: Q016 now asks "en juin 1998" (`as_of_date = 1998-06-01`).
 
 ## Limits
 

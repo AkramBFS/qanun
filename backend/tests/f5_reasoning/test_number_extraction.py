@@ -219,7 +219,7 @@ def test_forms_missed_by_the_first_version(text: str, expected: list[str]) -> No
         ("two days and a half", ["2.5"]),
         ("a half-day leave", ["0.5"]),
         ("half the salary", ["word:moitié"]),
-        ("one third of wages", ["1", "word:tiers"]),
+        ("one third of wages", ["word:tiers"]),
         ("a quarter of the wage", ["word:quart"]),
         ("first month", ["1"]),
         ("fifth day", ["5"]),
@@ -271,7 +271,7 @@ def test_english_and_spanish_numbers_and_dates(text: str, expected: list[str]) -
         ("at least one parent", ["1"]),
         ("at least one month", ["1"]),
         ("at least one calendar month", ["1"]),
-        ("at least one third", ["1", "word:tiers"]),
+        ("at least one third", ["word:tiers"]),
         ("at least one hundred days", ["100"]),
         ("one may resign", []),
         ("one token", ["1"]),
@@ -281,6 +281,51 @@ def test_english_may_and_one(text: str, expected: list[str]) -> None:
     assert sorted(extract_numbers(text)) == sorted(expected)
 
 
+@pytest.mark.parametrize(
+    ("claim", "source"),
+    [
+        # leave_refusal_diagnosis.md: loi 90-11 Art. 52 says "au douzième".
+        (
+            "equals one twelfth of the total remuneration",
+            "est égale au douzième de la rémunération",
+        ),
+        ("one-twelfth of the wage", "le douzième du salaire"),
+        ("one third of wages", "un tiers des salaires"),
+        ("one quarter of the wage", "le quart du salaire"),
+        ("one half of the salary", "la moitié du salaire"),
+    ],
+)
+def test_english_fraction_numerator_one_is_not_a_number(claim: str, source: str) -> None:
+    assert sorted(extract_numbers(claim)) == sorted(extract_numbers(source))
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("one month and one third", ["1", "word:tiers"]),
+        ("one, twelfth", ["1", "12"]),
+        ("two thirds of wages", ["2", "word:tiers"]),
+    ],
+)
+def test_only_the_numerator_one_is_dropped(text: str, expected: list[str]) -> None:
+    assert sorted(extract_numbers(text)) == sorted(expected)
+
+
 @pytest.mark.parametrize("word", ["on", "by", "the", "from", "since", "until", "before", "after"])
 def test_may_after_a_date_word_stays_a_month(word: str) -> None:
     assert extract_numbers(f"{word} 15 may work") == ["date:05-15"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("est égale au douzième de la rémunération", ["1/12"]),
+        ("un douzième du salaire", ["1/12"]),
+        ("equals one twelfth of total remuneration", ["1/12"]),
+        ("one-twelfth of total pay", ["1/12"]),
+        ("one half of the break", ["word:moitié"]),
+        ("1/2 of the break", ["1/2"]),
+    ],
+)
+def test_cross_lingual_unit_fractions(text: str, expected: list[str]) -> None:
+    assert extract_numbers(text) == expected

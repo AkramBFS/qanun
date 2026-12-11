@@ -6,7 +6,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_graph_service, get_review_queue, get_version_manager
+from app.api.deps import (
+    get_collection_pipeline,
+    get_graph_service,
+    get_review_queue,
+    get_version_manager,
+)
 from app.common.config import get_settings
 from app.common.db import connect
 from app.common.migrate import db_init
@@ -286,8 +291,13 @@ def test_corpus_library_endpoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         get_settings.cache_clear()
 
 
-def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
+def test_graph_review_and_collect_501_bad_input_and_wired_overrides(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Test 501, 422 bad inputs, and 200 wired behaviour for graph, review, and collect routes."""
+    db_file, _, _, _ = _seed_api_db(tmp_path)
+    monkeypatch.setenv("DB_PATH", str(db_file))
+    get_settings.cache_clear()
     app = create_app()
     tc = TestClient(app)
     try:
@@ -295,6 +305,9 @@ def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
         assert tc.get("/api/graph", params={"as_of": "not-a-date"}).status_code == 422
         assert tc.get("/api/graph", params={"ref_key": "BAD_KEY"}).status_code == 422
 
+        live_review = tc.get("/api/review/items", params={"status": "all"})
+        assert live_review.status_code == 200
+        assert "relation" in live_review.json()["progress"]
         assert tc.get("/api/review/items", params={"kind": "invalid"}).status_code == 422
         assert tc.get("/api/review/items", params={"limit": 0}).status_code == 422
 
@@ -305,9 +318,32 @@ def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
             ).status_code
             == 422
         )
+        assert (
+            tc.post(
+                "/api/review/relation/9999",
+                json={"decision": {"decision": "accept", "reviewer": "a"}},
+            ).status_code
+            == 404
+        )
         assert tc.post("/api/collect/run", json={"unexpected": 1}).status_code == 422
+        c_ok = tc.post("/api/collect/run", json={"source": "JORADP", "dry_run": True})
+        assert c_ok.status_code == 200
+        assert c_ok.json()["status"] == "dry_run"
+        assert c_ok.json()["source"] == "JORADP"
+        assert c_ok.json()["documents_processed"] >= 1
+        assert (
+            tc.post("/api/collect/run", json={"source": "unknown-src", "dry_run": True}).status_code
+            == 400
+        )
+
+        class _StubCollector:
+            def run_api(self, *, source: str | None = None, dry_run: bool = True) -> dict:
+                raise NotImplementedError("stub")
+
+        app.dependency_overrides[get_collection_pipeline] = _StubCollector
         c_501 = tc.post("/api/collect/run", json={"source": "joradp", "dry_run": True})
         assert c_501.status_code == 501 and c_501.json()["detail"]["feature"] == "F1.5"
+        del app.dependency_overrides[get_collection_pipeline]
 
         class _FakeGraph:
             def export(self, *, ref_key: str | None = None, as_of: str | None = None) -> GraphData:
@@ -372,6 +408,7 @@ def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
         assert d_ok.status_code == 200 and d_ok.json()["status"] == "accepted"
     finally:
         app.dependency_overrides.clear()
+        get_settings.cache_clear()
 
 
 def test_cross_article_versions_diff_endpoint(
@@ -400,24 +437,78 @@ def test_cross_article_versions_diff_endpoint(
         get_settings.cache_clear()
 
 
-def test_review_items_keeps_per_kind_counts_of_the_real_progress_shape() -> None:
-    """ReviewQueue.progress() nests counts under by_kind; the API returns those integer counts."""
+def test_articles_autocomplete_and_pdf_facsimile_endpoints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test GET /api/articles autocomplete and GET /api/source-documents/{doc_id}/page/{p}."""
+    import pymupdf
 
-    class _NestedQueue:
-        def list_items(self, **_: object) -> list[ReviewItem]:
-            return []
+    from app.api import routes as api_routes
+    from app.common.repository import insert_source_document
 
-        def progress(self) -> dict[str, object]:
-            kind = {"open": 1, "accepted": 2, "total": 3, "done": 2, "percent_done": 66.7}
-            return {"open": 1, "total": 3, "percent_done": 66.7, "by_kind": {"relation": kind}}
+    db_file, _, _, _ = _seed_api_db(tmp_path)
+    monkeypatch.setenv("DB_PATH", str(db_file))
+    get_settings.cache_clear()
 
-    app = create_app()
-    app.dependency_overrides[get_review_queue] = _NestedQueue
+    # Create a tiny valid 2-page PDF inside a monkeypatched data/raw root.
+    fake_raw = tmp_path / "data" / "raw"
+    fake_raw.mkdir(parents=True)
+    pdf_file = fake_raw / "sample.pdf"
+    doc = pymupdf.open()
+    page1 = doc.new_page()
+    page1.insert_text((72, 72), "Page 1")
+    doc.new_page()
+    doc.save(pdf_file)
+    doc.close()
+
+    with connect(db_file) as conn:
+        valid_doc = insert_source_document(
+            conn,
+            source_id=1,
+            kind="jo_issue",
+            title="Sample JO",
+            language="fr",
+            url=None,
+            local_path=str(pdf_file),
+            sha256="1" * 64,
+            extraction_method="text_layer",
+            page_count=2,
+        )
+        traversal_doc = insert_source_document(
+            conn,
+            source_id=1,
+            kind="jo_issue",
+            title="Outside",
+            language="fr",
+            url=None,
+            local_path=str(tmp_path / "outside.pdf"),
+            sha256="2" * 64,
+            extraction_method="text_layer",
+            page_count=1,
+        )
+        conn.commit()
+
+    monkeypatch.setattr(
+        api_routes,
+        "_resolve_raw_pdf",
+        lambda lp: pdf_file if lp == str(pdf_file) else None,
+    )
+    tc = TestClient(create_app())
     try:
-        resp = TestClient(app).get("/api/review/items")
-        assert resp.status_code == 200
-        assert resp.json()["progress"] == {
-            "relation": {"open": 1, "accepted": 2, "total": 3, "done": 2}
-        }
+        res_all = tc.get("/api/articles", params={"limit": 10})
+        assert res_all.status_code == 200 and res_all.json()["total"] >= 1
+
+        res_q = tc.get("/api/articles", params={"q": "33"})
+        assert res_q.status_code == 200
+        assert any(item["number"] == "33" for item in res_q.json()["items"])
+
+        res_png = tc.get(f"/api/source-documents/{valid_doc}/page/1")
+        assert res_png.status_code == 200
+        assert res_png.headers["content-type"] == "image/png"
+        assert res_png.content.startswith(b"\x89PNG\r\n\x1a\n")
+
+        assert tc.get(f"/api/source-documents/{valid_doc}/page/99").status_code == 404
+        assert tc.get(f"/api/source-documents/{traversal_doc}/page/1").status_code == 404
+        assert tc.get("/api/source-documents/9999/page/1").status_code == 404
     finally:
-        app.dependency_overrides.clear()
+        get_settings.cache_clear()

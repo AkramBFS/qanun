@@ -3,6 +3,7 @@ import { Icon } from '../primitives/Icons'
 import { RankDot } from '../primitives/Primitives'
 import { useLocale } from '../../i18n'
 import { useDismissableLayer } from '../../common/useDismissableLayer'
+import { formatRefKeyLabel, searchArticles } from '../../api/client'
 
 function outcomeIconName(outcome) {
   switch (outcome) {
@@ -951,13 +952,46 @@ export function CommandPalette({
 }) {
   const { t, pick, formatText } = useLocale()
   const [query, setQuery] = useState('')
+  const [remoteArticles, setRemoteArticles] = useState([])
+  const [searchingRemote, setSearchingRemote] = useState(false)
   const dialogRef = useRef(null)
 
   useEffect(() => {
     if (!open) return
-    const timer = setTimeout(() => setQuery(''), 0)
+    const timer = setTimeout(() => {
+      setQuery('')
+      setRemoteArticles([])
+    }, 0)
     return () => clearTimeout(timer)
   }, [open])
+
+  useEffect(() => {
+    if (!open || articles.length > 0) return undefined
+    const trimmed = query.trim()
+    if (!trimmed) return undefined
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      setSearchingRemote(true)
+      searchArticles({ q: trimmed, limit: 10, signal: controller.signal })
+        .then((res) => {
+          const mapped = (res?.items || []).map((item) => ({
+            id: item.ref,
+            number: item.number,
+            rank: item.norm_rank ?? 2,
+            text_short: formatRefKeyLabel(item.ref_key),
+            title: item.snippet || item.text_title || item.ref,
+            versions: Array.from({ length: item.version_count || 1 }),
+          }))
+          setRemoteArticles(mapped)
+        })
+        .catch(() => {})
+        .finally(() => setSearchingRemote(false))
+    }, 150)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [open, query, articles.length])
 
   useDismissableLayer({
     open,
@@ -971,7 +1005,7 @@ export function CommandPalette({
   const q = query.trim().toLowerCase()
   const historyOnly = initialFilter === 'history' && !q
 
-  const matchedArticles = articles.filter((a) => {
+  const localMatchedArticles = articles.filter((a) => {
     const titleStr = pick(a.title).toLowerCase()
     const shortStr = pick(a.text_short).toLowerCase()
     return (
@@ -982,6 +1016,8 @@ export function CommandPalette({
       `art ${a.number}`.toLowerCase().includes(q)
     )
   })
+  const matchedArticles =
+    localMatchedArticles.length > 0 ? localMatchedArticles : q ? remoteArticles : []
 
   const matchedTexts = texts.filter((txt) => {
     const titleStr = pick(txt.title || txt.ref_key).toLowerCase()
@@ -1054,10 +1090,15 @@ export function CommandPalette({
 
           {!historyOnly && (
             <>
-              {/* Articles (shown only when article list provided) */}
-              {matchedArticles.length > 0 && (
+              {/* Articles (local or live /api/articles autocomplete) */}
+              {(matchedArticles.length > 0 || searchingRemote) && (
                 <div>
                   <div className="px-2.5 py-1 small-caps-label">{t('palette.articles')}</div>
+                  {searchingRemote && matchedArticles.length === 0 && (
+                    <div className="px-2.5 py-1.5 text-[12px] text-[var(--text-3)]">
+                      {t('palette.searchingArticles')}
+                    </div>
+                  )}
                   {matchedArticles.map((art) => (
                     <button
                       key={art.id}

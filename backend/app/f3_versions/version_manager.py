@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from app.common.db import connect
+from app.common.db import begin_immediate, connect
 from app.common.models import (
     ArticleVersionView,
     Language,
@@ -69,6 +69,12 @@ def _choose_status(
         return "abrogated", True, results[0][2], None
     in_force = [(view, reason) for view, passed, reason in results if passed]
     if len(in_force) > 1:
+        # E08 same-day JO tiebreak: prefer the version not superseded on the exact query day.
+        non_superseded = [
+            pair for pair in in_force if not (pair[0].valid_from == on and pair[0].valid_to == on)
+        ]
+        if len(non_superseded) == 1:
+            return "in_force", True, non_superseded[0][1], non_superseded[0][0]
         reason = f"in force, but {len(in_force)} versions overlap; the latest is returned"
         return "in_force", False, reason, in_force[-1][0]
     if in_force:
@@ -85,7 +91,8 @@ def _choose_status(
     for view, _, reason in results:
         if reason.startswith("before snapshot"):
             return "before_snapshot", False, reason, view
-    # TODO(Lead): no status covers a gap or an expired article; not_found + unreliable is used.
+    # Gap between dated versions or query after last valid_to without abrogation:
+    # VersionStatus intentionally omits a separate 'expired' code, so return not_found + unreliable.
     return "not_found", False, f"{results[-1][2]}: no known version", None
 
 
@@ -255,7 +262,7 @@ class VersionManager:
         Example: vm.apply_relation(7)
         """
         with closing(self._connect()) as conn:
-            conn.execute("BEGIN IMMEDIATE;")
+            begin_immediate(conn)
             try:
                 touched = apply_relation_to_timeline(conn, relation_id)
                 if touched:

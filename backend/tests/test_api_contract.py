@@ -113,26 +113,14 @@ def test_health_unchanged(
         get_settings.cache_clear()
 
 
-def test_stub_routes_return_structured_501_waiting_for_feature(client: TestClient) -> None:
-    """Verify unimplemented teammate endpoints return structured 501 with feature and owner."""
-    # F2.6 review routes are wired since PR 71; only collect still waits.
-    cases = [
-        (
-            client.post("/api/collect/run", json={"source": "joradp", "dry_run": True}),
-            "F1.5",
-            "Souki",
-        ),
-    ]
-    for resp, feature, owner in cases:
-        assert resp.status_code == 501
-        assert resp.json() == {
-            "detail": {
-                "status": "not_available",
-                "feature": feature,
-                "owner": owner,
-                "message": f"not available yet, waiting for {feature}",
-            }
-        }
+def test_collect_run_endpoint_returns_200_dry_run_response(client: TestClient) -> None:
+    """Verify POST /api/collect/run runs dry-run planning cleanly with zero 501 routes left."""
+    resp = client.post("/api/collect/run", json={"source": "JORADP", "dry_run": True})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "dry_run"
+    assert body["source"] == "JORADP"
+    assert body["documents_processed"] >= 1
 
 
 def test_graph_endpoint_returns_graph_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -374,6 +362,8 @@ _EXPECTED_OPENAPI_METHODS: dict[str, set[str]] = {
     "/api/corpus/stats": {"get"},
     "/api/texts": {"get"},
     "/api/texts/{ref_key}": {"get"},
+    "/api/articles": {"get"},
+    "/api/source-documents/{doc_id}/page/{page_num}": {"get"},
 }
 
 _EXPECTED_OPENAPI_SCHEMAS: dict[tuple[str, str], str] = {
@@ -392,6 +382,7 @@ _EXPECTED_OPENAPI_SCHEMAS: dict[tuple[str, str], str] = {
     ("/api/corpus/stats", "get"): "CorpusStatsResponse",
     ("/api/texts", "get"): "CorpusTextsResponse",
     ("/api/texts/{ref_key}", "get"): "LegalTextDetailResponse",
+    ("/api/articles", "get"): "ArticleSearchResponse",
 }
 
 

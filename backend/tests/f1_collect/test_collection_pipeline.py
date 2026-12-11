@@ -1,3 +1,5 @@
+"""Tests for F1.5 collection pipeline orchestration."""
+
 from types import SimpleNamespace
 
 import pytest
@@ -144,6 +146,61 @@ def test_process_issue_classifies_split_enactments(tmp_path, monkeypatch):
     assert issue_result.enactments_count == 1
     assert issue_result.relevant_count == 1
     assert len(report.enactments) == 1
+
+
+def test_run_api_dry_run_and_unknown_source(tmp_path, monkeypatch):
+    """Verify run_api plans dry-run issues and rejects unknown source names."""
+    pipeline = make_pipeline(tmp_path)
+    pipeline.source_config = SimpleNamespace(name="JORADP")
+
+    def fake_collect(issues, cfg, **kwargs):
+        return CollectReport(
+            lines=[CollectLine(ref=ref, status="planned", message="dry") for ref in issues]
+        )
+
+    monkeypatch.setattr(module, "collect", fake_collect)
+    res = pipeline.run_api(source="joradp", dry_run=True, issues="1990:17,1997:3")
+    assert res == {"status": "dry_run", "source": "JORADP", "documents_processed": 2}
+
+    with pytest.raises(ValueError, match="unknown collection source"):
+        pipeline.run_api(source="other-site", dry_run=True)
+
+
+def test_flag_boundary_persists_to_boundary_review(tmp_path, monkeypatch):
+    """Unstructured gazette issues (0 enactments) create an open boundary_review item."""
+    from app.common.migrate import db_init
+    from app.f2_structure.review_queue import ReviewQueue
+
+    pipeline = make_pipeline(tmp_path)
+    db_init(pipeline.db_path)
+    pdf_path = tmp_path / "raw" / "F1990017.pdf"
+    pdf_path.parent.mkdir(parents=True)
+    pdf_path.write_bytes(b"fake pdf")
+
+    monkeypatch.setattr(
+        module,
+        "probe_pdf",
+        lambda path: SimpleNamespace(ok=True, extraction_method="text_layer", error=""),
+    )
+    monkeypatch.setattr(
+        module,
+        "extract_pages",
+        lambda path: [SimpleNamespace(number=1, text="Unstructured appendix without headings.")],
+    )
+    monkeypatch.setattr(module, "split_gazette", lambda pages, lang: [])
+
+    report = CollectionPipelineReportForTest()
+    issue_result = SimpleNamespace(extraction_method=None, enactments_count=0, relevant_count=0)
+    pipeline._process_issue(
+        issue=IssueRef("fr", 1990, 17),
+        pdf_path=pdf_path,
+        source_document_id=None,
+        issue_result=issue_result,
+        report=report,
+    )
+    items = ReviewQueue(pipeline.db_path).list_items(kind="boundary", status="open")
+    assert len(items) == 1
+    assert "F1990017.pdf" in items[0].summary
 
 
 class CollectionPipelineReportForTest:

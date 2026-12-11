@@ -94,4 +94,6 @@ A freshly migrated database contains **19 tables** (17 relational tables, 1 stan
 - Every citation and cross-module reference uses canonical `<ref_key>#<number>` strings (never unstable row IDs) resolved to an `article_version.id`.
 - `valid_from` is inclusive; `valid_to IS NULL` means currently in force; consolidated snapshots carry `valid_from = NULL` and `snapshot_not_before` so historical queries before the snapshot date never invent unknown earlier wording (`D-006`, `D-009`).
 - `PRAGMA foreign_keys = ON` and `PRAGMA journal_mode = WAL` are enabled on every connection (`backend/app/common/db.py`).
-- All SQL lives strictly inside `backend/app/common/repository.py` using parameterised queries; schema changes are allowed only through new sequentially numbered migration files in `backend/migrations/`.
+- All SQL lives strictly inside `backend/app/common/repository.py` using parameterised queries; schema changes are allowed only through new sequentially numbered migration files in `backend/migrations/` (currently `0001` through `0004`).
+- All 18 REST routes (including `GET /api/source-documents/{doc_id}/page/{page_num}` PDF facsimile rendering, `GET /api/articles` live autocomplete, `POST /api/collect/run`, and `GET/POST /api/review/*`) are live with zero HTTP 501 stubs.
+- Optional Blueprint stretch deliverables live in `backend/app/f4_retrieval/rdf_export.py` (RDF Turtle export + read-only SPARQL `SELECT` via `rdflib`) and `backend/app/f7_eval/agentic_experiment.py` (hand-written simple chain vs. bounded agentic retrieval loop evaluation).

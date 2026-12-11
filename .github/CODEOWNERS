@@ -1,35 +1,34 @@
 # CODEOWNERS for Jurideazor
-# TODO: Replace placeholder usernames with actual GitHub handles:
-#   Lead: @GITHUB_USER_AkramBFS
-#   Buddy B: @GITHUB_USER_moundjiboucenna
-#   Buddy C: @GITHUB_USER_zinousouki5-code
-#   Buddy D: @GITHUB_USER_AnasGT
+#   Lead: @AkramBFS
+#   Buddy B: @moundjiboucenna
+#   Buddy C: @zinousouki5-code
+#   Buddy D: @AnasGT
 
 # Default owner for entire repository
-* @GITHUB_USER_AkramBFSBFS
+* @AkramBFS
 
 # Subsystem code ownership and buddy reviews
-/backend/app/f1_collect/ @GITHUB_USER_zinousouki5-code @GITHUB_USER_AnasGTGT
-/backend/tests/f1_collect/ @GITHUB_USER_zinousouki5-code @GITHUB_USER_AnasGTGT
+/backend/app/f1_collect/ @zinousouki5-code @AnasGT
+/backend/tests/f1_collect/ @zinousouki5-code @AnasGT
 
-/backend/app/f2_structure/ @GITHUB_USER_zinousouki5-code @GITHUB_USER_AnasGT
-/backend/tests/f2_structure/ @GITHUB_USER_zinousouki5-code @GITHUB_USER_AnasGT
+/backend/app/f2_structure/ @zinousouki5-code @AnasGT
+/backend/tests/f2_structure/ @zinousouki5-code @AnasGT
 
-/backend/app/f3_versions/ @GITHUB_USER_AnasGT @GITHUB_USER_zinousouki5-code
-/backend/tests/f3_versions/ @GITHUB_USER_AnasGT @GITHUB_USER_zinousouki5-code
+/backend/app/f3_versions/ @AnasGT @zinousouki5-code
+/backend/tests/f3_versions/ @AnasGT @zinousouki5-code
 
-/backend/app/f4_retrieval/ @GITHUB_USER_AkramBFS @GITHUB_USER_moundjiboucennaboucenna
-/backend/tests/f4_retrieval/ @GITHUB_USER_AkramBFS @GITHUB_USER_moundjiboucennaboucenna
+/backend/app/f4_retrieval/ @AkramBFS @moundjiboucenna
+/backend/tests/f4_retrieval/ @AkramBFS @moundjiboucenna
 
-/backend/app/f5_reasoning/ @GITHUB_USER_AnasGT @GITHUB_USER_moundjiboucennaboucenna @GITHUB_USER_AkramBFSBFS
-/backend/tests/f5_reasoning/ @GITHUB_USER_AnasGT @GITHUB_USER_moundjiboucennaboucenna @GITHUB_USER_AkramBFSBFS
+/backend/app/f5_reasoning/ @AnasGT @moundjiboucenna @AkramBFS
+/backend/tests/f5_reasoning/ @AnasGT @moundjiboucenna @AkramBFS
 
-/backend/app/f7_eval/ @GITHUB_USER_moundjiboucenna @GITHUB_USER_AkramBFSBFS
-/backend/tests/f7_eval/ @GITHUB_USER_moundjiboucenna @GITHUB_USER_AkramBFSBFS
+/backend/app/f7_eval/ @moundjiboucenna @AkramBFS
+/backend/tests/f7_eval/ @moundjiboucenna @AkramBFS
 
-/backend/app/common/ @GITHUB_USER_AkramBFS
-/backend/app/api/ @GITHUB_USER_AkramBFS
-/tools/ @GITHUB_USER_AkramBFS
-/frontend/ @GITHUB_USER_AkramBFS
-/.github/ @GITHUB_USER_AkramBFS
-/docs/ @GITHUB_USER_AkramBFS
+/backend/app/common/ @AkramBFS
+/backend/app/api/ @AkramBFS
+/tools/ @AkramBFS
+/frontend/ @AkramBFS
+/.github/ @AkramBFS
+/docs/ @AkramBFS

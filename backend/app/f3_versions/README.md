@@ -4,28 +4,31 @@
 Parses legal amendments, maintains the temporal validity timeline (`valid_from` and `valid_to`), resolves point-in-time article versions (`as_of`), and computes granular text differences across successive versions.
 
 ## Input
-TODO
+- Validated amending `text_relation` rows (`modifies`, `completes`, `abrogates`) with `evidence_snippet` and effective dates, canonical article references (`<ref_key>#<number>`), ISO query dates (`as_of`), and version IDs for word-level comparison.
 
 ## Output
-TODO
+- Parsed `AmendmentOperation` objects (`F3.1`), closed/inserted `article_version` IDs (`F3.2`), temporal `VersionLookup` records with reliability flags (`F3.3`), and word-level `VersionDiff` segments (`F3.4`).
 
 ## Key functions
-TODO
+- `F3.1`: `parse_amendment_text` in `amendment_parser.py` and text helpers in `amendment_text.py`.
+- `F3.2`: `apply_relation_to_timeline`, `TimelineConflict` in `timeline.py`, and manifest loaders (`art73_loader.py`, `ord_97_03_loader.py`).
+- `F3.3`: `VersionManager.list_versions`, `VersionManager.as_of`, `VersionManager.versions_in_force` in `version_manager.py`.
+- `F3.4`: `VersionManager.diff`, `compute_word_diff` in `word_diff.py`.
 
 ## Tests
-TODO
+- `backend/tests/f3_versions/test_amendment_parser.py`, `test_apply_relation.py`, `test_version_manager.py`, `test_diff.py`, `test_art73_loader.py`, `test_art42_44_manifest.py`, `test_ord_97_03_loader.py`, `test_contracts.py`.
 
 ## Demo
-TODO
+- `python tools/run.py demo F=F3.1`, `F=F3.2`, `F=F3.3`, `F=F3.4`.
 
 ## Known limits
-TODO
+- See per-feature sections below (`F3.1`–`F3.4`) for parser language scope, gap/overlap lookup semantics, and snapshot rules.
 
 ## Owner
-TODO
+- Anas (`@AnasGT`)
 
 ## Buddy
-TODO
+- Souki (`@zinousouki5-code`)
 
 ## F3.3 VersionManager lookups (owner: Anas)
 - **Key functions**: `list_versions`, `as_of`, `versions_in_force`. The in-force rule itself

@@ -19,6 +19,8 @@ export function Composer({
   onDateChange,
   scopeText,
   onScopeChange,
+  replyLanguage = null,
+  onReplyLanguageChange = null,
   retrievalOnly = false,
   disabled = false,
   disabledReason = '',
@@ -128,7 +130,7 @@ export function Composer({
   const insertAtMention = (textObj) => {
     const shortTitle = formatText(pick(textObj.title || textObj.short_title || textObj.ref_key))
     const cleaned = value.replace(/@$/, '')
-    onChange(`${cleaned}${shortTitle} `)
+    onChange(cleaned)
     onScopeChange(shortTitle)
     setShowAtMenu(false)
     textareaRef.current?.focus()
@@ -500,6 +502,21 @@ export function Composer({
                 </button>
               </span>
             )}
+
+            {/* Reply language selector (B-001: maps to AskRequest.language) */}
+            {onReplyLanguageChange && (
+              <select
+                aria-label={t('composer.replyLangAria')}
+                value={replyLanguage || ''}
+                onChange={(e) => onReplyLanguageChange(e.target.value || null)}
+                className="h-8 px-2.5 rounded-full bg-[var(--sunken)] border border-[var(--hairline)] text-[12px] text-[var(--text-2)] hover:text-[var(--text-1)] cursor-pointer"
+              >
+                <option value="">{t('composer.replyLangAuto')}</option>
+                <option value="fr">FR</option>
+                <option value="ar">AR</option>
+                <option value="en">EN</option>
+              </select>
+            )}
           </div>
 
           {/* Right side: optional E12 notice, character limit warning, Send/Stop button */}
@@ -564,6 +581,8 @@ export function AskSurface({
   onDateChange,
   scopeText,
   onScopeChange,
+  replyLanguage = null,
+  onReplyLanguageChange = null,
   retrievalOnly,
   maintenanceMode,
   corpusEmptyMode,
@@ -665,6 +684,8 @@ export function AskSurface({
           onDateChange={onDateChange}
           scopeText={scopeText}
           onScopeChange={onScopeChange}
+          replyLanguage={replyLanguage}
+          onReplyLanguageChange={onReplyLanguageChange}
           retrievalOnly={retrievalOnly}
           validationError={validationError}
           onClearValidationError={onClearValidationError}
@@ -847,6 +868,8 @@ export function AskSurface({
           onDateChange={onDateChange}
           scopeText={scopeText}
           onScopeChange={onScopeChange}
+          replyLanguage={replyLanguage}
+          onReplyLanguageChange={onReplyLanguageChange}
           retrievalOnly={retrievalOnly}
           validationError={validationError}
           onClearValidationError={onClearValidationError}

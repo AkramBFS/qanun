@@ -12,8 +12,12 @@ from pathlib import Path
 from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.models import DerivationStep, RuleCard, RuleTrace, Scalar
-from app.common.repository import resolve_article_ref
-from app.f5_reasoning.calculator import elapsed
+from app.common.repository import (
+    fetch_latest_version_id_for_article,
+    resolve_article_ref,
+    upsert_rule_card,
+)
+from app.f5_reasoning.calculator import calculator_tool
 
 _CAP_RE = re.compile(r"annual_cap_days\s*=\s*(\d+(?:\.\d+)?)")
 _START_KEYS = ("start_date", "hire_date", "employment_start_date", "work_start_date")
@@ -71,24 +75,98 @@ def enrich_facts_with_dates(
     )
     if start_val and end_val and "months_worked" not in enriched:
         try:
-            dur = elapsed(start_val, end_val)
+            tool_res = calculator_tool("elapsed", {"start": start_val, "end": end_val})
         except ValueError:
-            dur = None
-        if dur is not None:
-            enriched["months_worked"] = dur.total_months
+            tool_res = None
+        if tool_res is not None:
+            dur = tool_res["result"]
+            total_months = int(dur["total_months"])
+            total_days = int(dur["total_days"])
+            enriched["months_worked"] = total_months
             steps.append(
                 DerivationStep(
                     kind="computation",
-                    label="calculator.elapsed",
+                    label="calculator_tool.elapsed",
                     inputs={"start_date": start_val, "end_date": end_val},
-                    output=f"{dur.total_months} mois ({dur.total_days} jours)",
-                    detail=(
-                        f"Computed {dur.years}y {dur.months}m {dur.days}d "
-                        f"= {dur.total_months} completed months."
-                    ),
+                    output=f"{total_months} mois ({total_days} jours)",
+                    detail=str(tool_res["formula"]),
                 )
             )
     return enriched, steps
+
+
+def _compute_leave_steps(
+    rule_id: int, rule_name: str, rate: float, note: str, facts_after: dict[str, Scalar]
+) -> list[DerivationStep]:
+    """Compute annual leave entitlement via calculator_tool('scale') with optional cap."""
+    months = _parse_float(facts_after.get("months_worked"))
+    if months is None:
+        return []
+    scaled = calculator_tool("scale", {"value": months, "factor": rate})
+    raw_days = float(scaled["result"])
+    cap_match = _CAP_RE.search(note)
+    cap = float(cap_match.group(1)) if cap_match else None
+    final_days = min(raw_days, cap) if cap is not None else raw_days
+    facts_after["entitled_leave_days"] = (
+        int(final_days) if final_days == int(final_days) else final_days
+    )
+    m_str, r_str, f_str = _fmt_num(months), _fmt_num(rate), _fmt_num(final_days)
+    cap_detail = f", capped at {_fmt_num(cap)}" if cap is not None and raw_days > cap else ""
+    return [
+        DerivationStep(
+            kind="computation",
+            label=f"{rule_name}_calculation",
+            rule_id=rule_id,
+            inputs={"months_worked": m_str, "leave_days_per_month": r_str},
+            output=f"{f_str} jours",
+            detail=f"{scaled['formula']}{cap_detail} -> {f_str} jours",
+        ),
+        DerivationStep(
+            kind="result",
+            label="Congé annuel calculé",
+            rule_id=rule_id,
+            output=f"{f_str} jours calendaires ({m_str} mois x {r_str} jours/mois)",
+            detail=f"Derived deterministically from {rule_name}",
+        ),
+    ]
+
+
+def _compute_overtime_steps(
+    rule_id: int, rule_name: str, rate: float, facts_after: dict[str, Scalar]
+) -> list[DerivationStep]:
+    """Compute minimum overtime surcharge via calculator_tool('scale') from fired card rate."""
+    hours = _parse_float(facts_after.get("overtime_hours"))
+    wage = _parse_float(facts_after.get("hourly_wage"))
+    if hours is None or hours <= 0 or wage is None or wage <= 0:
+        return []
+    per_hour_res = calculator_tool("scale", {"value": wage, "factor": rate})
+    per_hour = float(per_hour_res["result"])
+    total_res = calculator_tool("scale", {"value": per_hour, "factor": hours})
+    total_surcharge = float(total_res["result"])
+    facts_after["min_overtime_hourly_surcharge"] = (
+        int(per_hour) if per_hour == int(per_hour) else per_hour
+    )
+    facts_after["min_overtime_total_surcharge"] = (
+        int(total_surcharge) if total_surcharge == int(total_surcharge) else total_surcharge
+    )
+    h_str, w_str, t_str = _fmt_num(hours), _fmt_num(wage), _fmt_num(total_surcharge)
+    return [
+        DerivationStep(
+            kind="computation",
+            label=f"{rule_name}_calculation",
+            rule_id=rule_id,
+            inputs={"overtime_hours": h_str, "hourly_wage": w_str, "rate": _fmt_num(rate)},
+            output=f"{t_str}",
+            detail=f"{per_hour_res['formula']}; {total_res['formula']}",
+        ),
+        DerivationStep(
+            kind="result",
+            label="Majoration minimale d'heures supplémentaires",
+            rule_id=rule_id,
+            output=f"{t_str} ({h_str} h x {_fmt_num(per_hour)}/h)",
+            detail=f"Derived deterministically from {rule_name}",
+        ),
+    ]
 
 
 # @feature F5.4  apply_rule_computations - runs deterministic Python arithmetic from fired rules
@@ -111,40 +189,17 @@ def apply_rule_computations(
 
     for fired in trace.fired:
         concl = fired.rule.conclusion
-        if concl.field != "leave_days_per_month":
-            continue
         rate = _parse_float(concl.value)
-        months = _parse_float(facts_after.get("months_worked"))
-        if rate is None or months is None:
+        if rate is None:
             continue
-        raw_days = months * rate
-        cap_match = _CAP_RE.search(concl.note or "")
-        cap = float(cap_match.group(1)) if cap_match else None
-        final_days = min(raw_days, cap) if cap is not None else raw_days
-        facts_after["entitled_leave_days"] = (
-            int(final_days) if final_days == int(final_days) else final_days
-        )
-        m_str, r_str, f_str = _fmt_num(months), _fmt_num(rate), _fmt_num(final_days)
-        cap_detail = f", capped at {_fmt_num(cap)}" if cap is not None and raw_days > cap else ""
-        steps.append(
-            DerivationStep(
-                kind="computation",
-                label=f"{fired.rule.name}_calculation",
-                rule_id=fired.rule.id,
-                inputs={"months_worked": m_str, "leave_days_per_month": r_str},
-                output=f"{f_str} jours",
-                detail=f"{m_str} * {r_str} = {_fmt_num(raw_days)}{cap_detail} -> {f_str} jours",
+        if concl.field == "leave_days_per_month":
+            steps.extend(
+                _compute_leave_steps(
+                    fired.rule.id, fired.rule.name, rate, concl.note or "", facts_after
+                )
             )
-        )
-        steps.append(
-            DerivationStep(
-                kind="result",
-                label="Congé annuel calculé",
-                rule_id=fired.rule.id,
-                output=f"{f_str} jours calendaires ({m_str} mois x {r_str} jours/mois)",
-                detail=f"Derived deterministically from {fired.rule.name}",
-            )
-        )
+        elif concl.field == "overtime_min_surcharge_rate":
+            steps.extend(_compute_overtime_steps(fired.rule.id, fired.rule.name, rate, facts_after))
     return trace.model_copy(update={"facts_after": facts_after, "steps": steps})
 
 
@@ -157,6 +212,7 @@ def load_rule_cards_manifest(
     *,
     approve_names: Sequence[str] = (),
     validated_by: str | None = None,
+    preserve_existing_validation: bool = False,
 ) -> list[RuleCard]:
     """Upsert rule cards from manifest JSON into SQLite, keeping unapproved cards validated=0.
 
@@ -180,41 +236,26 @@ def load_rule_cards_manifest(
                 art_id = resolve_article_ref(conn, str(item["article_ref"]))
                 if art_id is None:
                     raise ValueError(f"article_ref not found in DB: {item['article_ref']!r}")
-                ver_row = conn.execute(
-                    "SELECT id FROM article_version WHERE article_id = ? "
-                    "ORDER BY (valid_to IS NULL) DESC, COALESCE(valid_from, '') DESC, id DESC "
-                    "LIMIT 1;",
-                    (art_id,),
-                ).fetchone()
-                if ver_row is None:
+                vid = fetch_latest_version_id_for_article(conn, art_id)
+                if vid is None:
                     raise ValueError(f"no article_version found for {item['article_ref']!r}")
-                vid = int(ver_row["id"])
                 name = str(item["name"])
-                is_val = 1 if name in approved else 0
+                is_val = name in approved
                 reviewer = validated_by.strip() if is_val and validated_by else None
                 conds_json = json.dumps(item["conditions"], ensure_ascii=False)
                 concl_json = json.dumps(item["conclusion"], ensure_ascii=False)
                 notes = str(item.get("notes") or "")
-
-                existing = conn.execute(
-                    "SELECT id FROM rule_card WHERE article_version_id = ? AND name = ?;",
-                    (vid, name),
-                ).fetchone()
-                if existing is not None:
-                    rid = int(existing["id"])
-                    conn.execute(
-                        "UPDATE rule_card SET conditions_json = ?, conclusion_json = ?, "
-                        "validated = ?, validated_by = ?, notes = ? WHERE id = ?;",
-                        (conds_json, concl_json, is_val, reviewer, notes, rid),
-                    )
-                else:
-                    cur = conn.execute(
-                        "INSERT INTO rule_card "
-                        "(article_version_id, name, conditions_json, conclusion_json, "
-                        "validated, validated_by, notes) VALUES (?, ?, ?, ?, ?, ?, ?);",
-                        (vid, name, conds_json, concl_json, is_val, reviewer, notes),
-                    )
-                    rid = int(cur.lastrowid or 0)
+                rid = upsert_rule_card(
+                    conn,
+                    article_version_id=vid,
+                    name=name,
+                    conditions_json=conds_json,
+                    conclusion_json=concl_json,
+                    validated=is_val,
+                    validated_by=reviewer,
+                    notes=notes,
+                    preserve_existing_validation=preserve_existing_validation,
+                )
                 loaded.append(
                     RuleCard(
                         id=rid,
@@ -222,7 +263,7 @@ def load_rule_cards_manifest(
                         name=name,
                         conditions=item["conditions"],
                         conclusion=item["conclusion"],
-                        validated=bool(is_val),
+                        validated=is_val,
                         notes=notes,
                     )
                 )
@@ -251,6 +292,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--db", type=Path, default=None)
     parser.add_argument("--approve", action="append", default=[], help="Rule name approved by user")
     parser.add_argument("--by", dest="validated_by", default=None, help="Approving reviewer name")
+    parser.add_argument(
+        "--preserve-validated",
+        action="store_true",
+        help="Keep existing validated=1 cards intact when syncing manifest",
+    )
     ns = parser.parse_args(argv)
 
     db_path = ns.db if ns.db is not None else resolve_db_path(get_settings())
@@ -259,6 +305,7 @@ def main(argv: list[str] | None = None) -> int:
         ns.manifest,
         approve_names=ns.approve,
         validated_by=ns.validated_by,
+        preserve_existing_validation=ns.preserve_validated,
     )
     for card in cards:
         print(

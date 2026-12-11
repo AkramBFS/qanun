@@ -77,6 +77,32 @@ def _seed_db(db_path: Path) -> None:
             valid_from="1997-03-12",
             valid_to=None,
         )
+        a3 = insert_article(
+            conn,
+            legal_text_id=t1,
+            unit_id=None,
+            number="32",
+            base_number=32,
+            sub_number=None,
+            suffix=None,
+            order_idx=2,
+        )
+        insert_article_version(
+            conn,
+            article_id=a3,
+            content=(
+                "Les heures supplémentaires effectuées donnent lieu au paiement d’une "
+                "majoration qui ne peut en aucun cas être inférieure à 50% du salaire "
+                "horaire normal."
+            ),
+            paragraphs=[
+                "Les heures supplémentaires effectuées donnent lieu au paiement d’une "
+                "majoration qui ne peut en aucun cas être inférieure à 50% du salaire "
+                "horaire normal."
+            ],
+            valid_from="1990-04-25",
+            valid_to=None,
+        )
         conn.commit()
     finally:
         conn.close()
@@ -92,7 +118,7 @@ def test_load_proposed_rule_cards_unvalidated_by_default(tmp_path: Path) -> None
     assert manifest.is_file()
 
     cards = load_rule_cards_manifest(db_path, manifest)
-    assert len(cards) == 2
+    assert len(cards) == 3
     assert all(not c.validated for c in cards)
     assert (
         load_rule_cards(db_path, [c.article_version_id for c in cards], validated_only=True) == []
@@ -113,6 +139,14 @@ def test_load_proposed_rule_cards_unvalidated_by_default(tmp_path: Path) -> None
     by_name = {c.name: c for c in approved}
     assert by_name["annual_leave_monthly_accrual"].validated is True
     assert by_name["legal_weekly_hours_normal"].validated is False
+    assert by_name["overtime_min_surcharge"].validated is False
+
+    # Re-syncing with preserve_existing_validation keeps prior human approval intact
+    load_rule_cards_manifest(db_path, manifest, preserve_existing_validation=True)
+    preserved = load_rule_cards(
+        db_path, [c.article_version_id for c in approved], validated_only=True
+    )
+    assert [c.name for c in preserved] == ["annual_leave_monthly_accrual"]
 
 
 def test_date_enrichment_and_leave_computation_with_cap(tmp_path: Path) -> None:
@@ -151,3 +185,27 @@ def test_date_enrichment_and_leave_computation_with_cap(tmp_path: Path) -> None:
     )
     assert trace_18.facts_after["entitled_leave_days"] == 30
     assert json.loads(manifest.read_text(encoding="utf-8"))["status"] == "proposed"
+
+
+def test_overtime_surcharge_calculation_uses_calculator_tool(tmp_path: Path) -> None:
+    """Second corpus-verified family: loi-90-11#32 overtime surcharge via calculator_tool."""
+    db_path = tmp_path / "overtime.sqlite"
+    _seed_db(db_path)
+    manifest = (
+        Path(__file__).resolve().parents[3] / "data" / "manifests" / "rule_cards_proposed.json"
+    )
+    approved = load_rule_cards_manifest(
+        db_path,
+        manifest,
+        approve_names=["overtime_min_surcharge"],
+        validated_by="Akram",
+    )
+    trace = apply_rule_computations(
+        RuleEngine().forward_chain({"overtime_hours": 4, "hourly_wage": 600}, approved)
+    )
+    # 600 * 0.5 = 300/h surcharge; 300 * 4 = 1200 total surcharge
+    assert trace.facts_after["min_overtime_hourly_surcharge"] == 300
+    assert trace.facts_after["min_overtime_total_surcharge"] == 1200
+    assert any(
+        s.kind == "computation" and "600.0 * 0.5 = 300.0" in (s.detail or "") for s in trace.steps
+    )

@@ -420,6 +420,8 @@ export function buildCitationView(
     dateSigned: textSummary?.date_signed || null,
     joYear: textSummary?.jo_year ?? null,
     joNumber: textSummary?.jo_number ?? null,
+    sourceDocumentId:
+      currentVersion?.source_document_id ?? textSummary?.source_document_id ?? null,
     sourceUrl: textDetail?.source_url || null,
     sourceDocumentTitle: textDetail?.source_document_title || null,
     extractionMethod: textDetail?.extraction_method || null,
