@@ -261,3 +261,128 @@ def test_citation_in_a_sentence_next_to_an_amendment_is_kept() -> None:
     assert sorted(_text(text), key=str) == sorted(
         [(A, "5", "abrogates"), (B, None, "cites")], key=str
     )
+
+
+# --- real JORADP patterns
+
+
+def test_unnamed_code_does_not_leak_articles_to_next_numbered_law() -> None:
+    text = (
+        "Sont abrogées toutes dispositions contraires à la présente ordonnance, notamment "
+        "les articles 10, 11 et 11 bis du code pénal et l'article 20 de la loi n° 00-99."
+    )
+    assert _text(text) == [
+        (None, "10", "abrogates"),
+        (None, "11", "abrogates"),
+        (None, "11 bis", "abrogates"),
+        (A, "20", "abrogates"),
+    ]
+
+
+def test_multi_law_notamment_abrogation_keeps_whole_and_partial_targets() -> None:
+    text = (
+        "Toutes dispositions contraires à celles de la présente loi sont abrogées, "
+        "notamment l'ordonnance n° 00-97 relative aux jetons, les articles 1 à 3 de la "
+        "loi n° 00-98 relative aux jetons et la loi n° 00-99 relative aux jetons."
+    )
+    known = ("ordonnance-00-97", B, A)
+    assert sorted(_text(text, known), key=str) == sorted(
+        [
+            ("ordonnance-00-97", None, "abrogates"),
+            (B, "1", "abrogates"),
+            (B, "2", "abrogates"),
+            (B, "3", "abrogates"),
+            (A, None, "abrogates"),
+        ],
+        key=str,
+    )
+
+
+def test_notamment_celles_du_decret_is_abrogation() -> None:
+    text = (
+        "Toutes dispositions contraires au présent décret sont abrogées, "
+        "notamment celles du décret exécutif n° 00-95 du 14 mars 2000 susvisé."
+    )
+    assert _text(text, ("decret-executif-00-95",)) == [("decret-executif-00-95", None, "abrogates")]
+
+
+def test_visa_expands_article_range() -> None:
+    text = "Vu la loi n° 00-99, modifiée, notamment ses articles 22 à 24 et 50, alinéa 2 ;"
+    assert _preamble(text) == [
+        (A, "22", "cites"),
+        (A, "23", "cites"),
+        (A, "24", "cites"),
+        (A, "50", "cites"),
+    ]
+
+
+def test_object_clause_proposes_modify_and_complete() -> None:
+    text = (
+        "La présente loi a pour objet de modifier et de compléter "
+        "les dispositions de la loi n° 00-99 relative aux jetons."
+    )
+    assert _text(text) == [(A, None, "modifies"), (A, None, "completes")]
+
+
+def test_coordinated_application_marks_both_laws_as_applies() -> None:
+    text = (
+        "La liste est fixée, en application des dispositions de l'article 5 de la loi n° 00-99 "
+        "relative aux jetons et des dispositions des articles 7 et 8 de la loi n° 00-98."
+    )
+    assert _text(text) == [(A, "5", "applies"), (B, "7", "applies"), (B, "8", "applies")]
+
+
+@pytest.mark.parametrize(
+    ("preamble", "expected"),
+    [
+        (
+            "Arrêté du 1er juin 2000 portant application à l'institut "
+            "des dispositions du décret exécutif n° 00-95 ;",
+            [("decret-executif-00-95", None, "applies")],
+        ),
+        (
+            "Arrêté du 2 juin 2000 relatif à l'application des dispositions "
+            "de l'article 10 du décret législatif n° 00-94.",
+            [("decret-legislatif-00-94", "10", "applies")],
+        ),
+    ],
+)
+def test_preamble_application_variants(
+    preamble: str, expected: list[tuple[str | None, str | None, str]]
+) -> None:
+    assert _preamble(preamble) == expected
+
+
+def test_law_without_numero_sign_is_still_recognized() -> None:
+    text = "L'article 16 de la loi 00-99 du 2 juin 2000 susvisée est modifié comme suit : « A. »"
+    assert _text(text) == [(A, "16", "modifies")]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_kind"),
+    [
+        (
+            "Les dispositions de l'arrêté du 28 mars 2000 portant constitution, sont abrogées.",
+            "abrogates",
+        ),
+        (
+            "L'arrêté du 1er juin 2000 portant nomination des membres, est modifié comme suit :",
+            "modifies",
+        ),
+        (
+            "La liste annexée à l'arrêté interministériel du 1er juin 2000 susvisé, "
+            "est complétée par le site X.",
+            "completes",
+        ),
+    ],
+)
+def test_date_only_arrete_changes_are_unresolved(text: str, expected_kind: str) -> None:
+    found = _all(text)
+    assert [(r.to_ref_key, r.to_article_number, r.relation_type, r.confidence) for r in found] == [
+        (None, None, expected_kind, 0.3)
+    ]
+
+
+def test_term_insertion_into_existing_articles_is_completes() -> None:
+    text = "Il est ajouté une mention aux articles 5 et 6 de la loi n° 00-99."
+    assert _text(text) == [(A, "5", "completes"), (A, "6", "completes")]

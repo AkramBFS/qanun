@@ -26,10 +26,16 @@ _EFFECT_RE = re.compile(
     r"(?:[^.;\x00]{0,60}?correspondant\s+au\s+)?",
     re.I,
 )
+_CODE_NAMES = (
+    r"pénal|civil|de\s+commerce|de\s+procédure\s+(?:civile|pénale)|des\s+douanes"
+    r"|du\s+travail|de\s+la\s+famille|des\s+impôts|communal|de\s+wilaya|maritime"
+    r"|forestier|minier|électoral"
+)
 _LAW_RE = re.compile(
     r"(?P<kind>loi(?:\s+organique)?|ordonnance|décret(?:[\s-]+(?:législatif|présidentiel|exécutif))?"
-    r"|arrêté)\s*n\s*[°ºo]?\s*(?P<number>\d{2,4}\s*-\s*\d{1,4})"
-    r"|(?P<own>(?:la\s+présente|de\s+la\s+présente)\s+(?:loi|ordonnance)|présent\s+décret)",
+    r"|arrêté(?:\s+interministériel)?)(?:\s*n\s*[°ºo]?\s*|\s+)(?P<number>\d{2,4}\s*-\s*\d{1,4})"
+    r"|(?<!portant\s)\b(?P<code>code\s+(?:" + _CODE_NAMES + r"))\b"
+    r"|(?P<own>(?:la\s+présente|de\s+la\s+présente)\s+(?:loi|ordonnance)|présent\s+(?:décret|arrêté))",
     re.I,
 )
 _ITEM_HEADER_RE = re.compile(
@@ -134,11 +140,22 @@ def normalize_number(raw: str) -> str:
     return re.sub(rf"^(\d+(?:-\d+)?)\s*-?\s*({SUFFIXES})\b", r"\1 \2", text)
 
 
-# @feature F3.1  find_laws - lists the numbered laws of a sentence
+def _slug(raw: str) -> str:
+    """Turn a French legal text kind or code name into an ASCII hyphenated slug.
+
+    Inputs: raw kind or code phrase. Outputs: lowercase ASCII slug.
+    Example: _slug("code pénal") -> "code-penal"
+    """
+    normalized = unicodedata.normalize("NFD", raw.lower())
+    ascii_only = "".join(char for char in normalized if not unicodedata.combining(char))
+    return re.sub(r"[\s-]+", "-", ascii_only.strip())
+
+
+# @feature F3.1  find_laws - lists the numbered laws and named codes of a sentence
 # @tests   backend/tests/f3_versions/test_amendment_parser.py
 # @demo    make demo F=F3.1
 def find_laws(sentence: str) -> list[LawMention]:
-    """List the numbered laws named in a sentence, in order.
+    """List the numbered laws and named codes in a sentence, in order.
 
     Inputs: masked sentence. Outputs: LawMention list.
     Example: find_laws("la loi n° 00-99")[0].ref_key -> "loi-00-99"
@@ -147,11 +164,10 @@ def find_laws(sentence: str) -> list[LawMention]:
     for match in _LAW_RE.finditer(sentence):
         ref_key = ""
         if match["number"]:
-            kind = unicodedata.normalize("NFD", match["kind"].lower())
-            kind = "".join(char for char in kind if not unicodedata.combining(char))
-            kind = re.sub(r"[\s-]+", "-", kind)
             number = re.sub(r"\s", "", match["number"])
-            ref_key = f"{kind}-{number}"
+            ref_key = f"{_slug(match['kind'])}-{number}"
+        elif match["code"]:
+            ref_key = _slug(match["code"])
         mentions.append(LawMention(match.start(), ref_key))
     return mentions
 
