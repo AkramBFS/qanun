@@ -3,6 +3,8 @@
 from functools import lru_cache
 
 from app.common.config import get_settings, resolve_db_path
+from app.f1_collect.collection_pipeline import CollectionPipeline
+from app.f1_collect.relevance import RelevanceFilter
 from app.f2_structure.review_queue import ReviewQueue
 from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval.graph import GraphService
@@ -75,3 +77,20 @@ def get_review_queue() -> ReviewQueue:
     Example: queue = get_review_queue()
     """
     return ReviewQueue(resolve_db_path(get_settings()))
+
+
+# @feature F1.5  get_collection_pipeline - CollectionPipeline dependency for /api/collect/run
+# @tests   backend/tests/api/test_endpoints.py
+# @demo    make demo F=F1.5
+def get_collection_pipeline() -> CollectionPipeline:
+    """Return a CollectionPipeline configured from application Settings.
+
+    Inputs: none.
+    Outputs: CollectionPipeline instance (overridable via app.dependency_overrides).
+    Example: pipeline = get_collection_pipeline()
+    """
+    settings = get_settings()
+    return CollectionPipeline.from_settings(
+        relevance_filter=RelevanceFilter(),
+        settings=settings,
+    )

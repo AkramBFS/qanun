@@ -1,11 +1,11 @@
 """Deterministic forward-chaining legal rule engine contract (Feature F5.4)."""
 
 import json
-import sqlite3
 from collections.abc import Mapping, Sequence
+from contextlib import closing
 from pathlib import Path
-from typing import Any
 
+from app.common.db import connect
 from app.common.models import (
     Condition,
     DerivationStep,
@@ -14,6 +14,7 @@ from app.common.models import (
     RuleTrace,
     Scalar,
 )
+from app.common.repository import fetch_rule_cards_for_versions
 
 
 def _eval_condition(cond: Condition, facts: Mapping[str, Scalar]) -> bool:
@@ -223,41 +224,21 @@ def load_rule_cards(
     if not db_path.is_file() or not article_version_ids:
         return []
 
-    conn = sqlite3.connect(str(db_path))
-    conn.row_factory = sqlite3.Row
-    try:
-        # Check table existence
-        cursor = conn.cursor()
-        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='rule_card'")
-        if not cursor.fetchone():
-            return []
-
-        placeholders = ",".join("?" for _ in article_version_ids)
-        query = (
-            f"SELECT id, article_version_id, name, conditions_json, conclusion_json, "
-            f"validated, notes FROM rule_card WHERE article_version_id IN ({placeholders})"
+    with closing(connect(db_path)) as conn:
+        rows = fetch_rule_cards_for_versions(
+            conn, article_version_ids, validated_only=validated_only
         )
-        params: list[Any] = list(article_version_ids)
-        if validated_only:
-            query += " AND validated = 1"
-        query += " ORDER BY id ASC"
-
-        rows = cursor.execute(query, params).fetchall()
-        cards: list[RuleCard] = []
-        for row in rows:
-            conds_raw = json.loads(row["conditions_json"])
-            concl_raw = json.loads(row["conclusion_json"])
-            cards.append(
-                RuleCard(
-                    id=int(row["id"]),
-                    article_version_id=int(row["article_version_id"]),
-                    name=str(row["name"]),
-                    conditions=conds_raw,
-                    conclusion=concl_raw,
-                    validated=bool(row["validated"]),
-                    notes=row["notes"],
-                )
+    cards: list[RuleCard] = []
+    for row in rows:
+        cards.append(
+            RuleCard(
+                id=int(row["id"]),
+                article_version_id=int(row["article_version_id"]),
+                name=str(row["name"]),
+                conditions=json.loads(str(row["conditions_json"])),
+                conclusion=json.loads(str(row["conclusion_json"])),
+                validated=bool(row["validated"]),
+                notes=row["notes"],
             )
-        return cards
-    finally:
-        conn.close()
+        )
+    return cards

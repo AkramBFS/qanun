@@ -6,7 +6,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_graph_service, get_review_queue, get_version_manager
+from app.api.deps import (
+    get_collection_pipeline,
+    get_graph_service,
+    get_review_queue,
+    get_version_manager,
+)
 from app.common.config import get_settings
 from app.common.db import connect
 from app.common.migrate import db_init
@@ -286,8 +291,13 @@ def test_corpus_library_endpoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         get_settings.cache_clear()
 
 
-def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
+def test_graph_review_and_collect_501_bad_input_and_wired_overrides(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Test 501, 422 bad inputs, and 200 wired behaviour for graph, review, and collect routes."""
+    db_file, _, _, _ = _seed_api_db(tmp_path)
+    monkeypatch.setenv("DB_PATH", str(db_file))
+    get_settings.cache_clear()
     app = create_app()
     tc = TestClient(app)
     try:
@@ -295,7 +305,9 @@ def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
         assert tc.get("/api/graph", params={"as_of": "not-a-date"}).status_code == 422
         assert tc.get("/api/graph", params={"ref_key": "BAD_KEY"}).status_code == 422
 
-        assert tc.get("/api/review/items").status_code == 501
+        live_review = tc.get("/api/review/items", params={"status": "all"})
+        assert live_review.status_code == 200
+        assert "relation" in live_review.json()["progress"]
         assert tc.get("/api/review/items", params={"kind": "invalid"}).status_code == 422
         assert tc.get("/api/review/items", params={"limit": 0}).status_code == 422
 
@@ -306,9 +318,32 @@ def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
             ).status_code
             == 422
         )
+        assert (
+            tc.post(
+                "/api/review/relation/9999",
+                json={"decision": {"decision": "accept", "reviewer": "a"}},
+            ).status_code
+            == 404
+        )
         assert tc.post("/api/collect/run", json={"unexpected": 1}).status_code == 422
+        c_ok = tc.post("/api/collect/run", json={"source": "JORADP", "dry_run": True})
+        assert c_ok.status_code == 200
+        assert c_ok.json()["status"] == "dry_run"
+        assert c_ok.json()["source"] == "JORADP"
+        assert c_ok.json()["documents_processed"] >= 1
+        assert (
+            tc.post("/api/collect/run", json={"source": "unknown-src", "dry_run": True}).status_code
+            == 400
+        )
+
+        class _StubCollector:
+            def run_api(self, *, source: str | None = None, dry_run: bool = True) -> dict:
+                raise NotImplementedError("stub")
+
+        app.dependency_overrides[get_collection_pipeline] = _StubCollector
         c_501 = tc.post("/api/collect/run", json={"source": "joradp", "dry_run": True})
         assert c_501.status_code == 501 and c_501.json()["detail"]["feature"] == "F1.5"
+        del app.dependency_overrides[get_collection_pipeline]
 
         class _FakeGraph:
             def export(self, *, ref_key: str | None = None, as_of: str | None = None) -> GraphData:
@@ -373,6 +408,7 @@ def test_graph_review_and_collect_501_bad_input_and_wired_overrides() -> None:
         assert d_ok.status_code == 200 and d_ok.json()["status"] == "accepted"
     finally:
         app.dependency_overrides.clear()
+        get_settings.cache_clear()
 
 
 def test_cross_article_versions_diff_endpoint(

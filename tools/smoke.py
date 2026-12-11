@@ -21,7 +21,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_501_PATHS = {"/api/review/items", "/api/collect/run"}
+EXPECTED_501_PATHS: set[str] = set()
 RAW_KEY_REGEX = re.compile(r"^[A-Za-z]+(\.[A-Za-z0-9_]+)+$")
 ALLOWED_DOTTED_LITERALS = {
     "robots.txt",
@@ -63,6 +63,8 @@ def _start_backend_server(port: int = 8000) -> subprocess.Popen | None:
         else f"{backend_dir}{os.pathsep}{REPO_ROOT}"
     )
     env["LLM_MODE"] = "fake"
+    env["HF_HUB_OFFLINE"] = "1"
+    env["PIPELINE_RETRIEVER"] = "bm25"
 
     proc = subprocess.Popen(
         [

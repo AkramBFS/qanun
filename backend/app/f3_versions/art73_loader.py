@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from app.common.db import connect
+from app.common.db import begin_immediate, connect
 from app.common.repository import (
     content_hash,
     delete_article_embedding_for_version,
@@ -252,7 +252,7 @@ def load_article_73_versions(db_path: Path, manifest_path: Path) -> Art73LoadRep
     manifest = read_confirmed_manifest(manifest_path)
     written = invalidated = 0
     with closing(connect(db_path)) as conn:
-        conn.execute("BEGIN IMMEDIATE;")
+        begin_immediate(conn)
         try:
             text_ids = _text_ids(conn, manifest)
             for article in manifest["articles"]:

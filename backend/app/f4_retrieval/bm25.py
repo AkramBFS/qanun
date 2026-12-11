@@ -10,7 +10,7 @@ from app.common.app_logging import configure_logging
 from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
 from app.common.models import ArticleVersionView, CorpusLanguage, RetrievedArticle
-from app.common.repository import fetch_version_views
+from app.common.repository import fetch_version_views, query_fts_candidates
 from app.f3_versions.version_manager import VersionManager
 from app.f4_retrieval.common import build_results, format_result_line, validate_search_args
 
@@ -26,11 +26,6 @@ FRENCH_STOPWORDS = frozenset(
 ARABIC_STOPWORDS = frozenset(
     "في من على إلى الى عن أن ان إن هذا هذه ذلك التي الذي ما هل كم كيف لا لم لن هو هي "
     "هم أو او و ثم قد كل ماذا متى".split()
-)
-# Documented exception to repository-only SQL: read-only FTS5 virtual table query.
-_FTS_SQL = (
-    "SELECT rowid, bm25(fts_article, ?, ?) AS score "
-    "FROM fts_article WHERE fts_article MATCH ? ORDER BY score, rowid LIMIT ?"
 )
 _TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 _ARABIC_MARKS_RE = re.compile(r"[\u0640\u064b-\u0652]")
@@ -115,17 +110,16 @@ def _query_fts(
     match_expr: str,
     column_weights: tuple[float, float],
 ) -> tuple[list[tuple[int, float]], dict[int, ArticleVersionView]]:
-    """Run _FTS_SQL and batch-load candidate ArticleVersionView objects."""
+    """Run FTS5 candidate lookup via repository and batch-load ArticleVersionView objects."""
     conn = connect(db_path)
     try:
-        rows = conn.execute(
-            _FTS_SQL,
-            (column_weights[0], column_weights[1], match_expr, MAX_CANDIDATES),
-        ).fetchall()
-        candidates = [
-            (int(row["rowid"]), 0.0 if row["score"] == 0.0 else -float(row["score"]))
-            for row in rows
-        ]
+        candidates = query_fts_candidates(
+            conn,
+            match_expr,
+            body_weight=column_weights[0],
+            headings_weight=column_weights[1],
+            limit=MAX_CANDIDATES,
+        )
         if not candidates:
             return [], {}
         views = fetch_version_views(conn, [vid for vid, _ in candidates])

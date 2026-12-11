@@ -21,7 +21,9 @@ from app.f1_collect.jo_index import (
 def test_jo_archive_lookup_and_validation() -> None:
     """Verify JoArchive lookup, edition URLs, available_years, and invalid edition handling."""
     entries = [
-        GazetteArchiveEntry(2026, 77, 1, 1, "https://ex/F2026077.pdf", "https://ex/A2026077.pdf", 1),
+        GazetteArchiveEntry(
+            2026, 77, 1, 1, "https://ex/F2026077.pdf", "https://ex/A2026077.pdf", 1
+        ),
         GazetteArchiveEntry(1990, 17, 1, 0, "https://ex/F1990017.pdf", "", 1),
     ]
     archive = JoArchive(entries)

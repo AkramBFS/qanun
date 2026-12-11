@@ -14,6 +14,7 @@ from fastapi import Path as FastAPIPath
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import (
+    get_collection_pipeline,
     get_eval_runner,
     get_graph_service,
     get_pipeline,
@@ -69,6 +70,7 @@ from app.common.repository import (
 )
 from app.common.temporal import parse_iso_date
 from app.common.textutil import detect_personal_data
+from app.f1_collect.collection_pipeline import CollectionPipeline
 from app.f2_structure.review_queue import ReviewQueue
 from app.f3_versions.version_manager import VersionManager
 from app.f3_versions.word_diff import compute_word_diff
@@ -569,7 +571,7 @@ def list_review_items(
     """List review queue items by kind and status alongside per-kind completion counts.
 
     Inputs: optional ReviewKind filter, status string, limit 1..200, ReviewQueue dependency.
-    Outputs: ReviewItemsResponse, or 501 waiting for F2.6 (Souki) until implemented.
+    Outputs: ReviewItemsResponse with filtered items and per-kind progress counts.
     Example: GET /api/review/items?kind=relation&status=open
     """
     try:
@@ -577,6 +579,8 @@ def list_review_items(
         progress = queue.progress()
     except NotImplementedError as exc:
         raise _not_available("F2.6", "Souki") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return ReviewItemsResponse(items=items, progress=progress)
 
 
@@ -593,28 +597,40 @@ def submit_review_decision(
     """Record a reviewer decision for an item in the review queue.
 
     Inputs: path ReviewKind and positive item_id, ReviewDecisionRequest, ReviewQueue dependency.
-    Outputs: updated ReviewItem, or 501 waiting for F2.6 (Souki) until implemented.
-    Example: POST /api/review/relation/1 -> 501 waiting for F2.6
+    Outputs: updated ReviewItem (or 404 when item is missing, 400 on invalid decision).
+    Example: POST /api/review/relation/1 -> 200 ReviewItem
     """
     try:
         return queue.decide(kind, item_id, body.decision)
     except NotImplementedError as exc:
         raise _not_available("F2.6", "Souki") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-# @feature F1.5  run_collection - triggers corpus collection pipeline (waiting for F1.5)
+# @feature F1.5  run_collection - triggers corpus collection and relevance filtering
 # @tests   backend/tests/api/test_endpoints.py
 # @demo    make demo F=F1.5
 @router.post("/collect/run", response_model=CollectRunResponse)
-def run_collection(body: CollectRunRequest) -> CollectRunResponse:
-    """Trigger automated JORADP collection and relevance filtering.
+def run_collection(
+    body: CollectRunRequest,
+    collector: Annotated[CollectionPipeline, Depends(get_collection_pipeline)],
+) -> CollectRunResponse:
+    """Trigger automated JORADP collection planning or local PDF relevance filtering.
 
-    Inputs: CollectRunRequest specifying optional source filter and dry_run toggle.
-    Outputs: CollectRunResponse, or 501 waiting for F1.5 (Souki) until implemented.
-    Example: POST /api/collect/run -> 501 waiting for F1.5
+    Inputs: CollectRunRequest (optional source filter, dry_run toggle) and CollectionPipeline.
+    Outputs: CollectRunResponse with status, source name, and processed document count.
+    Example: POST /api/collect/run {"source": "JORADP", "dry_run": true} -> 200 CollectRunResponse
     """
-    _ = body
-    raise _not_available("F1.5", "Souki")
+    try:
+        outcome = collector.run_api(source=body.source, dry_run=body.dry_run)
+    except NotImplementedError as exc:
+        raise _not_available("F1.5", "Souki") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return CollectRunResponse(**outcome)
 
 
 # @feature X2  get_corpus_stats - returns corpus inventory, index sizes and sources

@@ -245,6 +245,47 @@ describe('AtelierPages - CollectePage (F1.1 / F1.5)', () => {
     // Real corpus stats remain visible beneath the 501 state
     expect(screen.getByText('Allowed')).toBeInTheDocument()
   })
+
+  it('displays live 200 CollectRunResponse banner when collection succeeds', async () => {
+    globalThis.fetch = vi.fn(async (url, init) => {
+      const s = String(url)
+      if (s === '/api/corpus/stats') {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => sampleCorpusStats,
+        }
+      }
+      if (s === '/api/collect/run' && init?.method === 'POST') {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({
+            status: 'dry_run',
+            source: 'JORADP',
+            documents_processed: 5,
+          }),
+        }
+      }
+      return { ok: true, status: 200, headers: new Headers(), json: async () => ({}) }
+    })
+
+    render(
+      <LocaleProvider defaultLocale="en">
+        <CollectePage />
+      </LocaleProvider>
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Allowed')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Run collection/i }))
+    await waitFor(() => {
+      expect(screen.getByText(/dry_run/i)).toBeInTheDocument()
+    })
+  })
 })
 
 describe('AtelierPages - RevuePage (F2.6)', () => {

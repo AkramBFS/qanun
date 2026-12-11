@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from app.common.db import connect
+from app.common.db import begin_immediate, connect
 from app.common.models import (
     ArticleVersionView,
     Language,
@@ -255,7 +255,7 @@ class VersionManager:
         Example: vm.apply_relation(7)
         """
         with closing(self._connect()) as conn:
-            conn.execute("BEGIN IMMEDIATE;")
+            begin_immediate(conn)
             try:
                 touched = apply_relation_to_timeline(conn, relation_id)
                 if touched:
