@@ -439,6 +439,12 @@ Renumbered from D-007 (duplicate number).
   4. *Stretch items*: Added `backend/app/f4_retrieval/rdf_export.py` (Turtle export + read-only SPARQL `SELECT` via pre-approved `rdflib`) and `backend/app/f7_eval/agentic_experiment.py` (hand-written max-3-step bounded retrieval loop benchmarked against single-pass chain on `dev` in `docs/results/chain_vs_agentic_eval.md`: Hybrid Hit@1 `0.556 → 0.667`, MRR `0.706 → 0.761`).
 - **Consequences**: All 18 REST routes return real responses (0 HTTP 501 stubs), all 41/41 features have verified offline console demos, and both Blueprint stretch items are tested and documented.
 
+### D-045: Runtime switch `ONTOLOGY_INCLUDE_UNVERIFIED` for A/B ontology ablations (F4.4)
+- **Status**: Accepted
+- **Context**: Moundji added the `ONTOLOGY_INCLUDE_UNVERIFIED` runtime switch in `feature/f4-4-ontology-policy-w5` (originally numbered D-042 on that branch) so `OntologyService.expand` and `OntologyService.descendants` can toggle `draft-unverified` concepts without breaking hierarchy validation or altering frozen method signatures. Lead subsequently confirmed D-034 exclusion by default (D-043).
+- **Decision**: Retain `ONTOLOGY_INCLUDE_UNVERIFIED` with default `"0"` (excluding `draft-unverified` concepts per D-034/D-043), allowing `ONTOLOGY_INCLUDE_UNVERIFIED=1` to opt in at runtime for A/B ablations while `descendants()` traverses through unverified intermediate nodes so verified descendants remain reachable.
+- **Consequences**: Production defaults exclude unverified ontology rows while preserving a zero-code-edit runtime toggle for controlled retrieval ablations.
+
 ---
 
 ## Pending Decisions (Resolved Summary)
