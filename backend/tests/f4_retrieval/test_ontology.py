@@ -165,8 +165,12 @@ def test_concepts_csv_has_no_heldout_question_ids() -> None:
             )
 
 
-def test_expand_currently_uses_draft_unverified_rows(tmp_path: Path) -> None:
-    """Document current runtime behaviour: expand includes draft-unverified concepts."""
+def test_expand_currently_uses_draft_unverified_rows(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Document default runtime behaviour (ONTOLOGY_INCLUDE_UNVERIFIED=1): uses draft-unverified."""
+    monkeypatch.delenv("ONTOLOGY_INCLUDE_UNVERIFIED", raising=False)
     toy_csv = tmp_path / "unverified_toy.csv"
     toy_csv.write_text(
         "id,parent_id,label_fr,synonyms,source,status\n"
@@ -181,6 +185,64 @@ def test_expand_currently_uses_draft_unverified_rows(tmp_path: Path) -> None:
     terms = [t.term for t in res.added_terms]
     assert "alias racine" in terms
     assert "terme enfant" in terms
+
+
+def test_ontology_include_unverified_toggle_and_tree_integrity(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ONTOLOGY_INCLUDE_UNVERIFIED=0 excludes draft-unverified rows without breaking tree."""
+    toy_csv = tmp_path / "policy_toy.csv"
+    toy_csv.write_text(
+        "id,parent_id,label_fr,synonyms,source,status\n"
+        "1,,racine verifiee,alias verifie,corpus:toy#1,draft\n"
+        "2,1,noeud non verifie,alias non verifie,UNVERIFIED,draft-unverified\n"
+        "3,2,petit enfant verifie,,corpus:toy#2,draft\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("ONTOLOGY_INCLUDE_UNVERIFIED", "1")
+    svc_incl = OntologyService(tmp_path / "db.sqlite")
+    svc_incl.load_csv(toy_csv)
+    terms_incl = [t.term for t in svc_incl.expand("regles sur racine verifiee").added_terms]
+    assert "noeud non verifie" in terms_incl
+    assert "petit enfant verifie" in terms_incl
+    assert [t.term for t in svc_incl.expand("question sur noeud non verifie").added_terms]
+
+    monkeypatch.setenv("ONTOLOGY_INCLUDE_UNVERIFIED", "0")
+    svc_excl = OntologyService(tmp_path / "db.sqlite")
+    svc_excl.load_csv(toy_csv)
+    assert len(svc_excl.nodes) == 3
+
+    # draft-unverified node is neither matched nor returned as a descendant
+    assert svc_excl.expand("question sur noeud non verifie").added_terms == []
+    assert 2 not in svc_excl.descendants(1)
+    assert 3 in svc_excl.descendants(1)
+
+    terms_excl = [t.term for t in svc_excl.expand("regles sur racine verifiee").added_terms]
+    assert "alias verifie" in terms_excl
+    assert "noeud non verifie" not in terms_excl
+    assert "alias non verifie" not in terms_excl
+    assert "petit enfant verifie" in terms_excl
+
+
+def test_concepts_csv_corpus_sources_well_formed() -> None:
+    """Any row with source starting with 'corpus:' must list valid <ref_key>#<art> refs."""
+    repo_root = Path(__file__).resolve().parents[3]
+    csv_path = repo_root / "data" / "ontology" / "concepts_fr.csv"
+    ref_re = re.compile(r"^[a-z0-9-]+#[a-z0-9-]+$", re.IGNORECASE)
+
+    with open(csv_path, encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            src = row.get("source", "").strip()
+            if src.startswith("corpus:"):
+                refs_part = src[len("corpus:") :].strip()
+                refs = [r.strip() for r in re.split(r"[,;|]+", refs_part) if r.strip()]
+                assert refs, f"Row id={row['id']} has empty corpus: source"
+                for ref in refs:
+                    assert ref_re.match(ref), (
+                        f"Row id={row['id']} has malformed corpus ref {ref!r} in {src!r}"
+                    )
 
 
 def test_concepts_csv_excludes_heldout_origin_terms() -> None:

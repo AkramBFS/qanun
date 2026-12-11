@@ -1,6 +1,7 @@
 """Ontology query expansion service contract (Feature F4.4)."""
 
 import csv
+import os
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -50,6 +51,7 @@ class OntologyService:
         self.db_path = db_path
         self.nodes: dict[int, _ConceptNode] = {}
         self.children: dict[int, list[int]] = {}
+        self.include_unverified: bool = True
 
         # Default CSV location in repository
         default_csv = Path(__file__).resolve().parents[3] / "data" / "ontology" / "concepts_fr.csv"
@@ -121,6 +123,8 @@ class OntologyService:
 
         self.nodes = nodes
         self.children = children
+        raw_flag = os.environ.get("ONTOLOGY_INCLUDE_UNVERIFIED", "1").strip()
+        self.include_unverified = raw_flag != "0"
 
     # @feature F4.4  OntologyService.descendants - returns recursive descendant concept IDs
     # @tests   backend/tests/f4_retrieval/test_ontology.py
@@ -132,11 +136,17 @@ class OntologyService:
         Outputs: set of descendant integer concept IDs (excludes self, siblings, and ancestors).
         """
         results: set[int] = set()
+        seen: set[int] = set()
         queue = list(self.children.get(concept_id, []))
         while queue:
             child_id = queue.pop(0)
-            if child_id not in results:
-                results.add(child_id)
+            if child_id not in seen:
+                seen.add(child_id)
+                node = self.nodes.get(child_id)
+                if node is not None and (
+                    self.include_unverified or node.status != "draft-unverified"
+                ):
+                    results.add(child_id)
                 queue.extend(self.children.get(child_id, []))
         return results
 
@@ -163,6 +173,8 @@ class OntologyService:
         # Match concepts mentioned in query
         matched_concept_ids: list[int] = []
         for cid, node in sorted(self.nodes.items()):
+            if not self.include_unverified and node.status == "draft-unverified":
+                continue
             candidates = [node.label_fr, *node.synonyms]
             matched = False
             for cand in candidates:
@@ -186,6 +198,8 @@ class OntologyService:
                 if len(added) >= max_terms:
                     break
                 node = self.nodes[tid]
+                if not self.include_unverified and node.status == "draft-unverified":
+                    continue
                 relation = "synonym" if tid == mid else "child"
 
                 terms_to_try = [node.label_fr, *node.synonyms]

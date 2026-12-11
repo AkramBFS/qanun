@@ -408,6 +408,12 @@ Renumbered from D-007 (duplicate number).
 - **Decision**: Add `calculator_tool(name: str, args: Mapping[str, Any]) -> dict[str, Any]` in `backend/app/f5_reasoning/calculator.py` accepting only five whitelisted operations: `elapsed`, `add_period`, `seniority_months`, `seniority`, and `scale` (`value * factor`). Enforce exact argument key sets and strict types (rejecting booleans as numbers, non-finite floats, unknown names, and extra or missing keys with `ValueError`), and always return `{"name", "args", "result", "formula"}`. Existing `calculator.py` function signatures remain unchanged.
 - **Consequences**: Q5 callers (`pipeline.py` / `rule_loader.py`) can route deterministic date and scaling arithmetic through one validated dispatcher with inspectable formulas while keeping zero legal constants in code.
 
+### D-042: Runtime switch ONTOLOGY_INCLUDE_UNVERIFIED for draft-unverified ontology concepts (F4.4)
+- **Status**: Accepted
+- **Context**: Following D-034, `data/ontology/concepts_fr.csv` still contains `draft-unverified` rows alongside `draft` rows. Changing the default without an A/B ablation on the built database would alter retrieval silently; meanwhile, the runtime needs a clean switch to compare `hybrid_ontology` with and without `draft-unverified` rows without modifying frozen `OntologyService.expand` signatures.
+- **Decision**: Read `ONTOLOGY_INCLUDE_UNVERIFIED` in `OntologyService.load_csv` with default `"1"` (preserving current behaviour per `ONTOLOGY_POLICY=KEEP_CURRENT`). When set to `"0"`, `OntologyService.expand` and `OntologyService.descendants` neither match nor emit `draft-unverified` concepts, while `load_csv` continues validating the full CSV hierarchy so `draft` children under `draft-unverified` parents do not break tree checks. Corpus verification of `UNVERIFIED` rows against SQLite (`B3`) and the `hybrid_ontology` ablation (`B4`) remain blocked until `data/db/jurideazor.sqlite` is present locally.
+- **Consequences**: Once `data/db/jurideazor.sqlite` is available, `hybrid_ontology` can be evaluated under both `"1"` and `"0"` without code edits, and the team can decide whether to flip the default.
+
 ---
 
 ## Pending Decisions
