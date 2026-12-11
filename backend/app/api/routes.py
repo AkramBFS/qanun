@@ -569,7 +569,7 @@ def list_review_items(
     """List review queue items by kind and status alongside per-kind completion counts.
 
     Inputs: optional ReviewKind filter, status string, limit 1..200, ReviewQueue dependency.
-    Outputs: ReviewItemsResponse, or 501 waiting for F2.6 (Souki) until implemented.
+    Outputs: ReviewItemsResponse with filtered items and per-kind progress counts.
     Example: GET /api/review/items?kind=relation&status=open
     """
     try:
@@ -577,6 +577,8 @@ def list_review_items(
         progress = queue.progress()
     except NotImplementedError as exc:
         raise _not_available("F2.6", "Souki") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return ReviewItemsResponse(items=items, progress=progress)
 
 
@@ -593,13 +595,17 @@ def submit_review_decision(
     """Record a reviewer decision for an item in the review queue.
 
     Inputs: path ReviewKind and positive item_id, ReviewDecisionRequest, ReviewQueue dependency.
-    Outputs: updated ReviewItem, or 501 waiting for F2.6 (Souki) until implemented.
-    Example: POST /api/review/relation/1 -> 501 waiting for F2.6
+    Outputs: updated ReviewItem (or 404 when item is missing, 400 on invalid decision).
+    Example: POST /api/review/relation/1 -> 200 ReviewItem
     """
     try:
         return queue.decide(kind, item_id, body.decision)
     except NotImplementedError as exc:
         raise _not_available("F2.6", "Souki") from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 # @feature F1.5  run_collection - triggers corpus collection pipeline (waiting for F1.5)

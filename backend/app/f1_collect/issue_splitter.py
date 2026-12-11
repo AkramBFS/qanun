@@ -296,7 +296,7 @@ def split_gazette(
         # Look for signing line before the next boundary
         for cand_idx in range(start_idx, end_idx):
             if sign_re.search(line_stream[cand_idx][1]):
-                end_idx = min(cand_idx + 3, end_idx)
+                end_idx = min(cand_idx + 2, end_idx)
                 break
 
         segment_lines = line_stream[start_idx:end_idx]

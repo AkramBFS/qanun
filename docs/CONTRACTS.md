@@ -873,9 +873,9 @@ extra='forbid'
 | Class or function | Signature | Feature | Owner | Status |
 | --- | --- | --- | --- | --- |
 | ReviewQueue | `(db_path: pathlib.Path) -> None` | F2.6 | Souki | implemented |
-| ReviewQueue.list_items | `(self, *, kind: Optional[Literal['relation', 'rule_card', 'concept_tag', 'boundary']] = None, status: str = 'open', limit: int = 50) -> list[app.common.models.ReviewItem]` | F2.6 | Souki | stub |
-| ReviewQueue.decide | `(self, kind: Literal['relation', 'rule_card', 'concept_tag', 'boundary'], item_id: int, decision: app.common.models.ReviewDecision) -> app.common.models.ReviewItem` | F2.6 | Souki | stub |
-| ReviewQueue.progress | `(self) -> dict[str, dict[str, int]]` | F2.6 | Souki | stub |
+| ReviewQueue.list_items | `(self, *, kind: Optional[Literal['relation', 'rule_card', 'concept_tag', 'boundary']] = None, status: str = 'open', limit: int = 50) -> list[app.common.models.ReviewItem]` | F2.6 | Souki | implemented |
+| ReviewQueue.decide | `(self, kind: Literal['relation', 'rule_card', 'concept_tag', 'boundary'], item_id: int, decision: app.common.models.ReviewDecision) -> app.common.models.ReviewItem` | F2.6 | Souki | implemented |
+| ReviewQueue.progress | `(self) -> dict[str, dict[str, int]]` | F2.6 | Souki | implemented |
 
 ### app.f3_versions.amendment_parser
 

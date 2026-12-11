@@ -1,40 +1,48 @@
-
 """End-to-end JORADP collection and relevance pipeline (F1.5)."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Sequence
 
 from app.common.config import Settings, get_settings, resolve_db_path
 from app.common.migrate import db_init
+from app.f1_collect.f1_5_splitter import (
+    F1_5LegalEnactment as LegalEnactment,
+)
+from app.f1_collect.f1_5_splitter import (
+    split_gazette_f1_5 as split_gazette,
+)
 from app.f1_collect.joradp import (
     CollectReport,
     HttpClient,
     IssueRef,
     MinIntervalLimiter,
-    RequestsClient,
     SourceConfig,
     _make_client,
     collect,
     issue_filename,
     load_source_config,
     parse_issue_spec,
+    probe_pdf,
 )
 from app.f1_collect.ocr import extract_pages_ocr
-from app.f1_collect.f1_5_splitter import (
-    F1_5LegalEnactment as LegalEnactment,
-    split_gazette_f1_5 as split_gazette,
-)
 from app.f1_collect.pdf_text import extract_pages
-from app.f1_collect.joradp import probe_pdf
 from app.f1_collect.relevance import RelevanceFilter, RelevanceResult
 
 
+# @feature F1.5  EnactmentResult - relevance verdict paired with one split gazette enactment
+# @tests   backend/tests/f1_collect/test_collection_pipeline.py
+# @demo    make demo F=F1.5
 @dataclass
 class EnactmentResult:
-    """Relevance decision for one legal enactment."""
+    """Relevance decision for one legal enactment.
+
+    Inputs: source_document_id, IssueRef, LegalEnactment, RelevanceResult.
+    Outputs: EnactmentResult dataclass.
+    Example: EnactmentResult(1, IssueRef("fr", 1990, 17), enactment, decision)
+    """
 
     source_document_id: int
     issue: IssueRef
@@ -42,9 +50,17 @@ class EnactmentResult:
     decision: RelevanceResult
 
 
+# @feature F1.5  PipelineIssueResult - processing summary for one collected gazette issue
+# @tests   backend/tests/f1_collect/test_collection_pipeline.py
+# @demo    make demo F=F1.5
 @dataclass
 class PipelineIssueResult:
-    """Processing summary for one downloaded issue."""
+    """Processing summary for one downloaded issue.
+
+    Inputs: IssueRef, status string, optional message, doc id, method, counts.
+    Outputs: PipelineIssueResult dataclass.
+    Example: PipelineIssueResult(IssueRef("fr", 1990, 17), status="planned")
+    """
 
     issue: IssueRef
     status: str
@@ -55,29 +71,58 @@ class PipelineIssueResult:
     relevant_count: int = 0
 
 
+# @feature F1.5  CollectionPipelineReport - aggregated report of a collection pipeline run
+# @tests   backend/tests/f1_collect/test_collection_pipeline.py
+# @demo    make demo F=F1.5
 @dataclass
 class CollectionPipelineReport:
-    """Complete collection and relevance-filtering report."""
+    """Complete collection and relevance-filtering report.
+
+    Inputs: CollectReport plus lists of issue summaries, enactments, and errors.
+    Outputs: CollectionPipelineReport dataclass with summary counts.
+    Example: report = CollectionPipelineReport(collection=CollectReport(lines=[]))
+    """
 
     collection: CollectReport
     issues: list[PipelineIssueResult] = field(default_factory=list)
     enactments: list[EnactmentResult] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
+    # @feature F1.5  CollectionPipelineReport.documents_processed - total enactments processed
+    # @tests   backend/tests/f1_collect/test_collection_pipeline.py
+    # @demo    make demo F=F1.5
     @property
     def documents_processed(self) -> int:
+        """Return total number of enactments processed across all issues.
+
+        Inputs: none. Outputs: non-negative integer count.
+        Example: report.documents_processed
+        """
         return sum(item.enactments_count for item in self.issues)
 
+    # @feature F1.5  CollectionPipelineReport.relevant_count - total relevant enactments kept
+    # @tests   backend/tests/f1_collect/test_collection_pipeline.py
+    # @demo    make demo F=F1.5
     @property
     def relevant_count(self) -> int:
+        """Return total number of enactments classified as relevant.
+
+        Inputs: none. Outputs: non-negative integer count.
+        Example: report.relevant_count
+        """
         return sum(item.relevant_count for item in self.issues)
 
 
+# @feature F1.5  CollectionPipeline - orchestrates JORADP download, extraction, split and filter
+# @tests   backend/tests/f1_collect/test_collection_pipeline.py
+# @demo    make demo F=F1.5
 class CollectionPipeline:
     """Download JORADP issues, extract their text, split and classify enactments.
 
-    Dependencies such as the HTTP client and relevance filter are injectable,
-    allowing isolated tests without network access or real LLM calls.
+    Owner: Souki. Feature F1.5.
+    Inputs: settings, source_config, relevance_filter, client, paths.
+    Outputs: CollectionPipeline instance.
+    Example: CollectionPipeline.from_settings(relevance_filter=RelevanceFilter())
     """
 
     def __init__(
@@ -101,6 +146,9 @@ class CollectionPipeline:
         self.out_dir = out_dir
         self.log_path = log_path
 
+    # @feature F1.5  CollectionPipeline.from_settings - builds pipeline from application Settings
+    # @tests   backend/tests/f1_collect/test_collection_pipeline.py
+    # @demo    make demo F=F1.5
     @classmethod
     def from_settings(
         cls,
@@ -112,16 +160,19 @@ class CollectionPipeline:
         config_path: Path | None = None,
         out_dir: Path | None = None,
         log_path: Path | None = None,
-    ) -> "CollectionPipeline":
-        """Build a pipeline using the project's normal configuration."""
+    ) -> CollectionPipeline:
+        """Build a pipeline using the project's normal configuration.
+
+        Inputs: relevance_filter plus optional settings, client, and path overrides.
+        Outputs: configured CollectionPipeline instance.
+        Example: CollectionPipeline.from_settings(relevance_filter=RelevanceFilter())
+        """
 
         settings = settings or get_settings()
         root = (repo_root or Path(__file__).resolve().parents[3]).resolve()
 
         config_file = config_path or root / "data/manifests/joradp.sources.json"
-        config_file = (
-            config_file if config_file.is_absolute() else root / config_file
-        )
+        config_file = config_file if config_file.is_absolute() else root / config_file
 
         raw_dir = out_dir or root / "data/raw"
         raw_dir = raw_dir if raw_dir.is_absolute() else root / raw_dir
@@ -143,6 +194,9 @@ class CollectionPipeline:
             log_path=log_file or root / "data/interim/collect_log.jsonl",
         )
 
+    # @feature F1.5  CollectionPipeline.run - executes download, extraction, split and filter
+    # @tests   backend/tests/f1_collect/test_collection_pipeline.py
+    # @demo    make demo F=F1.5
     def run(
         self,
         *,
@@ -152,25 +206,21 @@ class CollectionPipeline:
     ) -> CollectionPipelineReport:
         """Run collection and relevance filtering for the requested issue spec.
 
-        Example:
-            run(issues="1990:17,1994:20-22", editions=("ar", "fr"))
+        Inputs: issues spec string, editions sequence, dry_run boolean.
+        Outputs: CollectionPipelineReport summarizing downloaded and filtered enactments.
+        Example: pipeline.run(issues="1990:17", editions=("fr",), dry_run=True)
         """
 
         issue_refs = parse_issue_spec(issues, editions)
 
         if not dry_run and not self.settings.collect_contact.strip():
-            raise ValueError(
-                "COLLECT_CONTACT must be configured before downloading."
-            )
+            raise ValueError("COLLECT_CONTACT must be configured before downloading.")
 
         if not dry_run:
             db_init(self.db_path)
 
         contact = self.settings.collect_contact or "dry-run"
-        user_agent = (
-            "JurideazorStudentProject/0.1 "
-            f"(university coursework; contact: {contact})"
-        )
+        user_agent = f"JurideazorStudentProject/0.1 (university coursework; contact: {contact})"
 
         collection_report = collect(
             issue_refs,
@@ -179,9 +229,7 @@ class CollectionPipeline:
             out_dir=self.out_dir,
             client=self.client,
             user_agent=user_agent,
-            limiter=MinIntervalLimiter(
-                self.settings.collect_min_interval_s
-            ),
+            limiter=MinIntervalLimiter(self.settings.collect_min_interval_s),
             timeout_s=self.settings.collect_timeout_s,
             max_retries=self.settings.collect_max_retries,
             log_path=self.log_path,
@@ -220,9 +268,7 @@ class CollectionPipeline:
             pdf_path = self.out_dir / issue_filename(line.ref)
             if not pdf_path.is_file():
                 issue_result.status = "failed"
-                issue_result.message = (
-                    f"Downloaded PDF was not found: {pdf_path}"
-                )
+                issue_result.message = f"Downloaded PDF was not found: {pdf_path}"
                 report.errors.append(issue_result.message)
                 continue
 
@@ -237,9 +283,7 @@ class CollectionPipeline:
             except Exception as exc:
                 issue_result.status = "processing_failed"
                 issue_result.message = str(exc)
-                report.errors.append(
-                    f"{issue_filename(line.ref)}: {exc}"
-                )
+                report.errors.append(f"{issue_filename(line.ref)}: {exc}")
 
         return report
 
@@ -256,9 +300,7 @@ class CollectionPipeline:
 
         probe = probe_pdf(pdf_path)
         if not probe.ok:
-            raise RuntimeError(
-                f"PDF validation failed: {probe.error or 'unknown error'}"
-            )
+            raise RuntimeError(f"PDF validation failed: {probe.error or 'unknown error'}")
 
         lang = "ara" if issue.edition == "ar" else "fra"
 
@@ -297,5 +339,3 @@ class CollectionPipeline:
 
             if decision.relevant:
                 issue_result.relevant_count += 1
-
-      

@@ -116,15 +116,6 @@ def test_health_unchanged(
 def test_stub_routes_return_structured_501_waiting_for_feature(client: TestClient) -> None:
     """Verify unimplemented teammate endpoints return structured 501 with feature and owner."""
     cases = [
-        (client.get("/api/review/items", params={"kind": "relation"}), "F2.6", "Souki"),
-        (
-            client.post(
-                "/api/review/relation/1",
-                json={"decision": {"decision": "accept", "reviewer": "tester"}},
-            ),
-            "F2.6",
-            "Souki",
-        ),
         (
             client.post("/api/collect/run", json={"source": "joradp", "dry_run": True}),
             "F1.5",

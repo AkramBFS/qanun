@@ -1,11 +1,8 @@
-"""SQLite-backed human review queue (F2.6).
+"""SQLite-backed human review queue (Feature F2.6).
 
-Supported source kinds in the current schema: relation, rule_card, concept_tag.
-The shared ReviewKind also contains ``boundary``, but the current migrations do not
-define boundary_flag; boundary is therefore reported as an empty queue until that
-source table is introduced.
+Supported source kinds in migration 0003: relation, rule_card, concept_tag.
+Boundary review rows are added in migration 0004 (reported empty when table is absent).
 """
-from __future__ import annotations
 
 from contextlib import closing
 from pathlib import Path
@@ -20,6 +17,7 @@ _SUPPORTED_KINDS = ("relation", "rule_card", "concept_tag")
 
 
 def _status(base: str) -> str:
+    """Build SQL status expression where logged review_decision overrides source state."""
     return (
         "CASE d.decision WHEN 'edit' THEN 'edited' "
         "WHEN 'reject' THEN 'rejected' WHEN 'accept' THEN 'accepted' "
@@ -30,8 +28,12 @@ def _status(base: str) -> str:
 _QUEUE_CTE = f"""
 WITH queue AS (
     SELECT 'relation' AS kind, r.id AS item_id,
-           {_status("CASE r.status WHEN 'validated' THEN 'accepted' "
-                    "WHEN 'rejected' THEN 'rejected' ELSE 'open' END")} AS status,
+           {
+    _status(
+        "CASE r.status WHEN 'validated' THEN 'accepted' "
+        "WHEN 'rejected' THEN 'rejected' ELSE 'open' END"
+    )
+} AS status,
            ft.ref_key || ' ' || r.relation_type || ' ' ||
                COALESCE(tt.ref_key, tat.ref_key || '#' || ta.number, '?') AS summary,
            COALESCE(r.evidence_snippet, '') AS evidence,
@@ -73,16 +75,14 @@ WITH queue AS (
     LEFT JOIN review_decision d ON d.kind = 'concept_tag' AND d.item_id = ac.rowid
 )
 """
-_COLUMNS = (
-    "kind, item_id, status, summary, evidence, source_page, source_document_id"
-)
+_COLUMNS = "kind, item_id, status, summary, evidence, source_page, source_document_id"
 _KIND_ORDER = (
-    "CASE kind WHEN 'relation' THEN 1 WHEN 'rule_card' THEN 2 "
-    "WHEN 'concept_tag' THEN 3 ELSE 4 END"
+    "CASE kind WHEN 'relation' THEN 1 WHEN 'rule_card' THEN 2 WHEN 'concept_tag' THEN 3 ELSE 4 END"
 )
 
 
 def _to_item(row: Any) -> ReviewItem:
+    """Convert one SQLite row into a ReviewItem Pydantic model."""
     return ReviewItem(
         kind=row["kind"],
         item_id=row["item_id"],
@@ -94,30 +94,48 @@ def _to_item(row: Any) -> ReviewItem:
     )
 
 
+# @feature F2.6  ReviewQueue - lists and records human validation decisions on extractions
+# @tests   backend/tests/f2_structure/test_review_queue.py
+# @demo    make demo F=F2.6
 class ReviewQueue:
-    """Open a short-lived SQLite connection for each queue operation."""
+    """SQLite-backed human-in-the-loop review queue for relations, rule cards and tags.
 
-    def __init__(self, db_path: Path):
+    Owner: Souki. Feature F2.6.
+    Inputs: db_path to SQLite corpus database.
+    Outputs: ReviewQueue instance.
+    Example: ReviewQueue(Path("data/db/jurideazor.sqlite"))
+    """
+
+    def __init__(self, db_path: Path) -> None:
+        """Store database path without opening connections."""
         self.db_path = Path(db_path)
 
+    # @feature F2.6  ReviewQueue.list_items - retrieves review queue entries by kind and status
+    # @tests   backend/tests/f2_structure/test_review_queue.py
+    # @demo    make demo F=F2.6
     def list_items(
         self,
+        *,
         kind: ReviewKind | None = None,
         status: str = "open",
         limit: int = 50,
     ) -> list[ReviewItem]:
+        """List review items filtered optionally by kind and status up to limit.
+
+        Owner: Souki. Feature F2.6. Deterministic order, preserves evidence and page context.
+        Inputs: optional kind, status string ('open'/'accepted'/'rejected'/'edited'/'all'), limit.
+        Outputs: list[ReviewItem].
+        Example: queue.list_items(kind="relation", status="open", limit=20)
+        """
         if kind is not None and kind not in KINDS:
             raise ValueError(f"unknown review kind: {kind!r}")
-        if status not in STATUSES:
+        if status != "all" and status not in STATUSES:
             raise ValueError(f"unknown review status: {status!r}")
         if limit < 1:
             raise ValueError("limit must be >= 1")
-        if kind == "boundary":
+        if kind == "boundary" or not self.db_path.is_file():
             return []
-        if kind is None:
-            kind_filter = None
-        else:
-            kind_filter = kind
+        status_filter = None if status == "all" else status
         with closing(connect(self.db_path)) as conn:
             rows = conn.execute(
                 f"{_QUEUE_CTE} SELECT {_COLUMNS} FROM queue "
@@ -125,13 +143,25 @@ class ReviewQueue:
                 "AND (:status IS NULL OR status = :status) "
                 f"ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, "
                 f"{_KIND_ORDER}, item_id LIMIT :limit",
-                {"kind": kind_filter, "status": status, "limit": limit},
+                {"kind": kind, "status": status_filter, "limit": limit},
             ).fetchall()
         return [_to_item(row) for row in rows]
 
+    # @feature F2.6  ReviewQueue.decide - persists accept, reject or edit decision on an item
+    # @tests   backend/tests/f2_structure/test_review_queue.py
+    # @demo    make demo F=F2.6
     def decide(
-        self, kind: ReviewKind, item_id: int, decision: ReviewDecision
+        self,
+        kind: ReviewKind,
+        item_id: int,
+        decision: ReviewDecision,
     ) -> ReviewItem:
+        """Apply a reviewer's accept, reject or edit decision and return updated ReviewItem.
+
+        Owner: Souki. Feature F2.6. Persists edited_text and reviewer attribution safely.
+        Inputs: kind, item_id, ReviewDecision. Outputs: updated ReviewItem.
+        Example: queue.decide("relation", 5, ReviewDecision(decision="accept", reviewer="s"))
+        """
         if kind not in KINDS:
             raise ValueError(f"unknown review kind: {kind!r}")
         if kind not in _SUPPORTED_KINDS:
@@ -143,8 +173,7 @@ class ReviewQueue:
 
         with closing(connect(self.db_path)) as conn:
             existing = conn.execute(
-                f"{_QUEUE_CTE} SELECT {_COLUMNS} FROM queue "
-                "WHERE kind = ? AND item_id = ?",
+                f"{_QUEUE_CTE} SELECT {_COLUMNS} FROM queue WHERE kind = ? AND item_id = ?",
                 (kind, item_id),
             ).fetchone()
             if existing is None:
@@ -202,42 +231,34 @@ class ReviewQueue:
                 )
 
             row = conn.execute(
-                f"{_QUEUE_CTE} SELECT {_COLUMNS} FROM queue "
-                "WHERE kind = ? AND item_id = ?",
+                f"{_QUEUE_CTE} SELECT {_COLUMNS} FROM queue WHERE kind = ? AND item_id = ?",
                 (kind, item_id),
             ).fetchone()
         if row is None:
             raise LookupError(f"review item disappeared: {kind}#{item_id}")
         return _to_item(row)
 
-    def progress(self) -> dict[str, Any]:
-        counts = {kind: dict.fromkeys(STATUSES, 0) for kind in KINDS}
+    # @feature F2.6  ReviewQueue.progress - returns per-kind status counts across review items
+    # @tests   backend/tests/f2_structure/test_review_queue.py
+    # @demo    make demo F=F2.6
+    def progress(self) -> dict[str, dict[str, int]]:
+        """Summarize counts of review items grouped by ReviewKind and review status.
+
+        Owner: Souki. Feature F2.6. Returns deterministic nested counts for UI dashboards.
+        Inputs: none. Outputs: dict[kind, dict[status, count]].
+        Example: queue.progress()
+        """
+        counts: dict[str, dict[str, int]] = {
+            kind: {**dict.fromkeys(STATUSES, 0), "total": 0} for kind in KINDS
+        }
+        if not self.db_path.is_file():
+            return counts
         with closing(connect(self.db_path)) as conn:
             rows = conn.execute(
-                f"{_QUEUE_CTE} SELECT kind, status, COUNT(*) AS n "
-                "FROM queue GROUP BY kind, status"
+                f"{_QUEUE_CTE} SELECT kind, status, COUNT(*) AS n FROM queue GROUP BY kind, status"
             ).fetchall()
         for row in rows:
-            counts[row["kind"]][row["status"]] = row["n"]
-
-        def summarize(values: dict[str, int]) -> dict[str, Any]:
-            total = sum(values.values())
-            done = total - values["open"]
-            return {
-                **values,
-                "total": total,
-                "done": done,
-                "percent_done": round(100.0 * done / total, 1) if total else 0.0,
-            }
-
-        overall = {
-            status: sum(counts[kind][status] for kind in KINDS)
-            for status in STATUSES
-        }
-        return {
-            **summarize(overall),
-            "by_kind": {
-                kind: summarize(counts[kind])
-                for kind in KINDS
-            },
-        }
+            counts[row["kind"]][row["status"]] = int(row["n"])
+        for kind in KINDS:
+            counts[kind]["total"] = sum(counts[kind][st] for st in STATUSES)
+        return counts
