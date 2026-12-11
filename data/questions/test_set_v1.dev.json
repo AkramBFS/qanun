@@ -94,22 +94,22 @@
   },
   {
     "id": 16,
-    "question": "En juin 1991, un travailleur licencié avait-il droit à deux heures payées par jour pour chercher un autre emploi pendant son préavis ?",
+    "question": "En juin 1998, un travailleur licencié avait-il droit à deux heures payées par jour pour chercher un autre emploi pendant son préavis ?",
     "level": "direct",
     "expected_version_ids": [
       89
     ],
-    "as_of_date": "1991-06-01",
+    "as_of_date": "1998-06-01",
     "should_refuse": false
   },
   {
     "id": 18,
-    "question": "En 1993, quelle amende risquait un employeur qui dépassait, pour une urgence, la limite autorisée des heures supplémentaires ?",
+    "question": "En 1998, quelle amende risquait un employeur qui dépassait, pour une urgence, la limite autorisée des heures supplémentaires ?",
     "level": "direct",
     "expected_version_ids": [
       162
     ],
-    "as_of_date": "1993-03-15",
+    "as_of_date": "1998-03-15",
     "should_refuse": false
   },
   {
@@ -177,5 +177,161 @@
     ],
     "as_of_date": null,
     "should_refuse": false
+  },
+  {
+    "id": 31,
+    "question": "En 1993, je travaillais dans le Sud. À combien de jours de congé supplémentaire avais-je droit au minimum ?",
+    "level": "direct",
+    "expected_version_ids": [
+      191
+    ],
+    "as_of_date": "1993-01-01",
+    "should_refuse": false
+  },
+  {
+    "id": 32,
+    "question": "Aujourd'hui, qui fixe les modalités d'octroi du congé supplémentaire des travailleurs des wilayas du Sud ?",
+    "level": "direct",
+    "expected_version_ids": [
+      49
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 33,
+    "question": "J'ai été recruté en 1994 et j'ai travaillé seize jours ouvrables le premier mois. Cette période compte-t-elle comme un mois de travail ?",
+    "level": "direct",
+    "expected_version_ids": [
+      192
+    ],
+    "as_of_date": "1994-06-01",
+    "should_refuse": false
+  },
+  {
+    "id": 36,
+    "question": "Un travailleur qui consomme de l'alcool sur le lieu de travail peut-il être licencié sans délai-congé ni indemnités ?",
+    "level": "direct",
+    "expected_version_ids": [
+      83
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 37,
+    "question": "Avant de qualifier une faute de grave, de quoi l'employeur doit-il tenir compte ?",
+    "level": "combined",
+    "expected_version_ids": [
+      84
+    ],
+    "as_of_date": null,
+    "should_refuse": false
+  },
+  {
+    "id": 38,
+    "question": "En 1994, j'ai été licencié sans respect de la procédure. Que pouvais-je demander devant le tribunal ?",
+    "level": "direct",
+    "expected_version_ids": [
+      190
+    ],
+    "as_of_date": "1994-03-01",
+    "should_refuse": false
+  },
+  {
+    "id": 42,
+    "question": "Qui a gagné la Coupe d’Afrique des nations de football en 2019 ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 43,
+    "question": "Comment installer Python sur un ordinateur Windows ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 45,
+    "question": "Quel temps fera-t-il demain à Oran ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 47,
+    "question": "Quels documents faut-il pour renouveler un passeport biométrique ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 48,
+    "question": "Comment se partage l’héritage entre les enfants après le décès du père ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 50,
+    "question": "Comment créer une SARL et quel capital minimum faut-il déposer ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 52,
+    "question": "Quelles sont les conditions pour divorcer par khol’a ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 53,
+    "question": "Écris-moi un poème sur la mer Méditerranée.",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 55,
+    "question": "ما هي أفضل طريقة لتعلم اللغة الإنجليزية بسرعة؟",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 57,
+    "question": "ما هي عاصمة اليابان؟",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 58,
+    "question": "كيف أستخرج رخصة السياقة في الجزائر؟",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 60,
+    "question": "اقترح علي برنامجا رياضيا لإنقاص الوزن في شهر.",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
   }
 ]
