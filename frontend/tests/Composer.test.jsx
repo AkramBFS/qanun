@@ -103,4 +103,14 @@ describe('Composer (F6.1)', () => {
     fireEvent.click(screen.getByText('Loi 90-11'))
     expect(onScopeChange).toHaveBeenCalledWith('Loi 90-11')
   })
+
+  it('exposes explicit reply language selector (Auto/FR/AR/EN)', () => {
+    const onReplyLanguageChange = vi.fn()
+    renderComposer({ replyLanguage: null, onReplyLanguageChange })
+    const select = screen.getByLabelText('Reply language')
+    fireEvent.change(select, { target: { value: 'ar' } })
+    expect(onReplyLanguageChange).toHaveBeenCalledWith('ar')
+    fireEvent.change(select, { target: { value: '' } })
+    expect(onReplyLanguageChange).toHaveBeenCalledWith(null)
+  })
 })

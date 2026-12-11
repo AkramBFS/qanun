@@ -24,6 +24,8 @@ from app.api.deps import (
 from app.api.schemas import (
     ArticleDetailResponse,
     ArticleListItem,
+    ArticleSearchItem,
+    ArticleSearchResponse,
     CollectRunRequest,
     CollectRunResponse,
     CorpusStatsResponse,
@@ -57,6 +59,7 @@ from app.common.repository import (
     fetch_article_versions,
     fetch_corpus_stats,
     fetch_legal_text_by_ref,
+    fetch_source_document,
     fetch_text_relations_for_article,
     fetch_text_relations_for_text,
     fetch_version_views,
@@ -67,6 +70,7 @@ from app.common.repository import (
     list_sources,
     list_structural_units,
     resolve_article_ref,
+    search_articles_autocomplete,
 )
 from app.common.temporal import parse_iso_date
 from app.common.textutil import detect_personal_data
@@ -730,3 +734,76 @@ def get_legal_text_detail(ref_key: str) -> LegalTextDetailResponse:
         articles=[ArticleListItem(**a) for a in articles],
         relations=relations,
     )
+
+
+def _resolve_raw_pdf(local_path: str | None) -> Path | None:
+    """Resolve a source_document.local_path strictly inside the repo's data/raw directory."""
+    if not local_path:
+        return None
+    repo_root = Path(__file__).resolve().parents[3]
+    raw_root = (repo_root / "data" / "raw").resolve()
+    candidate = Path(local_path)
+    if not candidate.is_absolute():
+        candidate = repo_root / candidate
+    try:
+        resolved = candidate.resolve(strict=False)
+        resolved.relative_to(raw_root)
+    except ValueError:
+        return None
+    return resolved if resolved.is_file() else None
+
+
+# @feature F6.2  get_source_document_page - renders one official PDF page as PNG facsimile
+# @tests   backend/tests/api/test_endpoints.py
+# @demo    make demo F=F6.2
+@router.get("/source-documents/{doc_id}/page/{page_num}")
+def get_source_document_page(
+    doc_id: int = FastAPIPath(..., ge=1),
+    page_num: int = FastAPIPath(..., ge=1),
+) -> Response:
+    """Render one 1-based page from a local JORADP/source PDF inside data/raw as PNG.
+
+    Inputs: positive source_document id and 1-based page_num.
+    Outputs: PNG Response (image/png) at 150 DPI, or 404 when absent or out of bounds.
+    Example: GET /api/source-documents/1/page/10 -> 200 image/png
+    """
+    with closing(connect(_require_db_path())) as conn:
+        doc = fetch_source_document(conn, doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="source document not found")
+    pdf_path = _resolve_raw_pdf(doc.get("local_path"))
+    if pdf_path is None:
+        raise HTTPException(status_code=404, detail="local PDF facsimile unavailable")
+    try:
+        import pymupdf
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail="PDF renderer unavailable") from exc
+    with pymupdf.open(pdf_path) as pdf:
+        if page_num < 1 or page_num > len(pdf):
+            raise HTTPException(status_code=404, detail="page number out of bounds")
+        png_bytes = pdf[page_num - 1].get_pixmap(dpi=150).tobytes("png")
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
+# @feature F6.1  search_articles - autocomplete search over corpus articles for command palette
+# @tests   backend/tests/api/test_endpoints.py
+# @demo    make demo F=F6.1
+@router.get("/articles", response_model=ArticleSearchResponse)
+def search_articles(
+    q: str = Query(default="", max_length=120),
+    limit: int = Query(default=20, ge=1, le=50),
+) -> ArticleSearchResponse:
+    """Search corpus articles by ref, article number, title, or text snippet.
+
+    Inputs: optional search query q (up to 120 chars) and limit (1..50).
+    Outputs: ArticleSearchResponse with matching ArticleSearchItem entries.
+    Example: GET /api/articles?q=73-4&limit=10 -> 200 ArticleSearchResponse
+    """
+    with closing(connect(_require_db_path())) as conn:
+        rows = search_articles_autocomplete(conn, q, limit=limit)
+    items = [ArticleSearchItem(**r) for r in rows]
+    return ArticleSearchResponse(items=items, total=len(items))

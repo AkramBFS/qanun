@@ -719,9 +719,27 @@ class AskRequest(BaseModel):
     debug: bool = False
     history: list[Turn] = Field(default_factory=list)
     conversation_id: str | None = None
+    scope_ref_keys: list[str] | None = None
 
     _check_dates = _date_validator("as_of_date")
     _check_language = _language_validator("language", allow_none=True)
+
+    @field_validator("scope_ref_keys")
+    @classmethod
+    def _validate_scope_ref_keys(cls, value: list[str] | None) -> list[str] | None:
+        """Validate optional corpus ref_key scope filter (1..10 unique canonical slugs)."""
+        if value is None:
+            return None
+        cleaned: list[str] = []
+        for raw in value:
+            key = raw.strip()
+            if not re.fullmatch(r"^[a-z0-9][a-z0-9-]*$", key):
+                raise ValueError(f"invalid scope ref_key: {raw!r}")
+            if key not in cleaned:
+                cleaned.append(key)
+        if len(cleaned) > 10:
+            raise ValueError("scope_ref_keys accepts at most 10 legal texts")
+        return cleaned or None
 
     @field_validator("question")
     @classmethod

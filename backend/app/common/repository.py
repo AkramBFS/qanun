@@ -3276,3 +3276,68 @@ def count_review_progress(conn: sqlite3.Connection) -> list[tuple[str, str, int]
         f"{_REVIEW_QUEUE_CTE} SELECT kind, status, COUNT(*) AS n FROM queue GROUP BY kind, status;"
     ).fetchall()
     return [(str(r["kind"]), str(r["status"]), int(r["n"])) for r in rows]
+
+
+# @feature F6.1  search_articles_autocomplete - searches articles by ref, number, title, or text
+# @tests   backend/tests/api/test_endpoints.py
+# @demo    make demo F=F6.1
+def search_articles_autocomplete(
+    conn: sqlite3.Connection, q: str, *, limit: int = 20
+) -> list[dict[str, Any]]:
+    """Search corpus articles for command palette autocomplete by number, ref, or text.
+
+    Inputs: open SQLite connection, search string q, maximum item limit (1..50).
+    Outputs: ordered list of article summary dicts with ref, title, snippet, version_count.
+    Example: search_articles_autocomplete(conn, "73-4", limit=10)
+    """
+    cleaned = q.strip()
+    base_select = (
+        "SELECT lt.ref_key, COALESCE(lt.title, lt.ref_key) AS text_title, "
+        "lt.norm_rank, COALESCE(sd.language, lt.language, 'fr') AS language, "
+        "a.number, a.id AS article_id, "
+        "(SELECT COUNT(*) FROM article_version avc WHERE avc.article_id = a.id) AS version_count, "
+        "(SELECT av2.content FROM article_version av2 WHERE av2.article_id = a.id "
+        " ORDER BY (av2.valid_to IS NULL) DESC, COALESCE(av2.valid_from, '') DESC, av2.id DESC "
+        " LIMIT 1) AS content "
+        "FROM article a "
+        "JOIN legal_text lt ON lt.id = a.legal_text_id "
+        "LEFT JOIN source_document sd ON sd.id = lt.source_document_id "
+    )
+    if not cleaned:
+        rows = conn.execute(
+            f"{base_select} ORDER BY lt.norm_rank ASC, lt.id ASC, a.order_idx ASC LIMIT ?;",
+            (limit,),
+        ).fetchall()
+    else:
+        num_probe = re.sub(r"^(?:art(?:icle)?\.?\s*)", "", cleaned, flags=re.IGNORECASE).strip()
+        like_pat = f"%{cleaned.lower()}%"
+        num_like = f"{num_probe.lower()}%" if num_probe else like_pat
+        rows = conn.execute(
+            f"{base_select} "
+            "WHERE LOWER(lt.ref_key || '#' || a.number) LIKE ? "
+            "   OR LOWER(a.number) LIKE ? "
+            "   OR LOWER(COALESCE(lt.title, '')) LIKE ? "
+            "   OR EXISTS ("
+            "       SELECT 1 FROM article_version avm WHERE avm.article_id = a.id "
+            "       AND LOWER(avm.content) LIKE ?"
+            "   ) "
+            "ORDER BY (LOWER(a.number) = ?) DESC, (LOWER(a.number) LIKE ?) DESC, "
+            "         lt.norm_rank ASC, a.order_idx ASC LIMIT ?;",
+            (like_pat, num_like, like_pat, like_pat, num_probe.lower(), num_like, limit),
+        ).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        content = str(r["content"] or "").replace("\n", " ").strip()
+        out.append(
+            {
+                "ref": format_article_ref(str(r["ref_key"]), str(r["number"])),
+                "ref_key": str(r["ref_key"]),
+                "number": str(r["number"]),
+                "text_title": str(r["text_title"]),
+                "norm_rank": int(r["norm_rank"]),
+                "language": str(r["language"]),
+                "snippet": content[:180],
+                "version_count": int(r["version_count"]),
+            }
+        )
+    return out

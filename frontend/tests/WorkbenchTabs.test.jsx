@@ -135,7 +135,7 @@ describe('WorkbenchTabs (Card 4: Citation, Source, Proof)', () => {
     expect(screen.getByText('Journal officiel n° 17 de 1990')).toBeInTheDocument()
     expect(screen.getByText('pymupdf_text')).toBeInTheDocument()
     expect(screen.getByText('abc123def456')).toBeInTheDocument()
-    expect(screen.getByText(/Inline scanned PDF page rendering is not served/)).toBeInTheDocument()
+    expect(screen.getByText(/Local PDF facsimile unavailable/i)).toBeInTheDocument()
   })
 
   it('renders PreuveTab with plain automatic checks by default, expandable raw detail, and raw Q7 log in developerMode', () => {
@@ -611,5 +611,40 @@ describe('TimeMachineTab & ComparatifTab (F6.3, F3.4)', () => {
       expect(screen.getByText('quarante (40)')).toBeInTheDocument()
     })
     expect(screen.getByText('quarante quatre (44)')).toBeInTheDocument()
+  })
+
+  it('renders PageSourceTab live PDF facsimile image with page controls and error fallback', () => {
+    const view = {
+      ref: 'loi-90-11#41',
+      textTitle: 'Loi n° 90-11',
+      number: '41',
+      sourceDocumentId: 1,
+      pageCount: 15,
+      joYear: 1990,
+      joNumber: '17',
+      extractionMethod: 'text_layer',
+      sha256: 'abc123',
+      paragraphs: ['Le congé rémunéré.'],
+      currentVersion: {
+        version_id: 48,
+        source_document_id: 1,
+        page_start: 10,
+        page_end: 11,
+      },
+      versions: [],
+    }
+    render(
+      <LocaleProvider defaultLocale="en">
+        <PageSourceTab article={view} />
+      </LocaleProvider>
+    )
+    const img = screen.getByRole('img', { name: /Loi n° 90-11 p\. 10/ })
+    expect(img).toHaveAttribute('src', '/api/source-documents/1/page/10')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByRole('img')).toHaveAttribute('src', '/api/source-documents/1/page/11')
+
+    fireEvent.error(screen.getByRole('img'))
+    expect(screen.getByText(/Local PDF facsimile unavailable/i)).toBeInTheDocument()
   })
 })

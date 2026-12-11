@@ -333,6 +333,20 @@ def test_top_relevance_score_prefers_dense_similarity_over_rrf() -> None:
     assert AnswerPipeline._top_relevance_score(bm25_only) == pytest.approx(3.5)
 
 
+def test_pipeline_scope_ref_keys_filters_q3_hits(fake_db: Path) -> None:
+    """AskRequest.scope_ref_keys restricts Q3 retrieval hits to selected legal texts."""
+    pipe = _make_pipe(fake_db)
+    matching = pipe.run(AskRequest(question="zorbax", scope_ref_keys=["fake-law"]))
+    q3_match = next(s for s in matching.stages if s.stage == "Q3")
+    assert q3_match.data["count"] >= 1
+    assert q3_match.data["scope_ref_keys"] == ["fake-law"]
+
+    excluded = pipe.run(AskRequest(question="zorbax", scope_ref_keys=["other-law"]))
+    assert excluded.status == "refused" and excluded.refusal_reason == "no_result"
+    q3_excl = next(s for s in excluded.stages if s.stage == "Q3")
+    assert q3_excl.data["count"] == 0
+
+
 def test_pipeline_successful_answer_restricts_cited_and_q2_q4(fake_db: Path) -> None:
     """Verify full answered path restricts citations to used claims and runs Q2/Q4 safely."""
     gw = LLMGateway(FakeBackend(), db_path=fake_db)

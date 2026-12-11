@@ -362,6 +362,8 @@ _EXPECTED_OPENAPI_METHODS: dict[str, set[str]] = {
     "/api/corpus/stats": {"get"},
     "/api/texts": {"get"},
     "/api/texts/{ref_key}": {"get"},
+    "/api/articles": {"get"},
+    "/api/source-documents/{doc_id}/page/{page_num}": {"get"},
 }
 
 _EXPECTED_OPENAPI_SCHEMAS: dict[tuple[str, str], str] = {
@@ -380,6 +382,7 @@ _EXPECTED_OPENAPI_SCHEMAS: dict[tuple[str, str], str] = {
     ("/api/corpus/stats", "get"): "CorpusStatsResponse",
     ("/api/texts", "get"): "CorpusTextsResponse",
     ("/api/texts/{ref_key}", "get"): "LegalTextDetailResponse",
+    ("/api/articles", "get"): "ArticleSearchResponse",
 }
 
 

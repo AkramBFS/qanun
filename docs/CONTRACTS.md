@@ -124,6 +124,7 @@ extra='forbid'
 | debug | bool | False |
 | history | list[Turn] | [] |
 | conversation_id | str \| None | None |
+| scope_ref_keys | list[str] \| None | None |
 
 extra='forbid'
 
@@ -656,6 +657,30 @@ extra='forbid'
 | latest_valid_from | str \| None | None |
 | latest_valid_to | str \| None | None |
 | heading_path | list[str] | [] |
+
+extra='forbid'
+
+### ArticleSearchItem
+
+| Field | Type | Default |
+| --- | --- | --- |
+| ref | str | required |
+| ref_key | str | required |
+| number | str | required |
+| text_title | str | required |
+| norm_rank | int | required |
+| language | str | required |
+| snippet | str | '' |
+| version_count | int | 1 |
+
+extra='forbid'
+
+### ArticleSearchResponse
+
+| Field | Type | Default |
+| --- | --- | --- |
+| items | list[ArticleSearchItem] | [] |
+| total | int | 0 |
 
 extra='forbid'
 
