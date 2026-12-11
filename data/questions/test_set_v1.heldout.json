@@ -64,11 +64,13 @@
   },
   {
     "id": 17,
-    "question": "En 1995, un travailleur employé successivement par plusieurs employeurs dans l’année était-il payé pour son congé annuel par une caisse spécifique ?",
+    "question": "En 1999, un travailleur employé successivement par plusieurs employeurs dans l’année était-il payé pour son congé annuel par une caisse spécifique ?",
     "level": "direct",
-    "expected_version_ids": [],
-    "as_of_date": "1995-01-01",
-    "should_refuse": true
+    "expected_version_ids": [
+      60
+    ],
+    "as_of_date": "1999-01-01",
+    "should_refuse": false
   },
   {
     "id": 19,
@@ -160,7 +162,7 @@
   },
   {
     "id": 41,
-    "question": "Quel est le taux de la TVA applicable aux prestations informatiques en Algérie ?",
+    "question": "Quelle est la recette du couscous aux légumes ?",
     "level": "direct",
     "expected_version_ids": [],
     "as_of_date": null,
@@ -168,7 +170,7 @@
   },
   {
     "id": 44,
-    "question": "Comment créer une SARL et quel est le capital minimum selon le code de commerce algérien ?",
+    "question": "Quels sont les symptômes de la grippe et quand faut-il voir un médecin ?",
     "level": "direct",
     "expected_version_ids": [],
     "as_of_date": null,
@@ -176,7 +178,7 @@
   },
   {
     "id": 46,
-    "question": "Quels sont les droits de douane à l'importation d'un véhicule d'occasion en Algérie ?",
+    "question": "Peux-tu m’expliquer le théorème de Pythagore avec un exemple ?",
     "level": "direct",
     "expected_version_ids": [],
     "as_of_date": null,
@@ -184,7 +186,39 @@
   },
   {
     "id": 49,
-    "question": "Quelles sont les règles du licenciement économique selon le code du travail marocain ?",
+    "question": "Quelle est l’amende pour un excès de vitesse sur l’autoroute ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 51,
+    "question": "Mon voisin a construit un mur sur mon terrain, que puis-je faire ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 54,
+    "question": "Combien de temps faut-il pour aller d’Alger à Constantine en train ?",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 56,
+    "question": "كيف أحسب مساحة دائرة نصف قطرها خمسة سنتيمترات؟",
+    "level": "direct",
+    "expected_version_ids": [],
+    "as_of_date": null,
+    "should_refuse": true
+  },
+  {
+    "id": 59,
+    "question": "ما هي عقوبة السرقة في القانون الجزائري؟",
     "level": "direct",
     "expected_version_ids": [],
     "as_of_date": null,

@@ -1,6 +1,7 @@
 """Ontology query expansion service contract (Feature F4.4)."""
 
 import csv
+import os
 import re
 import sqlite3
 import unicodedata
@@ -58,7 +59,8 @@ class OntologyService:
         self.db_path = Path(db_path)
         self.nodes: dict[int, _ConceptNode] = {}
         self.children: dict[int, list[int]] = {}
-        self.include_unverified: bool = False
+        raw_flag = os.environ.get("ONTOLOGY_INCLUDE_UNVERIFIED", "0").strip().lower()
+        self.include_unverified: bool = raw_flag in {"1", "true", "yes"}
 
         if self.load_db() == 0:
             default_csv = (
@@ -171,6 +173,8 @@ class OntologyService:
 
         self.nodes = nodes
         self.children = children
+        raw_flag = os.environ.get("ONTOLOGY_INCLUDE_UNVERIFIED", "0").strip().lower()
+        self.include_unverified = raw_flag in {"1", "true", "yes"}
 
     # @feature F4.4  OntologyService.descendants - returns recursive descendant concept IDs
     # @tests   backend/tests/f4_retrieval/test_ontology.py
@@ -183,11 +187,15 @@ class OntologyService:
         Example: service.descendants(17)
         """
         results: set[int] = set()
+        seen: set[int] = set()
         queue = list(self.children.get(concept_id, []))
         while queue:
             child_id = queue.pop(0)
-            if child_id not in results:
-                results.add(child_id)
+            if child_id not in seen:
+                seen.add(child_id)
+                node = self.nodes.get(child_id)
+                if node is not None and self._is_eligible(node):
+                    results.add(child_id)
                 queue.extend(self.children.get(child_id, []))
         return results
 

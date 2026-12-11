@@ -58,11 +58,11 @@ _FR_UNIT_FRAC_DENOMS = {
     "quinzième": 15, "seizième": 16, "vingtième": 20, "trentième": 30,
 }  # fmt: skip
 _FR_UNIT_FRAC_RE = re.compile(
-    rf"\b(?:au|du|un)\s+({'|'.join(sorted(_FR_UNIT_FRAC_DENOMS, key=len, reverse=True))})"
+    rf"\b(?:au|du|le|un)\s+({'|'.join(sorted(_FR_UNIT_FRAC_DENOMS, key=len, reverse=True))})"
     r"(?=\s+(?:de|du|d'|des)\b)"
 )
 _EN_UNIT_FRAC_DENOMS = {
-    "half": 2, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9,
+    "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9,
     "tenth": 10, "eleventh": 11, "twelfth": 12, "thirteenth": 13, "fourteenth": 14,
     "fifteenth": 15, "sixteenth": 16, "seventeenth": 17, "eighteenth": 18, "nineteenth": 19,
     "twentieth": 20, "thirtieth": 30,
@@ -174,6 +174,9 @@ _ENGLISH_RE = re.compile(
 )
 _EN_PRONOUN_ONE_RE = re.compile(r"\b(?:no|any|every|some|this|that|which)\s+$")
 _EN_PRONOUN_ONE_AFTER_RE = re.compile(r"\s+(?:may|must|can|cannot|could|should|shall|might)\b")
+# "one" as the numerator of a fraction: French "un tiers" and "au douzième" give no "1" either.
+_EN_ORDINALS = frozenset(word for word in _ENGLISH_VALUES if word.endswith("th"))
+_EN_FRACTION_AFTER_RE = re.compile(r"(?:-|\s+)(?:thirds?|quarters?|half)\b")
 _SPANISH_VALUES = {
     "cero": 0, "uno": 1, "un": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5,
     "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12,
@@ -508,8 +511,11 @@ def _take_english_words(text: str, tokens: list[str]) -> str:
         if words == ["one"] and (
             _EN_PRONOUN_ONE_RE.search(text[: match.start()])
             or _EN_PRONOUN_ONE_AFTER_RE.match(text, match.end())
+            or _EN_FRACTION_AFTER_RE.match(text, match.end())
         ):
             continue
+        if words[0] == "one" and len(words) > 1 and words[1] in _EN_ORDINALS:
+            words = words[1:]
         values = [Decimal(v) for v in _parse_scale_numbers(words, _ENGLISH_VALUES)]
         values[-1] += _half_after(text, match.end())
         tokens.extend(_canonical(v) for v in values)

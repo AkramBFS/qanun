@@ -187,6 +187,23 @@ def _clean_number(raw_num: str | None) -> str | None:
     return cleaned.strip()
 
 
+_SIGNER_RE = re.compile(r"\b[A-ZÀ-Ý]{3,}\b")
+
+
+def _signature_end(line_stream: list[tuple[int, str]], sign_idx: int, end_idx: int) -> int:
+    """Return the index just after the signature block that starts at sign_idx.
+
+    The block keeps at most two lines after "Fait à Alger" (date, signer) and stops after
+    the first line holding a surname in capitals, such as "Chadli BENDJEDID.".
+    Example: ["Fait à Alger, le 21 avril 1990.", "Chadli BENDJEDID.", "Texte"] -> 2
+    """
+    limit = min(sign_idx + 3, end_idx)
+    for idx in range(sign_idx + 1, limit):
+        if _SIGNER_RE.search(line_stream[idx][1]):
+            return idx + 1
+    return limit
+
+
 def _match_enactment_type(line: str, lang: str) -> tuple[str, str, str | None] | None:
     """Identify if line starts a new legal enactment and extract its type and number."""
     if lang.startswith("ar"):
@@ -296,7 +313,7 @@ def split_gazette(
         # Look for signing line before the next boundary
         for cand_idx in range(start_idx, end_idx):
             if sign_re.search(line_stream[cand_idx][1]):
-                end_idx = min(cand_idx + 2, end_idx)
+                end_idx = _signature_end(line_stream, cand_idx, end_idx)
                 break
 
         segment_lines = line_stream[start_idx:end_idx]
