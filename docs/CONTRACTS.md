@@ -909,7 +909,7 @@ extra='forbid'
 | --- | --- | --- | --- | --- |
 | HydrateAmendingReport | `(texts_hydrated: int, articles_inserted: int, pub_dates_updated: int) -> None` | F3.2 |  | implemented |
 | split_outer_articles | `(raw_text: str) -> tuple[str, list[tuple[int, str]]]` | F3.2 |  | implemented |
-| hydrate_amending_texts | `(db_path: pathlib.Path, amending_dir: pathlib.Path = WindowsPath('data/amending_texts')) -> app.f3_versions.amending_loader.HydrateAmendingReport` | F3.2 |  | implemented |
+| hydrate_amending_texts | `(db_path: pathlib.Path, amending_dir: pathlib.Path = Path('data/amending_texts')) -> app.f3_versions.amending_loader.HydrateAmendingReport` | F3.2 |  | implemented |
 | main | `(argv: list[str] \| None = None) -> int` | F3.2 |  | implemented |
 
 ### app.f3_versions.amendment_parser

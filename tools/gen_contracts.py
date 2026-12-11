@@ -56,6 +56,17 @@ def _clean_cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
+def _portable_signature(obj: Any) -> str:
+    """Return the signature text with path defaults written the same on every OS.
+
+    A default like Path("data") prints as WindowsPath('data') on Windows and
+    PosixPath('data') on Linux, so the committed doc would differ from CI.
+    Example: (d: Path = WindowsPath('x')) -> "(d: Path = Path('x'))".
+    """
+    text = str(inspect.signature(obj))
+    return text.replace("WindowsPath(", "Path(").replace("PosixPath(", "Path(")
+
+
 def _format_type(annotation: Any) -> str:
     """Format an annotation string without typing. or module prefixes."""
     if annotation is None or annotation is type(None):
@@ -175,7 +186,7 @@ def _service_row(
     is_protocol: bool = False,
 ) -> str:
     """Format one Markdown row for a service class, method or function."""
-    sig = _clean_cell(str(inspect.signature(obj)))
+    sig = _clean_cell(_portable_signature(obj))
     feature = _leading_feature_tag(source_lines, node.lineno)
     owner = _extract_owner(obj)
     if is_protocol:
