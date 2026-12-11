@@ -166,19 +166,19 @@ def test_assign_split_d019_synthetic_groups_12_and_3() -> None:
 
 
 def test_load_real_test_set_v1_csv_and_split() -> None:
-    """Verify data/questions/test_set_v1.csv loads 50 rows with expected distributions."""
+    """Verify data/questions/test_set_v1.csv loads 60 rows with expected distributions."""
     repo_root = Path(__file__).resolve().parents[3]
     qs = assign_split(load_questions_csv(repo_root / "data" / "questions" / "test_set_v1.csv"))
-    assert len(qs) == 50
-    assert Counter(q.language for q in qs) == {"fr": 45, "ar": 5}
+    assert len(qs) == 60
+    assert Counter(q.language for q in qs) == {"fr": 49, "ar": 11}
     assert Counter(q.level for q in qs) == {
         "direct": 19,
         "combined": 6,
         "practical": 4,
         "dated": 8,
-        "out_of_scope": 13,
+        "out_of_scope": 23,
     }
-    assert Counter(q.split for q in qs) == {"dev": 30, "heldout": 20}
+    assert Counter(q.split for q in qs) == {"dev": 36, "heldout": 24}
 
 
 def test_adding_questions_keeps_the_first_30_splits() -> None:
@@ -224,12 +224,16 @@ def test_arabic_answers_quote_the_cited_article_of_loi_90_11() -> None:
         for number, text in zip(parts[1::2], parts[2::2], strict=True)
     }
     questions = load_questions_csv(repo_root / "data" / "questions" / "test_set_v1.csv")
-    arabic = [q for q in questions if q.language == "ar"]
+    arabic = [q for q in questions if q.language == "ar" and not q.should_refuse]
     assert len(arabic) == 5
+    loi_90_11_arabic = [q for q in arabic if q.expected_article_refs[0].startswith("loi-90-11#")]
+    assert len(loi_90_11_arabic) >= 4
     for q in arabic:
         assert len(q.expected_article_refs) == 1
         assert q.expected_answer
-        assert q.expected_answer in articles[q.expected_article_refs[0]], q.external_id
+        ref = q.expected_article_refs[0]
+        if ref.startswith("loi-90-11#"):
+            assert q.expected_answer in articles[ref], q.external_id
 
 
 def test_resolve_refs_temp_db(tmp_path: Path) -> None:

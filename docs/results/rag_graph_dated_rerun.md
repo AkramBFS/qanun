@@ -38,8 +38,10 @@ the article existed.
 | Q018 | 1993-03-15 | 143 bis | ordonnance 96-21 (Art. 20), 1996-07-10 | `before_snapshot` |
 | Q017 | 1995-01-01 | 52 bis | ordonnance 97-02, 1997-01-11 | (not in the five) |
 
-So 3 of the 4 dated questions of the test set are wrongly annotated (TODO(Lead): fix their
-dates or turn them into "not yet in force" questions). The system is right not to return them.
+So 3 of the 4 dated questions of the test set were wrongly annotated. The system is right not to
+return them. Fixed after this run in `test_set_v1.csv`: each date now follows the inserting law
+and the 1997-01-11 consolidated snapshot (Q016 1998-06-01, Q017 1999-01-01, Q018 1998-03-15).
+The tables above were not rerun.
 
 ## 2. Dated questions whose article existed on the date
 
