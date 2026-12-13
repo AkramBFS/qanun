@@ -163,6 +163,69 @@ describe('AtelierPages - EvaluationPage (F6.6)', () => {
       expect(screen.getByText(/Cannot compare runs from different splits/)).toBeInTheDocument()
     })
   })
+
+  it('sends { config, store: true } payload when Start evaluation is submitted', async () => {
+    let capturedBody = null
+    globalThis.fetch = vi.fn(async (url, init) => {
+      const s = String(url)
+      if (s.startsWith('/api/eval/runs') && !s.includes('/api/eval/runs/')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({ runs: sampleRuns }),
+        }
+      }
+      if (s === '/api/eval/runs/2') {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => sampleReportDev,
+        }
+      }
+      if (s === '/api/eval/run' && init?.method === 'POST') {
+        capturedBody = JSON.parse(init.body)
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({
+            ...sampleReportDev,
+            run_id: 3,
+            config: capturedBody.config,
+          }),
+        }
+      }
+      return { ok: true, status: 200, headers: new Headers(), json: async () => ({}) }
+    })
+
+    render(
+      <LocaleProvider defaultLocale="en">
+        <EvaluationPage />
+      </LocaleProvider>
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Q-01')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Start evaluation/i }))
+
+    await waitFor(() => {
+      expect(capturedBody).not.toBeNull()
+    })
+    expect(capturedBody).toEqual({
+      config: {
+        name: 'bm25-dev-check',
+        retriever: 'hybrid',
+        split: 'dev',
+        k: 10,
+        use_llm: false,
+      },
+      store: true,
+    })
+  })
 })
 
 const sampleCorpusStats = {

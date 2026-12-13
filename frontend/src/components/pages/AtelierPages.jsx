@@ -1096,8 +1096,11 @@ export function EvaluationPage() {
     setRunError(null)
     try {
       const report = await runEvaluation({
-        ...formConfig,
-        k: Number(formConfig.k) || 10,
+        config: {
+          ...formConfig,
+          k: Number(formConfig.k) || 10,
+        },
+        store: true,
       })
       if (report?.run_id) {
         setReportCache((prev) => ({ ...prev, [report.run_id]: report }))
