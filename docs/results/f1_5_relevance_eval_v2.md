@@ -45,7 +45,7 @@ Observed overlaps between the 102 rows (plus `jo_text_inventory.csv` / `jo_inven
   - *Hard near-topic negatives*: social security & retirement citing `90-11` and/or `SNMG` (`94-04` FR/AR, `94-05`, `26-257`, `26-258`), civil-service/military statutes using `"travailleurs"`, `"salaires"`, or `"97-03"` (`94-78`, `97-32`, `21-214`, `24-79`, `A2026050` youth-establishment hours, `Ord 21-06`), commercial/liberal professions (`18-08` FR/AR citing `90-11` art. 38, `91-08`, `97-33`), tax/public finance (`89-24`, `89-25`, `89-26`, `23-07` FR/AR, `91-523`), public procurement mentioning `"salaires"` (`91-434`), EPIC creation (`26-268`), and student scholarships mentioning `SNMG` (`23-380`).
 - **Labelling & review status**:
   - `label_source = ai_proposed` for all 48 rows (proposed and quoted by the AI agent).
-  - `human_verified`: **0 / 48 filled (empty)** — **relecture humaine en attente** (see `docs/results/f1_5_review_sheet.md`).
+  - `human_verified`: **44 / 48 human-verified (`yes`)**; 4 rows left unverified/unsure (`V2-009`, `V2-010`, `V2-023`, `V2-024`). Filter code, thresholds, keywords, and prompt remain **frozen** (no tuning on the 10 errors).
 
 ## 4. Old-vs-New Comparison (Scored Once)
 
@@ -66,7 +66,7 @@ Observed overlaps between the 102 rows (plus `jo_text_inventory.csv` / `jo_inven
 | Borderline LLM calls (real) | 0 | 5 (5949 in / 437 out tokens, 0 errors) |
 
 **Which number is the honest one?**
-The **new 48-row v2 result** (`Precision = 0.7692` [CI95: `0.5795`–`0.8897`], `Recall = 0.8333` [CI95: `0.6415`–`0.9332`], `F1 = 0.8000`) is the honest measurement of the frozen filter, subject to the explicit caveat that all 48 labels are currently `ai_proposed` (`human_verified` empty — relecture humaine en attente). The old `1.0000` score on 102 rows is an artifact of keyword/prompt leakage and cannot be reported as generalization evidence.
+The **new 48-row v2 result** (`Precision = 0.7692` [CI95: `0.5795`–`0.8897`], `Recall = 0.8333` [CI95: `0.6415`–`0.9332`], `F1 = 0.8000`) is the honest measurement of the frozen filter, with **44/48 labels human-verified** (`V2-009`, `V2-010`, `V2-023`, `V2-024` left unverified/unsure). The old `1.0000` score on 102 rows is an artifact of keyword/prompt leakage and cannot be reported as generalization evidence.
 
 ## 5. Every Misclassified Row on v2 (`6 FP + 4 FN = 10` errors)
 

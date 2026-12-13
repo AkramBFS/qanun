@@ -2,7 +2,7 @@
 
 - Dataset: `data/labels/relevance_eval_set_v2.csv` (48 rows: 24 `pertinent`, 24 `non_pertinent`; 30 FR, 18 AR).
 - `label_source`: `ai_proposed` for all 48 rows.
-- `human_verified` in CSV: **0/48 filled** (relecture humaine en attente).
+- `human_verified` in CSV: **44/48 verified (`yes`)**; 4 unsure rows left empty (`V2-009`, `V2-010`, `V2-023`, `V2-024`).
 - Instructions: check each row against the cited JORADP file and page, fill `confirmé oui/non`, then transfer confirmations into `human_verified` in `data/labels/relevance_eval_set_v2.csv`.
 
 | id | source | extrait (<=200 chars) | proposed_label | reason | confirmé oui/non |
