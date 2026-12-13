@@ -618,6 +618,69 @@ export function StageDetailInline({ stage, onOpenCitation }) {
         </div>
       )}
 
+      {/* Q4 Graph expansion & norm ranking */}
+      {stage.id === 'Q4' && (
+        <div className="pt-2 border-t border-[var(--hairline)] space-y-2.5 text-[12px]">
+          <div className="space-y-1">
+            <div className="small-caps-label">{t('worklog.q4GraphAdditions')}</div>
+            {Array.isArray(data.graph_additions) && data.graph_additions.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {data.graph_additions.map((item, idx) => (
+                  <button
+                    key={`${item.ref || idx}-${idx}`}
+                    type="button"
+                    onClick={() => onOpenCitation && item.ref && onOpenCitation(item.ref)}
+                    className="px-2 py-0.5 rounded bg-[var(--raised)] border border-[var(--hairline)] text-[11.5px] font-mono-code text-[var(--text-1)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer"
+                  >
+                    + {item.ref}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[var(--text-3)]">{t('worklog.q4NoAdditions')}</p>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <div className="small-caps-label">{t('worklog.q4NormRanking')}</div>
+            {Array.isArray(data.norm_ranking || data.conflicts) &&
+            (data.norm_ranking || data.conflicts).length > 0 ? (
+              <ul className="space-y-1">
+                {(data.norm_ranking || data.conflicts).slice(0, 5).map((pair, idx) => (
+                  <li
+                    key={`${pair.higher_ref}-${pair.lower_ref}-${idx}`}
+                    className="px-2 py-1 rounded bg-[var(--raised)] border border-[var(--hairline)] text-[11.5px] text-[var(--text-2)]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onOpenCitation && onOpenCitation(pair.higher_ref)}
+                      className="font-mono-code font-semibold text-[var(--text-1)] hover:text-[var(--accent)] cursor-pointer"
+                    >
+                      {pair.higher_ref}
+                    </button>
+                    <span className="mx-1.5 text-[var(--text-3)]">&gt;</span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenCitation && onOpenCitation(pair.lower_ref)}
+                      className="font-mono-code text-[var(--text-2)] hover:text-[var(--accent)] cursor-pointer"
+                    >
+                      {pair.lower_ref}
+                    </button>
+                    {pair.reason && (
+                      <span className="ms-1.5 text-[11px] text-[var(--text-3)]">
+                        — {pair.reason}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-[var(--text-3)]">{t('worklog.q4NoNormPairs')}</p>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Compact stage data fallback summary */}
       {Object.keys(data).length > 0 && stage.id !== 'Q3' && (
         <details className="pt-1 border-t border-[var(--hairline)] text-[11.5px] text-[var(--text-3)]">

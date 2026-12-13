@@ -1739,6 +1739,42 @@ export function EvaluationPage() {
           )}
         </>
       )}
+
+      {/* Known System Limits & F1.5 Collection Relevance Filter (v2) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <JuriCard icon="warning" label={t('eval.limitsTitle')}>
+          <ul className="space-y-1.5 text-[13px] text-[var(--text-2)] list-disc ps-5">
+            <li>{t('eval.limitCorpusCoverage')}</li>
+            <li>{t('eval.limitPartialArabic')}</li>
+            <li>{t('eval.limitConstitutionOrigin')}</li>
+          </ul>
+        </JuriCard>
+
+        <JuriCard icon="collect" label={t('eval.f15Title')}>
+          <div className="space-y-2 text-[13px] text-[var(--text-2)]">
+            <p>{t('eval.f15Subtitle')}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums font-mono-code text-[12.5px]">
+              <div className="p-2 rounded bg-[var(--sunken)] border border-[var(--hairline)]">
+                <div className="text-[10.5px] text-[var(--text-3)]">F1 (v2)</div>
+                <div className="font-semibold text-[var(--text-1)]">0.8000</div>
+              </div>
+              <div className="p-2 rounded bg-[var(--sunken)] border border-[var(--hairline)]">
+                <div className="text-[10.5px] text-[var(--text-3)]">Precision</div>
+                <div className="font-semibold text-[var(--text-1)]">0.7692</div>
+              </div>
+              <div className="p-2 rounded bg-[var(--sunken)] border border-[var(--hairline)]">
+                <div className="text-[10.5px] text-[var(--text-3)]">Recall</div>
+                <div className="font-semibold text-[var(--text-1)]">0.8333</div>
+              </div>
+              <div className="p-2 rounded bg-[var(--sunken)] border border-[var(--hairline)]">
+                <div className="text-[10.5px] text-[var(--text-3)]">LLM calls</div>
+                <div className="font-semibold text-[var(--text-1)]">5 (5/5)</div>
+              </div>
+            </div>
+            <p className="text-[12px] text-[var(--text-3)]">{t('eval.f15VerificationNote')}</p>
+          </div>
+        </JuriCard>
+      </div>
     </SignatureScrollPane>
   )
 }

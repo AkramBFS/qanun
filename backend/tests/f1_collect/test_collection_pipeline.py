@@ -206,3 +206,93 @@ def test_flag_boundary_persists_to_boundary_review(tmp_path, monkeypatch):
 class CollectionPipelineReportForTest:
     def __init__(self):
         self.enactments = []
+
+
+def test_process_issue_persist_writes_legal_text_and_articles(tmp_path, monkeypatch):
+    """When persist=True, relevant enactments are segmented and persisted into legal_text."""
+    from contextlib import closing
+
+    from app.common.db import connect
+    from app.common.migrate import db_init
+    from app.common.repository import insert_source_document
+    from app.f1_collect.issue_splitter import LegalEnactment
+
+    pipeline = make_pipeline(tmp_path)
+    db_init(pipeline.db_path)
+    with closing(connect(pipeline.db_path)) as conn:
+        with conn:
+            src_doc_id = insert_source_document(
+                conn,
+                source_id=None,
+                kind="jo_issue",
+                title="JO 2022 n° 49",
+                language="fr",
+                url="https://www.joradp.dz/FTP/JO-FRANCAIS/2022/F2022049.pdf",
+                local_path="data/raw/F2022049.pdf",
+                sha256="a" * 64,
+                extraction_method="text_layer",
+                page_count=12,
+                jo_year=2022,
+                jo_number="49",
+            )
+
+    pdf_path = tmp_path / "raw" / "F2022049.pdf"
+    pdf_path.parent.mkdir(parents=True)
+    pdf_path.write_bytes(b"fake pdf")
+
+    enactment = LegalEnactment(
+        doc_id="01_22-16",
+        type_code="law",
+        type_label="Loi",
+        number="22-16",
+        title="Loi n° 22-16 du 20 juillet 2022 labor test",
+        date_signed="2022-07-20",
+        start_page=10,
+        end_page=11,
+        raw_text=(
+            "Loi n° 22-16 du 20 juillet 2022 labor test\n"
+            "Art. 1er. — Labor law provision one.\n"
+            "Art. 2. — Labor law provision two.\n"
+            "Fait à Alger, le 20 juillet 2022.\n"
+        ),
+    )
+
+    monkeypatch.setattr(
+        module,
+        "probe_pdf",
+        lambda path: SimpleNamespace(ok=True, extraction_method="text_layer", error=""),
+    )
+    monkeypatch.setattr(
+        module, "extract_pages", lambda path: [SimpleNamespace(number=10, text=enactment.raw_text)]
+    )
+    monkeypatch.setattr(module, "split_gazette_full", lambda pages, lang: [enactment])
+
+    report = CollectionPipelineReportForTest()
+    issue_result = SimpleNamespace(
+        extraction_method=None, enactments_count=0, relevant_count=0, persisted_count=0
+    )
+    pipeline._process_issue(
+        issue=IssueRef("fr", 2022, 49),
+        pdf_path=pdf_path,
+        source_document_id=src_doc_id,
+        issue_result=issue_result,
+        report=report,
+        persist=True,
+    )
+
+    assert issue_result.relevant_count == 1
+    assert issue_result.persisted_count == 1
+    with closing(connect(pipeline.db_path)) as conn:
+        row = conn.execute(
+            "SELECT ref_key, kind, norm_rank, jo_number, date_signed, source_document_id "
+            "FROM legal_text WHERE ref_key = ?",
+            ("loi-22-16",),
+        ).fetchone()
+        assert row is not None
+        assert tuple(row) == ("loi-22-16", "loi", 2, "49", "2022-07-20", src_doc_id)
+        art_count = conn.execute(
+            "SELECT count(*) FROM article a JOIN legal_text lt ON lt.id = a.legal_text_id "
+            "WHERE lt.ref_key = ?",
+            ("loi-22-16",),
+        ).fetchone()[0]
+        assert art_count == 2

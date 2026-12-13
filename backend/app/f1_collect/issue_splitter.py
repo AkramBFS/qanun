@@ -162,11 +162,10 @@ def parse_enactment_dates(text: str, *, lang: str = "fra") -> dict[str, str | No
                 return {"gregorian": f"{int(year_str):04d}-{month:02d}-{day:02d}", "hijri": None}
         return {"gregorian": None, "hijri": None}
 
-    m_fr = re.search(
-        r"(?i)\bdu\s+(\d{1,2}|1er)\s+([a-zéèûô]+)\s+(\d{4})\b",
+    for m_fr in re.finditer(
+        r"(?i)\b(?:du|au)\s+(\d{1,2}|1er)\s+([a-zéèêûô]+)\s+(\d{4})\b",
         text,
-    )
-    if m_fr:
+    ):
         day_raw, month_name, year_str = m_fr.group(1), m_fr.group(2).lower(), m_fr.group(3)
         day = 1 if day_raw.lower() == "1er" else int(day_raw)
         month = _FR_GREG_MONTHS.get(month_name)
@@ -218,8 +217,10 @@ def _match_enactment_type(line: str, lang: str) -> tuple[str, str, str | None] |
                 return code, label, _clean_number(m.group(1))
         return None
 
-    # Require title-case/uppercase start or explicit number/date marker to avoid body-text splits.
+    # Require uppercase start and reject preamble visa wraps ending with ';'.
     stripped = line.lstrip()
+    if not stripped or not stripped[0].isupper() or stripped.rstrip().endswith(";"):
+        return None
     for code, label, pattern in FRENCH_TYPES:
         m = re.search(
             rf"(?i)^\s*({pattern})\b"
@@ -229,7 +230,7 @@ def _match_enactment_type(line: str, lang: str) -> tuple[str, str, str | None] |
         if m:
             num = _clean_number(m.group(2))
             has_date_or_title = bool(re.search(r"(?i)\bdu\s+(\d{1,2}|1er)\b", stripped))
-            if stripped[:1].isupper() or num is not None or has_date_or_title:
+            if num is not None or has_date_or_title or len(stripped) <= 120:
                 return code, label, num
     return None
 
@@ -318,7 +319,17 @@ def split_gazette(
 
         segment_lines = line_stream[start_idx:end_idx]
         text_block = "\n".join(ln for _, ln in segment_lines)
-        dates = parse_enactment_dates(b["first_line"], lang=lang)
+        header_lines: list[str] = []
+        for _, ln in segment_lines[:6]:
+            if re.match(r"^[—–-]{3,}$", ln) or re.match(
+                r"(?i)^(Le Pr[eé]sident|Le Premier ministre|Le Chef du Gouvernement|"
+                r"Vu |Art(?:icle)?\.?\s*1)",
+                ln,
+            ):
+                break
+            header_lines.append(ln)
+        header_block = " ".join(header_lines) or b["first_line"]
+        dates = parse_enactment_dates(header_block, lang=lang)
         doc_slug = b["number"].replace("/", "-") if b["number"] else f"{b['type_code']}_{b_idx + 1}"
         doc_id = f"{b_idx + 1:02d}_{doc_slug}"
 
@@ -328,7 +339,7 @@ def split_gazette(
                 type_code=b["type_code"],
                 type_label=b["type_label"],
                 number=b["number"],
-                title=b["first_line"][:200],
+                title=re.sub(r"\s+", " ", header_block).strip()[:280],
                 date_signed=dates["gregorian"],
                 start_page=segment_lines[0][0],
                 end_page=segment_lines[-1][0],

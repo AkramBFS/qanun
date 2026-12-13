@@ -3380,3 +3380,35 @@ def fetch_rdf_article_concepts(conn: sqlite3.Connection) -> list[dict[str, Any]]
         "ORDER BY lt.ref_key ASC, a.order_idx ASC, ac.concept_id ASC;"
     ).fetchall()
     return [dict(r) for r in rows]
+
+
+# @feature F3.2  fetch_unapplied_amendments_for_texts - lists loaded amending texts not yet applied
+# @tests   backend/tests/f5_reasoning/test_pipeline.py
+# @demo    make demo F=F3.2
+def fetch_unapplied_amendments_for_texts(
+    conn: sqlite3.Connection, ref_keys: Sequence[str]
+) -> list[dict[str, str]]:
+    """Return loaded amending texts linked via unapplied ('proposed') relations to ref_keys.
+
+    Inputs: open SQLite connection and sequence of target legal_text ref_keys.
+    Outputs: deduplicated list of dicts with from_ref_key, to_ref_key, relation_type, date_signed.
+    Example: fetch_unapplied_amendments_for_texts(conn, ["loi-90-11"])
+    """
+    clean = sorted({rk.strip() for rk in ref_keys if rk and rk.strip()})
+    if not clean:
+        return []
+    placeholders = ", ".join("?" for _ in clean)
+    rows = conn.execute(
+        "SELECT DISTINCT src.ref_key AS from_ref_key, tgt.ref_key AS to_ref_key, "
+        "tr.relation_type, COALESCE(src.date_signed, '') AS date_signed "
+        "FROM text_relation tr "
+        "JOIN legal_text src ON src.id = tr.from_text_id "
+        "JOIN legal_text tgt ON tgt.id = tr.to_text_id "
+        f"WHERE tgt.ref_key IN ({placeholders}) "
+        "AND src.is_stub = 0 "
+        "AND tr.status = 'proposed' "
+        "AND tr.relation_type IN ('modifies', 'completes', 'abrogates') "
+        "ORDER BY src.date_signed DESC, src.ref_key ASC;",
+        tuple(clean),
+    ).fetchall()
+    return [dict(r) for r in rows]

@@ -26,6 +26,12 @@ def test_parse_enactment_dates_french_and_arabic() -> None:
         "gregorian": "2024-01-01",
         "hijri": None,
     }
+    assert parse_enactment_dates(
+        "Décret exécutif n° 21-204 du 8 Chaoual 1442 correspondant au 20 mai 2021", lang="fra"
+    ) == {
+        "gregorian": "2021-05-20",
+        "hijri": None,
+    }
     ar = "قانون رقم 90-11 مؤرخ في 26 رمضان عام 1410 الموافق 21 ابريل سنة 1990"
     assert parse_enactment_dates(ar, lang="ara") == {
         "gregorian": "1990-04-21",

@@ -37,7 +37,11 @@ from app.common.models import (
     Turn,
     VerificationReport,
 )
-from app.common.repository import fetch_version_views, list_corpus_languages
+from app.common.repository import (
+    fetch_unapplied_amendments_for_texts,
+    fetch_version_views,
+    list_corpus_languages,
+)
 from app.common.temporal import parse_iso_date, today_iso
 from app.common.textutil import detect_language_offline
 from app.f3_versions.version_manager import VersionManager
@@ -322,11 +326,74 @@ def _compute_signals(
 
 
 def _conflict_limitation(note: ConflictNote, language: Language) -> str:
-    """Format one norm-hierarchy conflict note in the active localized bundle."""
+    """Format one norm-hierarchy ranking note in the active localized bundle."""
     bundle, _ = active_fixed_messages(language)
     return bundle.conflict_note.format(
         higher=note.higher_ref, lower=note.lower_ref, reason=note.reason
     )
+
+
+def _select_relevant_norm_pairs(
+    conflicts: Sequence[ConflictNote],
+    *,
+    focus_refs: Sequence[str],
+    limit: int = 3,
+) -> list[ConflictNote]:
+    """Keep only relevant, deduplicated higher-over-lower norm ranking pairs."""
+    if not conflicts:
+        return []
+    focus_set = set(focus_refs)
+    prioritized = [c for c in conflicts if c.higher_ref in focus_set]
+    pool = prioritized if prioritized else list(conflicts)
+    selected: list[ConflictNote] = []
+    seen_text_pairs: set[tuple[str, str]] = set()
+    for note in pool:
+        lower_key = note.lower_ref.split("#", 1)[0]
+        pair_key = (note.higher_ref, lower_key)
+        if pair_key in seen_text_pairs:
+            continue
+        seen_text_pairs.add(pair_key)
+        selected.append(note)
+        if len(selected) >= limit:
+            break
+    return selected
+
+
+def _provenance_and_unapplied_notes(
+    db_path: Path, cited_refs: Sequence[str], language: Language
+) -> list[str]:
+    """Emit notices for unverified Constitution extract and unapplied amending laws."""
+    notes: list[str] = []
+    ref_keys = [r.split("#", 1)[0] for r in cited_refs if "#" in r]
+    if "constitution-1996-extract" in ref_keys:
+        if language.startswith("ar"):
+            notes.append("مقتطف دستور 1996 (مصدر غير متحقق منه؛ D-039).")
+        elif language.startswith("en"):
+            notes.append("1996 constitutional extract (unverified origin; see D-039).")
+        else:
+            notes.append("Extrait constitutionnel de 1996 (origine non vérifiée ; D-039).")
+    if db_path.is_file() and ref_keys:
+        pending: list[dict[str, str]] = []
+        conn = connect(db_path)
+        try:
+            pending = fetch_unapplied_amendments_for_texts(conn, ref_keys)
+        except Exception:
+            pending = []
+        finally:
+            conn.close()
+        for row in pending:
+            src, tgt = row["from_ref_key"], row["to_ref_key"]
+            if language.startswith("en"):
+                notes.append(
+                    f"Newer amending law loaded but not yet applied ({src} -> {tgt}): "
+                    "human approval required."
+                )
+            else:
+                notes.append(
+                    f"Texte modificatif plus récent chargé mais non encore appliqué "
+                    f"({src} -> {tgt}) : validation humaine requise."
+                )
+    return notes
 
 
 def _corpus_languages(db_path: Path) -> set[str]:
@@ -815,8 +882,13 @@ class AnswerPipeline:
                 ctx.conflicts = []
                 rank_status = f"skipped ({exc})"
             method = getattr(self.deps.retriever, "name", "hybrid")
+            dedup_q4 = _select_relevant_norm_pairs(
+                conflicts,
+                focus_refs=[i.ref for i in ctx.items[:3]],
+                limit=5,
+            )
             summary = (
-                f"{len(added)} addition(s), {len(conflicts)} conflict(s); "
+                f"{len(added)} addition(s), {len(dedup_q4)} norm ranking pair(s); "
                 f"rank_by_norm: {rank_status}"
             )
             data = {
@@ -824,7 +896,8 @@ class AnswerPipeline:
                 "as_of_date": ctx.as_of,
                 "items": [i.model_dump() for i in ctx.items],
                 "graph_additions": [a.model_dump() for a in added],
-                "conflicts": [c.model_dump() for c in conflicts],
+                "conflicts": [c.model_dump() for c in dedup_q4],
+                "norm_ranking": [c.model_dump() for c in dedup_q4],
                 "rank_by_norm": rank_status,
             }
             return added, summary, data
@@ -1056,13 +1129,26 @@ class AnswerPipeline:
                 stages=[],
             ),
         )
-        if ans.status == "answered" and ctx.conflicts:
+        if ans.status == "answered":
             notes = list(ans.limitations)
-            for conflict in ctx.conflicts:
-                line = _conflict_limitation(conflict, ctx.language)
-                if line not in notes:
-                    notes.append(line)
-            ans = ans.model_copy(update={"limitations": notes})
+            cited_refs = [c.ref for c in ans.cited_articles]
+            if ctx.conflicts:
+                relevant_pairs = _select_relevant_norm_pairs(
+                    ctx.conflicts,
+                    focus_refs=cited_refs or [i.ref for i in ctx.items[:3]],
+                    limit=3,
+                )
+                for conflict in relevant_pairs:
+                    line = _conflict_limitation(conflict, ctx.language)
+                    if line not in notes:
+                        notes.append(line)
+            for extra in _provenance_and_unapplied_notes(
+                self.deps.db_path, cited_refs, ctx.language
+            ):
+                if extra not in notes:
+                    notes.append(extra)
+            if notes != ans.limitations:
+                ans = ans.model_copy(update={"limitations": notes})
         return self._finalize(ans, ctx)
 
     def _new_ctx(self, request: AskRequest, today_str: str, run_t0: float) -> _RunCtx:
