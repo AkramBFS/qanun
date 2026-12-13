@@ -882,9 +882,10 @@ class AnswerPipeline:
                 ctx.conflicts = []
                 rank_status = f"skipped ({exc})"
             method = getattr(self.deps.retriever, "name", "hybrid")
+            q3_top_refs = [i.ref for i in ctx.q3_items[:3]]
             dedup_q4 = _select_relevant_norm_pairs(
                 conflicts,
-                focus_refs=[i.ref for i in ctx.items[:3]],
+                focus_refs=q3_top_refs or [i.ref for i in ctx.items[:3]],
                 limit=5,
             )
             summary = (

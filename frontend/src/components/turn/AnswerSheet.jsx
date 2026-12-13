@@ -18,6 +18,13 @@ function normalizeQuestionKey(q) {
     .toLowerCase()
 }
 
+function formatPlainBaselineText(text) {
+  return String(text || '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/^>\s?/gm, '')
+    .trim()
+}
+
 function inferNormRankFromRef(ref) {
   const low = String(ref || '').toLowerCase()
   if (low.startsWith('constitution-')) return 1
@@ -656,7 +663,7 @@ export function AnswerSheet({
                     {t('answer.compareLlmAloneSide')}
                   </div>
                   <p className="text-[12.5px] leading-[19px] text-[var(--text-2)] whitespace-pre-line">
-                    {matchingBaseline.llm_alone?.text}
+                    {formatPlainBaselineText(matchingBaseline.llm_alone?.text)}
                   </p>
                 </div>
                 <div className="p-3 rounded-[8px] bg-[var(--raised)] border border-[var(--accent)]/40 space-y-1.5">

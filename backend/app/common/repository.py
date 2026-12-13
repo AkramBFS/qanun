@@ -789,7 +789,7 @@ def insert_article_in_order(conn: sqlite3.Connection, legal_text_id: int, number
         unit_id=previous["unit_id"] if same_unit else None,
         number=number,
         base_number=base,
-        sub_number=sub or None,
+        sub_number=None if suffix else (sub or None),
         suffix=suffix,
         order_idx=position,
     )

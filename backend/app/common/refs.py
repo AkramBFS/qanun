@@ -16,7 +16,7 @@ SUFFIX_RANK: dict[str, int] = {
     "decies": 9,
 }
 
-_ARTICLE_NUMBER_RE = re.compile(r"([0-9]+)(?:-([0-9]+)| ([a-z]+))?")
+_ARTICLE_NUMBER_RE = re.compile(r"([0-9]+)(?:-([0-9]+)| ([a-z]+)(?: ([0-9]+))?)?")
 
 
 def _validate_ref_parts(ref_key: str, number: str) -> None:
@@ -97,9 +97,10 @@ def article_sort_key(number: str) -> tuple[int, int, int]:
     base = int(match.group(1))
     sub = int(match.group(2)) if match.group(2) is not None else 0
     suffix = match.group(3)
+    suffix_sub = int(match.group(4)) if match.group(4) is not None else 0
     if suffix is None:
         return (base, sub, 0)
     rank = SUFFIX_RANK.get(suffix)
     if rank is None:
         raise ValueError(f"Unknown article number suffix: {suffix!r}")
-    return (base, sub, rank)
+    return (base, sub or suffix_sub, rank)
