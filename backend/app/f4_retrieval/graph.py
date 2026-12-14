@@ -70,7 +70,7 @@ class GraphService:
     Owner: Moundji. Feature F4.5.
     Inputs: db_path to SQLite corpus containing text_relation and legal_text tables.
     Outputs: GraphService instance.
-    Example: GraphService(Path("data/db/jurideazor.sqlite"))
+    Example: GraphService(Path("data/db/qanun.sqlite"))
     """
 
     def __init__(self, db_path: Path) -> None:

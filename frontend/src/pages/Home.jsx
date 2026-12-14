@@ -537,21 +537,21 @@ function HomeWorkspace() {
       id: 'starter-1',
       label: t('starter.q1.label'),
       prompt: t('starter.q1.prompt'),
-      asOf: null,
+      asOf: '1993-01-01',
       primary: true,
     },
     {
       id: 'starter-2',
       label: t('starter.q2.label'),
       prompt: t('starter.q2.prompt'),
-      asOf: null,
+      asOf: '2000-01-01',
       primary: true,
     },
     {
       id: 'starter-3',
       label: t('starter.q3.label'),
       prompt: t('starter.q3.prompt'),
-      asOf: '1993-03-12',
+      asOf: null,
       primary: true,
     },
     {
@@ -560,6 +560,34 @@ function HomeWorkspace() {
       prompt: t('starter.q4.prompt'),
       asOf: null,
       primary: true,
+    },
+    {
+      id: 'starter-5',
+      label: t('starter.q5.label'),
+      prompt: t('starter.q5.prompt'),
+      asOf: null,
+      primary: false,
+    },
+    {
+      id: 'starter-6',
+      label: t('starter.q6.label'),
+      prompt: t('starter.q6.prompt'),
+      asOf: '1995-01-01',
+      primary: false,
+    },
+    {
+      id: 'starter-7',
+      label: t('starter.q7.label'),
+      prompt: t('starter.q7.prompt'),
+      asOf: '1998-01-01',
+      primary: false,
+    },
+    {
+      id: 'starter-8',
+      label: t('starter.q8.label'),
+      prompt: t('starter.q8.prompt'),
+      asOf: null,
+      primary: false,
     },
   ]
 
@@ -922,7 +950,7 @@ function HomeWorkspace() {
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
-        a.download = 'jurideazor-conversation.md'
+        a.download = 'qanun-conversation.md'
         a.click()
         URL.revokeObjectURL(url)
       } catch {
@@ -1446,7 +1474,7 @@ function HomeWorkspace() {
   )
 }
 
-// @feature F6.1  Home - main Jurideazor application workspace wrapped in LocaleProvider
+// @feature F6.1  Home - main Qanun application workspace wrapped in LocaleProvider
 // @tests   frontend/tests/Home.test.jsx
 // @demo    npm run dev
 export function Home() {

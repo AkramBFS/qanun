@@ -1,6 +1,6 @@
 # Task Cards Workflow
 
-Every engineering task in Jurideazor is scoped by a task card before any code is written.
+Every engineering task in Qanun is scoped by a task card before any code is written.
 
 ## Workflow Rules
 

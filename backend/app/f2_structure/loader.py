@@ -2,10 +2,12 @@
 
 import argparse
 import hashlib
+import re
 import sqlite3
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from app.common.config import get_settings, resolve_db_path
 from app.common.db import connect
@@ -456,6 +458,155 @@ def load_document(
         stubs_created=stubs_created,
         warnings=warnings,
     )
+
+
+_ENACTMENT_KIND_MAP: dict[str, tuple[str, int]] = {
+    "law": ("loi", 2),
+    "organic_law": ("loi", 2),
+    "ordinance": ("ordonnance", 2),
+    "legislative_decree": ("decret_legislatif", 2),
+    "presidential_decree": ("decret_presidentiel", 3),
+    "executive_decree": ("decret_executif", 3),
+    "ministerial_order": ("arrete", 4),
+    "joint_ministerial_order": ("arrete", 4),
+    "order": ("arrete", 4),
+    "circular": ("circulaire", 5),
+}
+
+_JO_RUNNING_HEADER_RE = re.compile(
+    r"^(?:\d+\s+)?JOURNAL OFFICIEL DE LA REPUBLIQUE ALGERIENNE\b", re.IGNORECASE
+)
+_HIJRI_LINE_RE = re.compile(r"^\d{1,2}\s+[A-Za-zÀ-ÿ'\s]+\s+14\d{2}$")
+_GREG_DATE_LINE_RE = re.compile(
+    r"^\d{1,2}(?:er)?\s+(?:janvier|f[eé]vrier|mars|avril|mai|juin|juillet|ao[uû]t|"
+    r"septembre|octobre|novembre|d[eé]cembre)\s+\d{4}$",
+    re.IGNORECASE,
+)
+
+
+def _slugify_ref_key(kind: str, number: str | None, fallback_id: str, language: str) -> str:
+    """Build a schema-valid lowercase ref_key from enactment kind and number."""
+    prefix = kind.replace("_", "-")
+    raw_num = number or fallback_id
+    slug_num = re.sub(r"[^a-z0-9]+", "-", raw_num.lower()).strip("-")
+    base = f"{prefix}-{slug_num}" if slug_num else prefix
+    return f"{base}-ar" if language == "ar" and not base.endswith("-ar") else base
+
+
+def _clean_enactment_lines(raw_text: str, start_page: int) -> list[Any]:
+    """Normalize enactment text and strip mid-enactment JO running headers and page digits."""
+    from app.f1_collect.pdf_text import PageText
+    from app.f2_structure.normalize import normalize_pages
+
+    norm_lines, _ = normalize_pages([PageText(number=start_page, text=raw_text)])
+    return [
+        ln
+        for ln in norm_lines
+        if not _JO_RUNNING_HEADER_RE.match(ln.text)
+        and not _HIJRI_LINE_RE.match(ln.text)
+        and not _GREG_DATE_LINE_RE.match(ln.text)
+        and not re.match(r"^\d{1,3}$", ln.text)
+    ]
+
+
+# @feature F2.1  persist_enactment - segments and persists one collected enactment to SQLite
+# @tests   backend/tests/f1_collect/test_collection_pipeline.py
+# @demo    make demo F=F1.5
+def persist_enactment(
+    conn: sqlite3.Connection,
+    enactment: Any,
+    *,
+    source_document_id: int,
+    jo_number: str | None = None,
+    language: str = "fr",
+    valid_from: str | None = None,
+    notes: str | None = None,
+    require_clean_validation: bool = True,
+) -> dict[str, Any]:
+    """Segment one split gazette enactment and persist it into legal_text and article tables.
+
+    Inputs: open SQLite connection, LegalEnactment-like object, source_document_id, optional
+        jo_number, language ('fr'/'ar'), valid_from ISO date, notes, and validation gate flag.
+    Outputs: dict with status ('inserted'/'skipped_existing'/'skipped_invalid'), ref_key,
+        legal_text_id, article_count, missing_numbers, and duplicate_numbers.
+    Example: persist_enactment(conn, enactment, source_document_id=5, jo_number="49")
+    """
+    from app.f2_structure.article_segmenter import segment_lines
+
+    kind, norm_rank = _ENACTMENT_KIND_MAP.get(enactment.type_code, ("other", 4))
+    ref_key = _slugify_ref_key(kind, enactment.number, enactment.doc_id, language)
+    existing_id = find_legal_text_id(conn, ref_key)
+    if existing_id is not None:
+        return {"status": "skipped_existing", "ref_key": ref_key, "legal_text_id": existing_id}
+
+    cleaned_lines = _clean_enactment_lines(enactment.raw_text, enactment.start_page)
+    unit_res = segment_lines(cleaned_lines)
+    val = validate_articles(unit_res.articles)
+    if not unit_res.articles or (require_clean_validation and not val.is_valid):
+        return {
+            "status": "skipped_invalid",
+            "ref_key": ref_key,
+            "article_count": len(unit_res.articles),
+            "missing_numbers": val.missing_numbers,
+            "duplicate_numbers": val.duplicate_numbers,
+        }
+
+    eff_date = valid_from or enactment.date_signed
+    with conn:
+        lt_id = insert_legal_text(
+            conn,
+            ref_key=ref_key,
+            kind=kind,
+            norm_rank=norm_rank,
+            number=enactment.number,
+            date_signed=enactment.date_signed,
+            title=enactment.title,
+            source_document_id=source_document_id,
+            is_consolidated=False,
+            is_stub=False,
+            preamble=unit_res.preamble,
+            closing=unit_res.closing,
+            notes=notes,
+            page_start=enactment.start_page,
+            page_end=enactment.end_page,
+            language=language,
+            jo_number=jo_number,
+        )
+        tree, _ = _load_unit_headings(conn, lt_id, unit_res)
+        for order_idx, draft in enumerate(unit_res.articles, start=1):
+            aid = insert_article(
+                conn,
+                legal_text_id=lt_id,
+                unit_id=_resolve_unit_id(draft.number, draft.heading_path, tree),
+                number=draft.number,
+                base_number=draft.base_number,
+                sub_number=draft.sub_number,
+                suffix=draft.suffix,
+                order_idx=order_idx,
+            )
+            insert_article_version(
+                conn,
+                article_id=aid,
+                content=draft.content,
+                paragraphs=draft.paragraphs,
+                valid_from=eff_date,
+                valid_to=None,
+                version_kind="original",
+                introduced_by_text_id=lt_id,
+                page_start=enactment.start_page,
+                page_end=enactment.end_page,
+                is_abrogated_marker=draft.is_abrogated_marker,
+                flags=draft.flags,
+            )
+        rebuild_fts(conn)
+    return {
+        "status": "inserted",
+        "ref_key": ref_key,
+        "legal_text_id": lt_id,
+        "article_count": len(unit_res.articles),
+        "missing_numbers": val.missing_numbers,
+        "duplicate_numbers": val.duplicate_numbers,
+    }
 
 
 # @feature F2.1  main - CLI entrypoint for corpus document loader

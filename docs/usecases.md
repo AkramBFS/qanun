@@ -2,7 +2,7 @@
 
 **Actors.** *User* (non-lawyer asking a practical question) · *Legal reviewer* (a teammate validating extractions; the CDC says you do not need to be a jurist, so this role validates against the text, not against legal expertise) · *Operator* (a teammate running ingestion and processing) · *Evaluator* (the professor, or you, replaying the test set). **External systems:** JORADP / WIPO Lex, Groq API (`openai/gpt-oss-120b`).
 
-**Draw the use-case diagram** with the actors on the left, one system boundary “Jurideazor”, UC1–UC10 inside. Relations: UC10 *extends* UC1 (refusal branch); UC4 *extends* UC1, UC2, UC3 (optional drill-down); UC1, UC2 and UC3 *include* “verify citations” (always runs); UC6 and UC7 are chained (collect, then process); UC8 feeds UC7 and UC2 (validated relations and rule cards).
+**Draw the use-case diagram** with the actors on the left, one system boundary “Qanun”, UC1–UC10 inside. Relations: UC10 *extends* UC1 (refusal branch); UC4 *extends* UC1, UC2, UC3 (optional drill-down); UC1, UC2 and UC3 *include* “verify citations” (always runs); UC6 and UC7 are chained (collect, then process); UC8 feeds UC7 and UC2 (validated relations and rule cards).
 
 | ID | Use case | Primary actor | Features |
 | --- | --- | --- | --- |

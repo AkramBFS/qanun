@@ -19,7 +19,7 @@ from app.common.repository import (
 
 def main() -> int:
     """Run console demonstration of database schema, repository, and FTS5 search."""
-    print("=== [Jurideazor] Feature X2 Demo: Database Schema & Access ===")
+    print("=== [Qanun] Feature X2 Demo: Database Schema & Access ===")
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         db_path = Path(tmp_dir) / "demo_x2.sqlite"

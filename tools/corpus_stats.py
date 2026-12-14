@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_DB = REPO_ROOT / "data" / "db" / "jurideazor.sqlite"
+DEFAULT_DB = REPO_ROOT / "data" / "db" / "qanun.sqlite"
 DEFAULT_RAW = REPO_ROOT / "data" / "raw"
 DEFAULT_OUT = REPO_ROOT / "docs" / "results" / "corpus_stats.md"
 _JO_REL_PATH = Path("data") / "labels" / "jo_text_inventory.csv"

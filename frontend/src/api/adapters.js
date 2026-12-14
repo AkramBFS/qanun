@@ -1,5 +1,5 @@
 /**
- * Pure contract adapters mapping Jurideazor REST payloads to UI view models.
+ * Pure contract adapters mapping Qanun REST payloads to UI view models.
  */
 
 import {

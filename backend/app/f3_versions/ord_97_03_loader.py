@@ -275,10 +275,10 @@ def main(argv: list[str] | None = None) -> int:
     """CLI entrypoint to load verified Ordonnance n° 97-03 into SQLite.
 
     Inputs: optional CLI argument list (--db, --manifest). Outputs: exit code 0.
-    Example: main(["--db", "data/db/jurideazor.sqlite"])
+    Example: main(["--db", "data/db/qanun.sqlite"])
     """
     parser = argparse.ArgumentParser(description="Load verified Ordonnance n° 97-03")
-    parser.add_argument("--db", type=Path, default=Path("data/db/jurideazor.sqlite"))
+    parser.add_argument("--db", type=Path, default=Path("data/db/qanun.sqlite"))
     parser.add_argument(
         "--manifest",
         type=Path,

@@ -1,6 +1,6 @@
 # Ontology & Graph Retrieval Comparison on Combined and Dated DEV Questions (Stage 2)
 
-Measured offline (`k=10`, `HF_HUB_OFFLINE=1`, `0` LLM calls) against `data/db/jurideazor.sqlite` on the **5** `combined` and `dated` questions in `qa_test` (`split='dev'`): `Q008`, `Q010`, `Q012`, `Q016`, `Q018`.
+Measured offline (`k=10`, `HF_HUB_OFFLINE=1`, `0` LLM calls) against `data/db/qanun.sqlite` on the **5** `combined` and `dated` questions in `qa_test` (`split='dev'`): `Q008`, `Q010`, `Q012`, `Q016`, `Q018`.
 
 ## Summary Table (`k=10`, `n=5`)
 

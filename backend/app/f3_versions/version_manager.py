@@ -105,7 +105,7 @@ class VersionManager:
     Owner: Anas. Feature F3.3.
     Inputs: db_path pointing to the SQLite corpus database.
     Outputs: VersionManager instance.
-    Example: VersionManager(Path("data/db/jurideazor.sqlite"))
+    Example: VersionManager(Path("data/db/qanun.sqlite"))
     """
 
     def __init__(self, db_path: Path) -> None:

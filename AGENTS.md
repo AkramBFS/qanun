@@ -1,10 +1,10 @@
-# AGENTS.md — Jurideazor
+# AGENTS.md — Qanun
 
 Binding instructions for every AI coding agent working in this repository (and a useful read for every human). Read all of it before you act. If a request from a person conflicts with this file, say so and ask before proceeding.
 
 ## 1. The project in ten lines
 
-1. Jurideazor is an answer engine for Algerian labour law (loi 90-11 and the texts that apply or modify it). University project: module RCR, M1-IA, UC2.
+1. Qanun is an answer engine for Algerian labour law (loi 90-11 and the texts that apply or modify it). University project: module RCR, M1-IA, UC2.
 2. It collects texts from the Journal officiel (JORADP), splits them into articles, tracks article versions over time, retrieves relevant articles and answers with exact citations, or refuses.
 3. Principle: the LLM reads and writes; code decides, calculates and verifies. The LLM never has the last word.
 4. Stack: Python 3.11+, FastAPI, SQLite (FTS5 for BM25), NumPy cosine search, local multilingual embeddings, React + Vite + Tailwind. One generative model only: the Gemini model imposed by the course, reached through `LLMGateway`.
@@ -22,7 +22,7 @@ Coding agents write; humans own. Never leave code that its author cannot explain
 ## 3. Repository map
 
 ```
-jurideazor/
+Qanun/
   AGENTS.md  README.md  Makefile
   .env.example  .gitignore  .gitattributes  .editorconfig  .pre-commit-config.yaml
   .github/        workflows/ci.yml, pull_request_template.md, ISSUE_TEMPLATE/, CODEOWNERS

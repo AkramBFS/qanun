@@ -5,7 +5,7 @@ baseline hybrid retrieval, + ontology expansion (Q2), + graph expansion and norm
 and both. Each question is searched on its own as_of_date, so dated versions matter.
 No LLM call. Run from the repository root:
 
-    PYTHONPATH=backend python tools/rag_graph_rerun.py --db data/db/jurideazor.sqlite
+    PYTHONPATH=backend python tools/rag_graph_rerun.py --db data/db/qanun.sqlite
 """
 
 import argparse
@@ -111,14 +111,12 @@ def _render(results: dict[str, list[int | None]], per_question: list[list[str]])
 def main(argv: list[str] | None = None) -> int:
     """Run the four configurations on the selected questions and print Markdown tables.
 
-    Example: main(["--db", "data/db/jurideazor.sqlite"])
+    Example: main(["--db", "data/db/qanun.sqlite"])
     """
     from app.f7_eval.questions import load_questions_csv
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
-        "--db", type=Path, default=REPO_ROOT / "data/db/jurideazor.sqlite"
-    )
+    parser.add_argument("--db", type=Path, default=REPO_ROOT / "data/db/qanun.sqlite")
     parser.add_argument(
         "--csv", type=Path, default=REPO_ROOT / "data/questions/test_set_v1.csv"
     )

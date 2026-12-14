@@ -9,6 +9,30 @@ import {
 import { ResultTile, DerivationLadder } from './DerivationLadder'
 import { useLocale, textDirection } from '../../i18n'
 import { formatRefKeyLabel, parseArticleRef } from '../../api/client'
+import llmAloneComparisons from '../../data/llmAloneComparisons.json'
+
+function normalizeQuestionKey(q) {
+  return String(q || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+}
+
+function formatPlainBaselineText(text) {
+  return String(text || '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/^>\s?/gm, '')
+    .trim()
+}
+
+function inferNormRankFromRef(ref) {
+  const low = String(ref || '').toLowerCase()
+  if (low.startsWith('constitution-')) return 1
+  if (low.startsWith('decret-executif-') || low.startsWith('decret-presidentiel-')) return 3
+  if (low.startsWith('arrete-')) return 4
+  if (low.startsWith('circulaire-')) return 5
+  return 2
+}
 
 function splitInlineClaims(shortAnswer, claims = []) {
   if (!shortAnswer) return { segments: [], trailingClaims: claims }
@@ -188,9 +212,15 @@ export function AnswerSheet({
     .map((cit, idx) => ({
       ...cit,
       marker: idx + 1,
-      norm_rank: retrievedByRef[cit.ref]?.norm_rank ?? 2,
+      norm_rank: retrievedByRef[cit.ref]?.norm_rank ?? inferNormRankFromRef(cit.ref),
     }))
     .sort((a, b) => a.norm_rank - b.norm_rank)
+
+  const matchingBaseline = (Array.isArray(llmAloneComparisons) ? llmAloneComparisons : []).find(
+    (entry) =>
+      normalizeQuestionKey(entry.question) ===
+      normalizeQuestionKey(answer.question || turn?.question)
+  )
 
   const citedByVersion = {}
   const citedByRef = {}
@@ -541,6 +571,11 @@ export function AnswerSheet({
                         <span className="px-2 py-0.5 rounded-full bg-[var(--sunken)] text-[11.5px] text-[var(--text-2)]">
                           {validityRange}
                         </span>
+                        {parsed?.refKey === 'constitution-1996-extract' && (
+                          <span className="px-2 py-0.5 rounded-full bg-[var(--ambre-wash)] border border-[var(--ambre-border)] text-[11px] text-[var(--ambre)]">
+                            {t('answer.unverifiedOrigin1996')}
+                          </span>
+                        )}
                         {cit.superseded && (
                           <span className="px-2 py-0.5 rounded-full bg-[var(--ambre-wash)] border border-[var(--ambre-border)] text-[11px] text-[var(--ambre)]">
                             {t('status.remplace')}
@@ -603,6 +638,51 @@ export function AnswerSheet({
             limitsLang={answerLang}
           />
         </section>
+
+        {matchingBaseline && (
+          <details className="rounded-[10px] border border-[var(--hairline)] bg-[var(--sunken)]/60 p-3.5 text-[13px]">
+            <summary className="cursor-pointer font-medium text-[var(--text-1)] flex items-center justify-between gap-2">
+              <span>{t('answer.compareLlmAloneTitle')}</span>
+              <span className="text-[11.5px] font-mono-code text-[var(--text-3)]">
+                {matchingBaseline.model} · {matchingBaseline.date}
+              </span>
+            </summary>
+            <div className="mt-3 space-y-2.5 pt-2.5 border-t border-[var(--hairline)]">
+              <div className="text-[11.5px] text-[var(--text-3)]">
+                {t('answer.compareLlmAloneMeta', {
+                  model: matchingBaseline.model,
+                  date: matchingBaseline.date,
+                })}
+              </div>
+              <div className="px-2.5 py-1.5 rounded bg-[var(--raised)] border border-[var(--hairline)] text-[12.5px] text-[var(--text-1)]">
+                « {matchingBaseline.question} »
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="p-3 rounded-[8px] bg-[var(--raised)] border border-[var(--rouille-border)]/60 space-y-1.5">
+                  <div className="small-caps-label text-[var(--rouille)]">
+                    {t('answer.compareLlmAloneSide')}
+                  </div>
+                  <p className="text-[12.5px] leading-[19px] text-[var(--text-2)] whitespace-pre-line">
+                    {formatPlainBaselineText(matchingBaseline.llm_alone?.text)}
+                  </p>
+                </div>
+                <div className="p-3 rounded-[8px] bg-[var(--raised)] border border-[var(--accent)]/40 space-y-1.5">
+                  <div className="small-caps-label text-[var(--accent)]">
+                    {t('answer.compareSystemSide')}
+                  </div>
+                  <p className="text-[13px] font-medium text-[var(--text-1)]">
+                    {answer.short_answer || matchingBaseline.system?.short_answer}
+                  </p>
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {(matchingBaseline.system?.citations || []).map((c, idx) => (
+                      <EntityChip key={idx} variant="article" label={c.ref} />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+        )}
       </div>
 
       {/* Quiet action row */}

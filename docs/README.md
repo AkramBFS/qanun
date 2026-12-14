@@ -1,4 +1,4 @@
-# Jurideazor Documentation
+# Qanun Documentation
 
 Comprehensive technical documentation, design records, use cases, and diagrams.
 

@@ -1,13 +1,13 @@
 # RAG vs Graphe — Réexécution Semaine 5 sur Q008, Q010, Q012, Q016, Q018
 
-Exécuté sur `origin/dev` (`ff4f3de`) contre `data/db/jurideazor.sqlite` avec `tools/rag_graph_rerun.py` (`k=10`, sans appel LLM).
+Exécuté sur `origin/dev` (`ff4f3de`) contre `data/db/qanun.sqlite` avec `tools/rag_graph_rerun.py` (`k=10`, sans appel LLM).
 
 ## 1. Mode `hybrid` (BM25 + `BAAI/bge-m3` RRF, `HF_HUB_OFFLINE=1`)
 
 Commande :
 ```powershell
 $env:HF_HUB_OFFLINE="1"; $env:TRANSFORMERS_OFFLINE="1"; $env:PYTHONPATH="backend"
-python tools/rag_graph_rerun.py --db data/db/jurideazor.sqlite --csv data/questions/test_set_v1.csv --retriever hybrid
+python tools/rag_graph_rerun.py --db data/db/qanun.sqlite --csv data/questions/test_set_v1.csv --retriever hybrid
 ```
 
 Sortie brute :
@@ -32,7 +32,7 @@ Sortie brute :
 Commande :
 ```powershell
 $env:PYTHONPATH="backend"
-python tools/rag_graph_rerun.py --db data/db/jurideazor.sqlite --csv data/questions/test_set_v1.csv --retriever bm25
+python tools/rag_graph_rerun.py --db data/db/qanun.sqlite --csv data/questions/test_set_v1.csv --retriever bm25
 ```
 
 Sortie brute :

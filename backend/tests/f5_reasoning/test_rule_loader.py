@@ -209,3 +209,26 @@ def test_overtime_surcharge_calculation_uses_calculator_tool(tmp_path: Path) -> 
     assert any(
         s.kind == "computation" and "600.0 * 0.5 = 300.0" in (s.detail or "") for s in trace.steps
     )
+
+
+def test_enrich_facts_extracts_natural_language_months_and_conditions() -> None:
+    """Natural-language French/English/Arabic questions yield canonical facts without variables."""
+    f1, _ = enrich_facts_with_dates(
+        {}, question="J’ai travaillé un mois complet, combien de jours de congé payé ai-je gagnés ?"
+    )
+    assert f1["months_worked"] == 1
+
+    f2, _ = enrich_facts_with_dates(
+        {},
+        question=(
+            "Quelle est la durée légale hebdomadaire du travail dans les conditions "
+            "normales de travail en Algérie ?"
+        ),
+    )
+    assert f2["working_conditions"] == "normal"
+
+    f3, _ = enrich_facts_with_dates({}, question="I worked six months, how much leave do I earn?")
+    assert f3["months_worked"] == 6
+
+    f4, _ = enrich_facts_with_dates({}, question="عملت شهر واحد كم يوم عطلة؟")
+    assert f4["months_worked"] == 1

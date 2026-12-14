@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Playwright end-to-end smoke runner for Jurideazor frontend (F6).
+"""Playwright end-to-end smoke runner for Qanun frontend (F6).
 
 Starts the Vite dev server (if not already listening), visits every route
 and interactive flow in English and French across palettes/themes, and
@@ -762,9 +762,7 @@ def run_smoke(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Run Jurideazor Playwright smoke checks."
-    )
+    parser = argparse.ArgumentParser(description="Run Qanun Playwright smoke checks.")
     parser.add_argument(
         "--no-check-keys", action="store_true", help="Skip raw key check"
     )

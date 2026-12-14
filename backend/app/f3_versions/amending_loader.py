@@ -312,7 +312,7 @@ def hydrate_amending_texts(
 
     Inputs: SQLite database path and directory holding amending OCR text files.
     Outputs: HydrateAmendingReport summarizing hydrated texts, inserted articles, and JO dates.
-    Example: hydrate_amending_texts(Path("data/db/jurideazor.sqlite"))
+    Example: hydrate_amending_texts(Path("data/db/qanun.sqlite"))
     """
     with closing(connect(db_path)) as conn:
         begin_immediate(conn)
@@ -340,10 +340,10 @@ def main(argv: list[str] | None = None) -> int:
     """Run the amending text hydrator from the command line.
 
     Inputs: optional CLI arguments (--db, --dir). Outputs: exit code 0.
-    Example: main(["--db", "data/db/jurideazor.sqlite"])
+    Example: main(["--db", "data/db/qanun.sqlite"])
     """
     parser = argparse.ArgumentParser(description="Hydrate the 4 amending legal_text stubs")
-    parser.add_argument("--db", type=Path, default=Path("data/db/jurideazor.sqlite"))
+    parser.add_argument("--db", type=Path, default=Path("data/db/qanun.sqlite"))
     parser.add_argument("--dir", type=Path, default=Path("data/amending_texts"))
     args = parser.parse_args(argv)
     print(hydrate_amending_texts(args.db, args.dir))

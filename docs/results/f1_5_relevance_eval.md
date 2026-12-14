@@ -1,6 +1,8 @@
-# F1.5 Relevance Filter Evaluation
+# F1.5 Relevance Filter Evaluation (SUPERSEDED — Leaked 102-Row Set)
 
-Dataset: `data/labels/relevance_eval_set.csv` (102 labelled texts).
+> **SUPERSEDED / DO NOT REPORT:** This 102-row evaluation (`1.0000`) is invalidated by severe keyword/prompt data leakage from `data/labels/jo_text_inventory.csv` (30/33 exclusion signals matched the eval set). Report the frozen out-of-sample v2 evaluation in [`docs/results/f1_5_relevance_eval_v2.md`](f1_5_relevance_eval_v2.md) instead: **48 unseen texts (`44/48` human-verified), Precision `0.7692`, Recall `0.8333`, F1 `0.8000` (`5` borderline LLM calls)**.
+
+Dataset (archived, leaked): `data/labels/relevance_eval_set.csv` (102 labelled texts).
 
 ## Metrics
 

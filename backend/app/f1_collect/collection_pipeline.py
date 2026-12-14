@@ -18,6 +18,7 @@ from app.f1_collect.f1_5_splitter import (
 from app.f1_collect.f1_5_splitter import (
     split_gazette_f1_5 as split_gazette,
 )
+from app.f1_collect.issue_splitter import split_gazette as split_gazette_full
 from app.f1_collect.joradp import (
     CollectReport,
     HttpClient,
@@ -34,6 +35,7 @@ from app.f1_collect.joradp import (
 from app.f1_collect.ocr import extract_pages_ocr
 from app.f1_collect.pdf_text import extract_pages
 from app.f1_collect.relevance import RelevanceFilter, RelevanceResult
+from app.f2_structure.loader import persist_enactment
 
 
 # @feature F1.5  EnactmentResult - relevance verdict paired with one split gazette enactment
@@ -73,6 +75,7 @@ class PipelineIssueResult:
     extraction_method: str | None = None
     enactments_count: int = 0
     relevant_count: int = 0
+    persisted_count: int = 0
 
 
 # @feature F1.5  CollectionPipelineReport - aggregated report of a collection pipeline run
@@ -207,6 +210,7 @@ class CollectionPipeline:
         issues: str,
         editions: Sequence[str] = ("ar", "fr"),
         dry_run: bool = False,
+        persist: bool = False,
     ) -> CollectionPipelineReport:
         """Run collection and relevance filtering for the requested issue spec.
 
@@ -224,7 +228,7 @@ class CollectionPipeline:
             db_init(self.db_path)
 
         contact = self.settings.collect_contact or "dry-run"
-        user_agent = f"JurideazorStudentProject/0.1 (university coursework; contact: {contact})"
+        user_agent = f"QanunStudentProject/0.1 (university coursework; contact: {contact})"
 
         collection_report = collect(
             issue_refs,
@@ -283,6 +287,7 @@ class CollectionPipeline:
                     source_document_id=line.source_document_id,
                     issue_result=issue_result,
                     report=report,
+                    persist=persist,
                 )
             except Exception as exc:
                 issue_result.status = "processing_failed"
@@ -390,8 +395,9 @@ class CollectionPipeline:
         source_document_id: int,
         issue_result: PipelineIssueResult,
         report: CollectionPipelineReport,
+        persist: bool = False,
     ) -> None:
-        """Extract, split and classify one downloaded issue."""
+        """Extract, split, classify, and optionally persist one downloaded issue."""
 
         probe = probe_pdf(pdf_path)
         if not probe.ok:
@@ -411,7 +417,9 @@ class CollectionPipeline:
         if not pages:
             raise RuntimeError("No text could be extracted from the PDF.")
 
-        enactments = split_gazette(pages, lang=lang)
+        enactments = (
+            split_gazette_full(pages, lang=lang) if persist else split_gazette(pages, lang=lang)
+        )
         if not enactments:
             self._flag_boundary(
                 source_document_id=source_document_id,
@@ -450,3 +458,82 @@ class CollectionPipeline:
 
             if decision.relevant:
                 issue_result.relevant_count += 1
+                if persist and getattr(enactment, "number", None):
+                    self._persist_relevant_enactment(
+                        enactment=enactment,
+                        source_document_id=source_document_id,
+                        issue=issue,
+                        issue_result=issue_result,
+                    )
+
+    def _persist_relevant_enactment(
+        self,
+        *,
+        enactment: Any,
+        source_document_id: int,
+        issue: IssueRef,
+        issue_result: PipelineIssueResult,
+    ) -> None:
+        """Persist one relevant enactment into legal_text, article, and article_version."""
+        with closing(connect(self.db_path)) as conn:
+            res = persist_enactment(
+                conn,
+                enactment,
+                source_document_id=source_document_id,
+                jo_number=str(issue.number),
+                language="ar" if issue.edition == "ar" else "fr",
+                notes=f"Auto-collected from JORADP {issue.year} JO n° {issue.number}",
+            )
+            if res.get("status") == "inserted":
+                issue_result.persisted_count += 1
+
+
+# @feature F1.5  main - CLI entrypoint for live JORADP collection and persistence
+# @tests   backend/tests/f1_collect/test_collection_pipeline.py
+# @demo    make demo F=F1.5
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run live JORADP collection, relevance filtering, and optional SQLite persistence.
+
+    Inputs: optional CLI argv (--issues, --editions, --dry-run, --persist, --db).
+    Outputs: exit code 0 when no processing errors occurred, else 1.
+    Example: python -m app.f1_collect.collection_pipeline --issues 2021:39 --editions fr --persist
+    """
+    import argparse
+    from dataclasses import replace
+
+    from app.common.llm_gateway import make_gateway
+
+    parser = argparse.ArgumentParser(description="Collect and filter JORADP issues.")
+    parser.add_argument("--issues", required=True, help="Issue spec, e.g. 2021:39")
+    parser.add_argument("--editions", default="fr", help="Comma-separated editions: fr,ar")
+    parser.add_argument("--dry-run", action="store_true", help="Plan downloads without network I/O")
+    parser.add_argument("--persist", action="store_true", help="Persist relevant texts to SQLite")
+    parser.add_argument("--db", type=Path, default=None, help="Optional SQLite DB path override")
+    args = parser.parse_args(list(argv) if argv is not None else None)
+
+    settings = get_settings()
+    if args.db is not None:
+        settings = replace(settings, db_path=args.db)
+    db_path = resolve_db_path(settings)
+    gw = make_gateway(settings=settings, db_path=db_path) if not args.dry_run else None
+    pipeline = CollectionPipeline.from_settings(
+        relevance_filter=RelevanceFilter(gateway=gw),
+        settings=settings,
+    )
+    editions = tuple(e.strip() for e in args.editions.split(",") if e.strip())
+    report = pipeline.run(
+        issues=args.issues, editions=editions, dry_run=args.dry_run, persist=args.persist
+    )
+    for iss in report.issues:
+        print(
+            f"{iss.issue.edition}:{iss.issue.year}:{iss.issue.number} status={iss.status} "
+            f"doc_id={iss.source_document_id} split={iss.enactments_count} "
+            f"relevant={iss.relevant_count} persisted={iss.persisted_count}"
+        )
+    for err in report.errors:
+        print(f"ERROR: {err}")
+    return 1 if report.errors else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

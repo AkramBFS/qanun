@@ -106,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     _ = argv
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    print("=== [Jurideazor] Feature F6.5 Demo: Under the Hood (Q0-Q8 Trace) ===")
+    print("=== [Qanun] Feature F6.5 Demo: Under the Hood (Q0-Q8 Trace) ===")
 
     app = create_app()
     app.dependency_overrides[get_pipeline] = lambda: _TracePipeline()

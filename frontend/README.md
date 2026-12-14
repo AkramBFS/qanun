@@ -1,7 +1,7 @@
 # Frontend Interface (F6.1–F6.6)
 
 ## Purpose
-React + Vite + Tailwind web application for Jurideazor. Renders the bilingual (`EN`/`FR`) legal research workspace backed exclusively by the 15 live FastAPI REST endpoints (`D-026`, `D-029`, zero static UI fixtures at runtime):
+React + Vite + Tailwind web application for Qanun. Renders the bilingual (`EN`/`FR`) legal research workspace backed exclusively by the 15 live FastAPI REST endpoints (`D-026`, `D-029`, zero static UI fixtures at runtime):
 - **F6.1 (Ask page):** Multi-turn conversations persisted under `juri_conversations_v2` (one-time migration from `juri_session_turns_v1`), stateless follow-up history (last 3 turns), `Interpreted as:` line (`dir="auto"`), live NDJSON stage progress (`POST /api/ask/stream` with silent fallback to `POST /api/ask`), multilingual composer (`dir="auto"`, `@` text citation, `/` quick actions, `as_of` date picker), four-part verified answer sheet (A)–(D) with per-block RTL/LTR direction (`D-028`), derivation ladder, server-side clarification (`E17`), refusal (`UC10`), retrieval-only (`E12`), PII warning (`E22`), input validation (`E23`), and health/maintenance banners (`E24`).
 - **F6.2 (Citation panel):** Docked/slide-over workbench showing exact cited article text with highlighted quote, metadata, introducing text, relations, and source provenance (`Citation > Source`).
 - **F6.3 (Time Machine):** Historical `as_of` slider (`GET /api/article/{ref_key}/{number}?as_of=`) with layout-safe wrapping/truncation for narrow docked panes, superseded, `E10` (`not_yet_existing`), `E11` (`abrogated`), and `before_snapshot` states plus word-level `Compare` redline (`F3.4`).

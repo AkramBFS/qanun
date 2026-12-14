@@ -1292,3 +1292,61 @@ def test_pipeline_multilingual_refusal_invariance_and_llm_unavailable_fallback(
     assert q1.data["language_fallback"] is True
     assert q3.data["translated"] is False and q3.data["translation_fallback"] is True
     assert q3.data["search_query"] == "What is the maximum probation period under labor law?"
+
+
+def test_norm_ranking_dedup_and_unapplied_amendment_notice(tmp_path: Path) -> None:
+    """Verify norm ranking pairs are deduplicated and unapplied amending laws emit a notice."""
+    from contextlib import closing
+
+    from app.common.models import ConflictNote
+    from app.common.repository import insert_legal_text, insert_text_relation
+    from app.f5_reasoning.pipeline import (
+        _provenance_and_unapplied_notes,
+        _select_relevant_norm_pairs,
+    )
+
+    conflicts = [
+        ConflictNote(
+            higher_ref="constitution-1996-extract#57",
+            lower_ref=f"loi-90-11#{i}",
+            reason="Lex superior",
+        )
+        for i in range(1, 15)
+    ] + [
+        ConflictNote(
+            higher_ref="constitution-1996-extract#54",
+            lower_ref="loi-90-11#1",
+            reason="Lex superior",
+        )
+    ]
+    dedup = _select_relevant_norm_pairs(
+        conflicts, focus_refs=["constitution-1996-extract#57"], limit=3
+    )
+    assert len(dedup) == 1
+    assert dedup[0].higher_ref == "constitution-1996-extract#57"
+
+    db_file = tmp_path / "unapplied.sqlite"
+    db_init(db_file)
+    with closing(connect(db_file)) as conn:
+        with conn:
+            t_main = insert_legal_text(conn, ref_key="loi-90-11", kind="loi", norm_rank=2)
+            t_amd = insert_legal_text(
+                conn,
+                ref_key="loi-22-16",
+                kind="loi",
+                norm_rank=2,
+                date_signed="2022-07-20",
+                is_stub=False,
+            )
+            insert_text_relation(
+                conn,
+                from_text_id=t_amd,
+                to_text_id=t_main,
+                relation_type="completes",
+                status="proposed",
+            )
+    notes = _provenance_and_unapplied_notes(
+        db_file, ["constitution-1996-extract#57", "loi-90-11#64"], "fr"
+    )
+    assert any("origine non vérifiée" in n for n in notes)
+    assert any("loi-22-16 -> loi-90-11" in n for n in notes)

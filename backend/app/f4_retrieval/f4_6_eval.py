@@ -319,7 +319,7 @@ def make_bm25_search(db_path: Path) -> Callable[[str, str | None, int], list[Any
         Search callable taking (query, as_of_date, k) returning RetrievedArticle items.
 
     Example:
-        >>> # fn = make_bm25_search(Path("data/db/jurideazor.sqlite"))
+        >>> # fn = make_bm25_search(Path("data/db/qanun.sqlite"))
     """
     from app.f4_retrieval.bm25 import Bm25Retriever
 

@@ -13,7 +13,7 @@ def test_settings_defaults() -> None:
     settings = Settings()
     assert settings.llm_mode == "fake"
     assert settings.env == "dev"
-    assert settings.db_path == "data/db/jurideazor.sqlite"
+    assert settings.db_path == "data/db/qanun.sqlite"
     assert settings.groq_api_key == ""
     assert settings.llm_model == "openai/gpt-oss-120b"
 
@@ -57,10 +57,10 @@ def test_get_settings_loader() -> None:
 def test_resolve_db_path() -> None:
     """Verify relative and absolute DB path resolution."""
     # Relative path
-    rel_settings = Settings(db_path="data/db/jurideazor.sqlite")
+    rel_settings = Settings(db_path="data/db/qanun.sqlite")
     resolved_rel = resolve_db_path(rel_settings)
     assert resolved_rel.is_absolute()
-    assert resolved_rel.name == "jurideazor.sqlite"
+    assert resolved_rel.name == "qanun.sqlite"
 
     # Absolute path
     abs_path = Path("/tmp/test.sqlite").resolve()

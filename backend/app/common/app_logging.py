@@ -16,10 +16,10 @@ from app.common.config import Settings, get_settings
 from app.common.db import connect
 from app.common.repository import llm_call_stats, llm_real_call_total, llm_usage_since
 
-LOGGER_ROOT = "jurideazor"
+LOGGER_ROOT = "qanun"
 _LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
 _DATE_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
-_MANAGED_ATTR = "_jurideazor_managed"
+_MANAGED_ATTR = "_qanun_managed"
 
 # Patterns are concatenated where needed so secret-scanning hooks never flag regex literals.
 _GROQ_KEY_RE = re.compile(r"gsk" + r"_[A-Za-z0-9]{12,}")
@@ -109,7 +109,7 @@ class RedactingFilter(logging.Filter):
 
         Example:
             >>> flt = RedactingFilter()
-            >>> rec = logging.LogRecord("jurideazor", logging.INFO, "", 1, "a@b.dz", (), None)
+            >>> rec = logging.LogRecord("qanun", logging.INFO, "", 1, "a@b.dz", (), None)
             >>> flt.filter(rec) and rec.getMessage() == "[REDACTED_EMAIL]"
             True
         """
@@ -164,7 +164,7 @@ def configure_logging(
     stream: TextIO | None = None,
     secrets: Sequence[str] = (),
 ) -> logging.Logger:
-    """Configure the shared 'jurideazor' logger for API, pipeline, and CLI runs.
+    """Configure the shared 'qanun' logger for API, pipeline, and CLI runs.
 
     Idempotent: calling it multiple times replaces its own handler without duplicating
     log lines. Always attaches RedactingFilter so secrets and personal data never leak.
@@ -175,12 +175,12 @@ def configure_logging(
         secrets: Optional extra secret strings to redact verbatim.
 
     Outputs:
-        Configured root 'jurideazor' logging.Logger instance.
+        Configured root 'qanun' logging.Logger instance.
 
     Example:
         >>> logger = configure_logging("INFO")
         >>> logger.name
-        'jurideazor'
+        'qanun'
     """
     log_level = _resolve_level(level)
     all_secrets = _collect_secrets(secrets)
@@ -201,21 +201,21 @@ def configure_logging(
     return root
 
 
-# @feature X4  get_logger - returns a namespaced jurideazor logger with redaction enabled
+# @feature X4  get_logger - returns a namespaced qanun logger with redaction enabled
 # @tests   backend/tests/common/test_logging.py
 # @demo    make demo F=X4
 def get_logger(name: str = "") -> logging.Logger:
-    """Return a child logger under 'jurideazor' protected by RedactingFilter.
+    """Return a child logger under 'qanun' protected by RedactingFilter.
 
     Inputs:
         name: Short subsystem name such as 'api', 'pipeline', 'llm', or 'cli'.
 
     Outputs:
-        logging.Logger named 'jurideazor' (when empty) or 'jurideazor.<name>'.
+        logging.Logger named 'qanun' (when empty) or 'qanun.<name>'.
 
     Example:
         >>> get_logger("pipeline").name
-        'jurideazor.pipeline'
+        'qanun.pipeline'
     """
     clean = name.strip(".")
     if not clean or clean == LOGGER_ROOT:
@@ -275,14 +275,14 @@ def read_call_counter(db_path: Path, *, settings: Settings | None = None) -> Cal
     """Read cumulative and 24-hour LLM call counts from SQLite via repository helpers.
 
     Inputs:
-        db_path: Path to an initialized Jurideazor SQLite database.
+        db_path: Path to an initialized Qanun SQLite database.
         settings: Optional Settings providing daily request/token budget caps.
 
     Outputs:
         CallCounterSnapshot aggregating llm_call_log without running raw SQL here.
 
     Example:
-        >>> snap = read_call_counter(Path("data/db/jurideazor.sqlite"))  # doctest: +SKIP
+        >>> snap = read_call_counter(Path("data/db/qanun.sqlite"))  # doctest: +SKIP
     """
     cfg = settings if settings is not None else get_settings()
     with closing(connect(db_path)) as conn:

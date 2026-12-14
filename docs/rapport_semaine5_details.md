@@ -4,7 +4,7 @@ Ce document rassemble les détails chiffrés qui complètent la rubrique « Ce q
 
 ## 1. Versions datées des articles modifiés (F3.2)
 
-Source : `docs/results/dated_versions.md` (base `data/db/jurideazor.sqlite`, `origin/dev` `ff4f3de`).
+Source : `docs/results/dated_versions.md` (base `data/db/qanun.sqlite`, `origin/dev` `ff4f3de`).
 
 - **Critère « au moins 3 articles modifiés suivis sur toutes leurs versions » : OUI (4 articles)** : `42`, `44`, `73` et `73-4` disposent chacun de **2 rédactions successives** datées (`1990-04-25`..`1996-07-09` puis `1996-07-10`..en vigueur pour `42` et `44` ; `1990-04-25`..`1991-12-24` puis `1991-12-25`..en vigueur pour `73` ; `1991-12-25`..`1996-07-09` puis `1996-07-10`..en vigueur pour `73-4`).
 - `73-1` n'a qu'**1 seule version** (inséré par la loi `91-29` le `1991-12-25`, jamais modifié ensuite).

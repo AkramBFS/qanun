@@ -103,7 +103,7 @@ export function Sidebar({
         isCollapsedView ? 'w-[56px]' : 'w-[260px]'
       }`}
     >
-      {/* 1. Fixed Header: brand mark + "Jurideazor" + collapse button (Sec. 4.1) */}
+      {/* 1. Fixed Header: brand mark + "Qanun" + collapse button (Sec. 4.1) */}
       <div className="h-12 px-3 flex items-center justify-between gap-2 shrink-0">
         {!isCollapsedView ? (
           <>

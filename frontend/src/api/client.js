@@ -1,5 +1,5 @@
 /**
- * REST API client for communicating with the Jurideazor FastAPI backend.
+ * REST API client for communicating with the Qanun FastAPI backend.
  */
 
 // @feature X3  ApiError - typed error wrapper for REST API and network failures
@@ -7,7 +7,7 @@
 // @demo    npm run dev
 export class ApiError extends Error {
   /**
-   * Represent a structured HTTP or network error returned by the Jurideazor API.
+   * Represent a structured HTTP or network error returned by the Qanun API.
    *
    * @param {object} opts - Error details ({ status, message, detail, feature, owner, isNetwork }).
    * @returns {ApiError} Error instance with classification helpers.

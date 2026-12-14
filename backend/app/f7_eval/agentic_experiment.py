@@ -262,7 +262,7 @@ def render_chain_vs_agentic_markdown(reports: Sequence[ChainVsAgenticReport]) ->
     lines = [
         "# Simple Chain vs. Bounded Agentic Loop Evaluation (Stretch Experiment, Dev Split)",
         "",
-        "Compares Jurideazor's fixed single-pass retrieval chain (`simple_chain`) against a "
+        "Compares Qanun's fixed single-pass retrieval chain (`simple_chain`) against a "
         "hand-written bounded agentic controller (`bounded_agentic_loop`, max 3 steps: "
         "`search` -> conditional `ontology_expand` + RRF -> conditional `graph_expand` + "
         "norm ranking; zero orchestration frameworks).",
@@ -324,7 +324,7 @@ def main(argv: list[str] | None = None) -> int:
     Example: main(["--out", "docs/results/chain_vs_agentic_eval.md"])
     """
     parser = argparse.ArgumentParser(description="Simple chain vs bounded agentic loop benchmark")
-    parser.add_argument("--db", type=Path, default=Path("data/db/jurideazor.sqlite"))
+    parser.add_argument("--db", type=Path, default=Path("data/db/qanun.sqlite"))
     parser.add_argument("--csv", type=Path, default=Path("data/questions/test_set_v1.csv"))
     parser.add_argument("--out", type=Path, default=Path("docs/results/chain_vs_agentic_eval.md"))
     parser.add_argument("--with-hybrid", action="store_true")

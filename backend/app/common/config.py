@@ -1,4 +1,4 @@
-"""Application configuration and secrets management for Jurideazor."""
+"""Application configuration and secrets management for Qanun."""
 
 import os
 from dataclasses import dataclass
@@ -62,7 +62,7 @@ class Settings:
     groq_api_key: str = ""
     llm_model: str = DEFAULT_LLM_MODEL
     llm_mode: str = "fake"
-    db_path: str = "data/db/jurideazor.sqlite"
+    db_path: str = "data/db/qanun.sqlite"
     env: str = "dev"
     llm_min_interval_s: float = 2.5
     llm_max_retries: int = 2
@@ -280,7 +280,7 @@ def get_settings() -> Settings:
         groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
         llm_model=os.getenv("LLM_MODEL", "").strip() or DEFAULT_LLM_MODEL,
         llm_mode=llm_mode,
-        db_path=os.getenv("DB_PATH", "data/db/jurideazor.sqlite").strip(),
+        db_path=os.getenv("DB_PATH", "data/db/qanun.sqlite").strip(),
         env=os.getenv("ENV", "dev").strip(),
         log_level=_env_choice(
             "LOG_LEVEL", "info", choices=("debug", "info", "warning", "error")
@@ -305,7 +305,7 @@ def resolve_db_path(settings: Settings) -> Path:
         Absolute Path resolved against repository root if relative.
 
     Example:
-        >>> s = Settings(db_path="data/db/jurideazor.sqlite")
+        >>> s = Settings(db_path="data/db/qanun.sqlite")
         >>> p = resolve_db_path(s)
         >>> p.is_absolute()
         True

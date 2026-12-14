@@ -1,4 +1,4 @@
-# Jurideazor Architecture
+# Qanun Architecture
 
 ## Architecture and stack
 

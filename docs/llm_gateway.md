@@ -1,6 +1,6 @@
 # Feature X1 — LLM Gateway and Prompt Loader
 
-The LLM gateway (`app.common.llm_gateway`) is the single door for every generative-model call in Jurideazor. No other module may import `requests` for model calls or talk to the provider API directly.
+The LLM gateway (`app.common.llm_gateway`) is the single door for every generative-model call in Qanun. No other module may import `requests` for model calls or talk to the provider API directly.
 
 ## Course Model and Why
 
@@ -36,7 +36,7 @@ The LLM gateway (`app.common.llm_gateway`) is the single door for every generati
 5. **Per-minute limiter (`BudgetLimiter.acquire`)**: enforce `min_interval_s` and sliding 60-second `tpm_limit` for `need`.
 6. **Backend call & settle**: send the request; on `BackendError`, `quota_daily` is terminal (`QuotaExhausted` immediately), `client`/`unknown` re-raise, `empty` retries once (`BackendUnavailable`), and `rate_limit`/`server`/`network` retry up to `max_retries` times (repeating steps 4–5). On success, call `limiter.settle(entry_id, actual_tokens)` when token counts are reported.
 7. **JSON repair (if `generate_json`)**: parse / validate against the Pydantic schema; on failure run one `json_repair` call (`temperature=0.0`, original truncated to 4,000 chars and previous reply to 2,000 chars).
-8. **Cache store & call log**: store raw output in `llm_cache`, append one row to `llm_call_log`, and log metadata at `INFO` (`jurideazor.llm`, never prompt text or API keys).
+8. **Cache store & call log**: store raw output in `llm_cache`, append one row to `llm_call_log`, and log metadata at `INFO` (`qanun.llm`, never prompt text or API keys).
 
 ## Exceptions and Pipeline Handling
 

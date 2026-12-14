@@ -70,7 +70,7 @@ class ReviewQueue:
     Owner: Souki. Feature F2.6.
     Inputs: db_path to SQLite corpus database.
     Outputs: ReviewQueue instance.
-    Example: ReviewQueue(Path("data/db/jurideazor.sqlite"))
+    Example: ReviewQueue(Path("data/db/qanun.sqlite"))
     """
 
     def __init__(self, db_path: Path) -> None:

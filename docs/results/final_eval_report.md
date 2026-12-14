@@ -1,6 +1,6 @@
 # Final Milestone Evaluation Report (`dev` Split, Offline Reproducible)
 
-Generated from live SQLite `qa_run` / `qa_result` records (`runs #7–#11` in `data/db/jurideazor.sqlite`) using `EvalRunner` (`F7.2`), `f7_eval.metrics.summarize` (`F7.3`), and `f7_eval.tables.comparison_table` (`F7.4`).
+Generated from live SQLite `qa_run` / `qa_result` records (`runs #7–#11` in `data/db/qanun.sqlite`) using `EvalRunner` (`F7.2`), `f7_eval.metrics.summarize` (`F7.3`), and `f7_eval.tables.comparison_table` (`F7.4`).
 
 ## Experimental Setup
 
@@ -49,7 +49,7 @@ Generated from live SQLite `qa_run` / `qa_result` records (`runs #7–#11` in `d
 4. **Hydrated Amending Texts (`Q003`, `Q032`, `Q015`):** On `Q003` and `Q032`, `ordonnance-96-21#6` (the amending article that rewrote Art. 42) ranks 1st and `loi-90-11#42` ranks 2nd. On `Q015` (whose original `loi-90-11#26` was abrogated in 1997), `ordonnance-97-03#6` (the in-force daily amplitude rule) ranks 1st.
 5. **Deterministic Refusal Layer:** At `PIPELINE_MIN_TOP_SCORE=0.50`, `7/8` (`0.875`) `out_of_scope` dev questions are refused deterministically without any LLM call and with `0/16` (`0%`) false refusals on in-scope questions. The remaining `out_of_scope` item (`Q020`, French labour law paid leave) relies on Q1 LLM scope detection (`in_scope=False`), and pre-existence dated refusals (`Q016`, `Q018`) rely on Q6/Q7 grounded verification.
 6. **Related Subsystem & Stretch Benchmarks:**
-   - F1.5 Relevance Filter (`102` labelled texts): Precision `1.000`, Recall `1.000`, F1 `1.000` (`docs/results/f1_5_relevance_eval.md`).
+   - F1.5 Relevance Filter (`48` unseen texts, `44/48` human-verified; `V2-009`, `V2-010`, `V2-023`, `V2-024` unsure): Precision `0.7692`, Recall `0.8333`, F1 `0.8000`, `5` borderline LLM calls (`docs/results/f1_5_relevance_eval_v2.md`; supersedes the leaked 102-text set).
    - F5.6 Refusal Threshold Calibration: Precision `1.000`, Recall `0.875`, F1 `0.933` at `tau=0.50` (`docs/results/refusal_threshold_calibration.md`).
    - Stretch Experiment (Simple Chain vs. Bounded Agentic Loop on `dev`): Hybrid Hit@1 `0.556 -> 0.667`, MRR `0.706 -> 0.761`; BM25 Hit@10 `0.778 -> 0.833`, MRR `0.505 -> 0.524` (`docs/results/chain_vs_agentic_eval.md`).
 

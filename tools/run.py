@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified CLI task runner for Jurideazor across all operating systems."""
+"""Unified CLI task runner for Qanun across all operating systems."""
 
 import argparse
 import os
@@ -59,7 +59,7 @@ def run_command(
 
 def cmd_setup(args: list[str]) -> int:
     """Bootstrap local environment: create .venv, install dependencies and git hooks."""
-    print("=== [Jurideazor] Setting up environment ===")
+    print("=== [Qanun] Setting up environment ===")
     venv_dir = REPO_ROOT / ".venv"
     if not venv_dir.is_dir():
         print(f"Creating virtual environment at {venv_dir}...")
@@ -474,7 +474,7 @@ COMMANDS = {
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Jurideazor project task runner.")
+    parser = argparse.ArgumentParser(description="Qanun project task runner.")
     parser.add_argument("command", choices=list(COMMANDS.keys()), help="Task to run")
     parser.add_argument(
         "args", nargs=argparse.REMAINDER, help="Additional task arguments"

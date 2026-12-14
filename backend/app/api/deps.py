@@ -1,4 +1,4 @@
-"""FastAPI dependency providers for Jurideazor API routes (Feature F5.5)."""
+"""FastAPI dependency providers for Qanun API routes (Feature F5.5)."""
 
 from functools import lru_cache
 

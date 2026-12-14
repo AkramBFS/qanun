@@ -995,7 +995,7 @@ def build_runner(
 
     Inputs: SQLite db_path, optional Settings, offline flag (uses CacheOnlyBackend).
     Outputs: configured EvalRunner instance.
-    Example: build_runner(Path("data/db/jurideazor.sqlite"), offline=True)
+    Example: build_runner(Path("data/db/qanun.sqlite"), offline=True)
     """
     cfg = settings if settings is not None else get_settings()
     resolved_db = Path(db_path)

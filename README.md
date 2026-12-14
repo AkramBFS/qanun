@@ -1,6 +1,6 @@
-# Jurideazor
+# Qanun
 
-Jurideazor is an answer engine for Algerian labour law (Loi 90-11 and modifying texts).
+Qanun is an answer engine for Algerian labour law (Loi 90-11 and modifying texts).
 It collects official legal texts, tracks article versions over time, and retrieves answers with verifiable citations.
 Built for university module RCR (M1-IA, UC2), emphasizing deterministic verification where code decides and the LLM reads and writes.
 

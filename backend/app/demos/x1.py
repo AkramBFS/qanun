@@ -105,7 +105,7 @@ def _demo_prompt_too_large(db_path: Path) -> None:
 
 def main() -> int:
     """Run offline 7-step demonstration of the LLM gateway and clean up temp storage."""
-    print("=== [Jurideazor] Feature X1 Demo: LLM Gateway ===")
+    print("=== [Qanun] Feature X1 Demo: LLM Gateway ===")
     with tempfile.TemporaryDirectory() as tmp_dir:
         root = Path(tmp_dir)
         db_path = root / "demo_x1.sqlite"

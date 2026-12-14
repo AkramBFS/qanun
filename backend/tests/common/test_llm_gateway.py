@@ -445,7 +445,7 @@ def test_rate_limiter_spacing_and_cache_hit_bypass(db_path: Path) -> None:
 
 def test_secret_redaction_in_log_and_db(db_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """Configured secrets are replaced with [REDACTED] in call_log and never logged."""
-    caplog.set_level(logging.INFO, logger="jurideazor.llm")
+    caplog.set_level(logging.INFO, logger="qanun.llm")
     secret = "gsk" + "_" + "FAKE_SECRET_TOKEN_12345"
     backend = FlakyBackend(FakeBackend(), [BackendError("client", f"invalid key {secret}")])
     gw = LLMGateway(backend, db_path=db_path, secrets=(secret,))
@@ -735,7 +735,7 @@ def test_daily_guard_ignores_fake_backends(db_path: Path) -> None:
 
 def test_daily_warning_is_logged_once(db_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """Crossing 80 percent of a daily limit logs one warning for the gateway."""
-    caplog.set_level(logging.WARNING, logger="jurideazor.llm")
+    caplog.set_level(logging.WARNING, logger="qanun.llm")
     _log_real(db_path, calls=8, tokens=0)
     gw = LLMGateway(FakeBackend(mode="real"), db_path=db_path, daily_requests=10)
     gw.generate_text(LLMRequest(task="t", prompt="p1"))

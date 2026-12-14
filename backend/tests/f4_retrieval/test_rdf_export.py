@@ -68,7 +68,7 @@ def test_rdf_turtle_export_and_sparql_select(tmp_path: Path) -> None:
 
     abrogations = run_sparql_select(
         db_path,
-        "PREFIX juri: <https://jurideazor.local/vocab#> "
+        "PREFIX juri: <https://qanun.local/vocab#> "
         "SELECT ?src ?num WHERE { ?src juri:abrogates ?art . ?art juri:articleNumber ?num }",
     )
     assert len(abrogations) == 1
