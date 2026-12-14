@@ -1,0 +1,251 @@
+{
+  "manifest_version": 1,
+  "transcribed_by": "Claude Code (AI draft read from the PDF page images)",
+  "confirmed_by": "Anas",
+  "confirmed_on": "2026-12-11",
+  "target_ref_key": "loi-90-11",
+  "sources": {
+    "F1991068": {
+      "local_path": "data/raw/F1991068.pdf",
+      "sha256": "15c9472c1acfdd3bfbf7c8fc4ad3d9f4c89e4a48cbe5b6d97e9e1cc15a04de92",
+      "url": "https://www.joradp.dz/FTP/jo-francais/1991/F1991068.pdf",
+      "jo_year": 1991,
+      "jo_number": "68",
+      "page_count": 45,
+      "jo_publication_date": "1991-12-25"
+    },
+    "F1994020": {
+      "local_path": "data/raw/F1994020.pdf",
+      "sha256": "dd42ae5f66c4c7a4b2ce2ed621cad2f363f3e129d107f343fe3eae8062431eea",
+      "url": "https://www.joradp.dz/FTP/jo-francais/1994/F1994020.pdf",
+      "jo_year": 1994,
+      "jo_number": "20",
+      "page_count": 18,
+      "jo_publication_date": "1994-04-13"
+    },
+    "F1997003": {
+      "local_path": "data/raw/F1997003.pdf",
+      "sha256": "8fe254d8c46e81a57a1d3e7f07668019b1280a95edb1b802e4c619450dca0501",
+      "url": "https://www.joradp.dz/FTP/jo-francais/1997/F1997003.pdf",
+      "jo_year": 1997,
+      "jo_number": "3",
+      "page_count": 19,
+      "jo_publication_date": "1997-01-12"
+    }
+  },
+  "amending_texts": {
+    "loi-91-29": {
+      "source": "F1991068",
+      "pdf_page_start": 7,
+      "pdf_page_end": 8,
+      "jo_page_start": 2167,
+      "jo_page_end": 2168,
+      "effective_date": "1991-12-25",
+      "effective_date_rule": "P-001 fallback: Art. 4 only orders publication, so the JO publication date applies."
+    },
+    "decret-legislatif-94-03": {
+      "source": "F1994020",
+      "pdf_page_start": 5,
+      "pdf_page_end": 5,
+      "jo_page_start": 5,
+      "jo_page_end": 5,
+      "effective_date": "1994-04-13",
+      "effective_date_rule": "P-001 fallback: Art. 2 only orders publication, so the JO publication date applies."
+    },
+    "ordonnance-97-02": {
+      "source": "F1997003",
+      "pdf_page_start": 5,
+      "pdf_page_end": 6,
+      "jo_page_start": 5,
+      "jo_page_end": 6,
+      "effective_date": "1997-01-12",
+      "effective_date_rule": "P-001 fallback: Art. 5 only orders publication, so the JO publication date applies."
+    }
+  },
+  "relations": [
+    {
+      "from": "loi-91-29",
+      "article": "73-2",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 3. — L'article 73 de la loi n° 90-11 du 21 avril 1990 susvisée est complétée par les articles 73-1, 73-2, 73-3, 73-4, 73-5, 73-6 suivants :"
+    },
+    {
+      "from": "loi-91-29",
+      "article": "73-3",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 3. — L'article 73 de la loi n° 90-11 du 21 avril 1990 susvisée est complétée par les articles 73-1, 73-2, 73-3, 73-4, 73-5, 73-6 suivants :"
+    },
+    {
+      "from": "loi-91-29",
+      "article": "73-5",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 3. — L'article 73 de la loi n° 90-11 du 21 avril 1990 susvisée est complétée par les articles 73-1, 73-2, 73-3, 73-4, 73-5, 73-6 suivants :"
+    },
+    {
+      "from": "loi-91-29",
+      "article": "73-6",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 3. — L'article 73 de la loi n° 90-11 du 21 avril 1990 susvisée est complétée par les articles 73-1, 73-2, 73-3, 73-4, 73-5, 73-6 suivants :"
+    },
+    {
+      "from": "decret-legislatif-94-03",
+      "article": "87 bis",
+      "relation_type": "completes",
+      "evidence_snippet": "Article 1er. — Les dispositions de la loi n° 90-11 du 21 avril 1990 susvisée sont complétées par un article 87 bis ainsi conçu :"
+    },
+    {
+      "from": "ordonnance-97-02",
+      "article": "52 bis",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 2. — Il est inséré dans la loi n° 90-11 du 21 avril 1990 un article 52 bis, rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-97-02",
+      "article": "52 ter",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 3. — Il est inséré dans la loi n° 90-11 du 21 avril 1990 un article 52 ter, rédigé comme suit :"
+    },
+    {
+      "from": "ordonnance-97-02",
+      "article": "52 quater",
+      "relation_type": "completes",
+      "evidence_snippet": "Art. 4. — Il est inséré dans la loi n° 90-11 du 21 avril 1990 un article 52 quater, rédigé comme suit :"
+    }
+  ],
+  "articles": [
+    {
+      "number": "73-2",
+      "versions": [
+        {
+          "introduced_by": "loi-91-29",
+          "source": "F1991068",
+          "version_kind": "amendment",
+          "valid_from": "1991-12-25",
+          "pdf_page": 7,
+          "jo_page": 2167,
+          "paragraphs": [
+            "Le licenciement prévu à l'article 73 ci-dessus est prononcé dans le respect des procédures fixées par le règlement intérieur.",
+            "Celles-ci prévoient obligatoirement la notification écrite de la décision de licenciement, l'audition par l'employeur du travailleur concerné qui peut à cette occasion se faire assister d'un travailleur de son choix, appartenant à l'organisme employeur."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "73-3",
+      "versions": [
+        {
+          "introduced_by": "loi-91-29",
+          "source": "F1991068",
+          "version_kind": "amendment",
+          "valid_from": "1991-12-25",
+          "pdf_page": 7,
+          "jo_page": 2167,
+          "paragraphs": [
+            "Tout licenciement individuel intervenu en violation des dispositions de la présente loi est présumé abusif, à charge pour l'employeur d'apporter la preuve du contraire."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "73-5",
+      "versions": [
+        {
+          "introduced_by": "loi-91-29",
+          "source": "F1991068",
+          "version_kind": "amendment",
+          "valid_from": "1991-12-25",
+          "pdf_page": 8,
+          "jo_page": 2168,
+          "paragraphs": [
+            "Le licenciement ouvre droit, pour le travailleur qui n'a pas commis de faute grave, à un délai-congé dont la durée minimale est fixée dans les accords ou conventions collectives."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "73-6",
+      "versions": [
+        {
+          "introduced_by": "loi-91-29",
+          "source": "F1991068",
+          "version_kind": "amendment",
+          "valid_from": "1991-12-25",
+          "pdf_page": 8,
+          "jo_page": 2168,
+          "paragraphs": [
+            "Le travailleur licencié a droit pendant la durée de son délai-congé, à deux heures par jour, cumulables et rémunérées pour lui permettre de rechercher un autre emploi.",
+            "L'organisme employeur peut s'acquitter de l'obligation de donner le délai-congé en versant au travailleur licencié une somme égale à la rémunération totale qu'il aurait perçue pendant le même temps.",
+            "La cessation d'activité ne libère pas l'organisme employeur de son obligation de respecter le délai-congé."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "87 bis",
+      "versions": [
+        {
+          "introduced_by": "decret-legislatif-94-03",
+          "source": "F1994020",
+          "version_kind": "amendment",
+          "valid_from": "1994-04-13",
+          "pdf_page": 5,
+          "jo_page": 5,
+          "paragraphs": [
+            "Le salaire national minimum garanti, prévu à l'article 87 ci-dessus, comprend le salaire de base, les indemnités et primes de toute nature à l'exclusion des indemnités versées au titre de remboursement de frais engagés par le travailleur."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "52 bis",
+      "versions": [
+        {
+          "introduced_by": "ordonnance-97-02",
+          "source": "F1997003",
+          "version_kind": "amendment",
+          "valid_from": "1997-01-12",
+          "pdf_page": 6,
+          "jo_page": 6,
+          "paragraphs": [
+            "L'indemnité de congé annuel due aux travailleurs des professions, branches et secteurs d'activité qui ne sont pas habituellement occupés d'une façon continue par un même organisme employeur au cours de la période retenue pour l'appréciation du droit au congé, est payée par une caisse spécifique.",
+            "Les organismes employeurs cités ci-dessus doivent obligatoirement s'affilier à cette caisse.",
+            "Les professions, branches et secteurs d'activité prévus ci-dessus sont fixés par voie réglementaire."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "52 ter",
+      "versions": [
+        {
+          "introduced_by": "ordonnance-97-02",
+          "source": "F1997003",
+          "version_kind": "amendment",
+          "valid_from": "1997-01-12",
+          "pdf_page": 6,
+          "jo_page": 6,
+          "paragraphs": [
+            "Les dépenses afférentes au paiement de l'indemnité de congé prévue à l'article 52 bis ci-dessus, ainsi que les frais de gestion sont couverts par une cotisation à la charge exclusive des organismes employeurs.",
+            "Le taux et les modalités de recouvrement de cette cotisation sont fixés par voie réglementaire."
+          ]
+        }
+      ]
+    },
+    {
+      "number": "52 quater",
+      "versions": [
+        {
+          "introduced_by": "ordonnance-97-02",
+          "source": "F1997003",
+          "version_kind": "amendment",
+          "valid_from": "1997-01-12",
+          "pdf_page": 6,
+          "jo_page": 6,
+          "paragraphs": [
+            "La création de la caisse spécifique prévue à la présente ordonnance ainsi que les conditions et modalités de son fonctionnement sont fixées par voie réglementaire."
+          ]
+        }
+      ]
+    }
+  ]
+}
