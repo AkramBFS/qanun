@@ -8,6 +8,7 @@ from pathlib import Path
 
 from tools.gen_contracts import (
     HEADER_LINE,
+    _portable_signature,
     generate_contracts,
     render_models_section,
     render_module_services,
@@ -103,3 +104,10 @@ def test_committed_contracts_doc_up_to_date_and_status_accuracy() -> None:
     assert "| F4.2 | Lead | implemented |" in dense_line
     assert "| F4.4 | Moundji | implemented |" in ont_line
     assert "| F4.1-F4.3 |" in proto_line and proto_line.endswith("| protocol |")
+
+
+def test_path_default_is_written_the_same_on_every_os() -> None:
+    def load(folder=Path("data/amending_texts")):
+        """Fake function with a Path default."""
+
+    assert _portable_signature(load) == "(folder=Path('data/amending_texts'))"
