@@ -1,6 +1,6 @@
 # Prompt Templates
 
-Standard prompts used for AI coding assistance and oral defence preparation in Jurideazor.
+Standard prompts used for AI coding assistance and oral defence preparation in Qanun.
 
 ---
 
@@ -24,7 +24,7 @@ End with the five-line explanation:
 
 ```text
 Explain <file> as if I must present it to a professor at an oral defence:
-- Purpose: what problem this file solves in Jurideazor.
+- Purpose: what problem this file solves in Qanun.
 - Data in and out: what structures/parameters enter and leave.
 - The three key lines: the most critical algorithmic or logic lines and why they matter.
 - One question he might ask: anticipating an exam question and providing the correct answer.

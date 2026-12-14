@@ -677,7 +677,7 @@ export function SignatureScrollPane({
   )
 }
 
-// @feature F6.1  LoadingState - calm skeleton/pulse loading card matching Jurideazor surfaces
+// @feature F6.1  LoadingState - calm skeleton/pulse loading card matching Qanun surfaces
 // @tests   frontend/tests/Primitives.test.jsx
 // @demo    npm run dev
 export function LoadingState({ label, lines = 3, compact = false }) {

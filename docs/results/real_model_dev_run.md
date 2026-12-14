@@ -7,7 +7,7 @@ First run of the full answer chain on the real model: query analysis (Q1, F5.1),
 - Date: 2026-12-04. Model: `openai/gpt-oss-120b` through `LLMGateway` (`LLM_MODE=real`), no cache hit.
 - Questions: the `dev` split of `data/questions/test_set_v1.csv`, 18 questions (15 FR, 3 AR). The held-out split was not run.
 - Retriever: `bm25`, k = 10. Dense and hybrid were not used: the `bge-m3` vectors are not on this machine.
-- Database: local copy of `data/db/jurideazor.sqlite` (loi 90-11 consolidated text, 178 article versions).
+- Database: local copy of `data/db/qanun.sqlite` (loi 90-11 consolidated text, 178 article versions).
 - Command: `LLM_MODE=real python tools/run.py eval --split dev --retriever bm25 --use-llm --name real-model-bm25-dev`
 - Cost: 36 real calls (report count); 62,000 input and 11,600 output tokens in the call log; average latency 18 s for analysis and 30 s for generation (free tier).
 

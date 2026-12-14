@@ -354,7 +354,7 @@ class CitationVerifier:
     Owner: Anas. Feature F5.3.
     Inputs: db_path pointing to the corpus SQLite database.
     Outputs: CitationVerifier instance.
-    Example: CitationVerifier(Path("data/db/jurideazor.sqlite"))
+    Example: CitationVerifier(Path("data/db/qanun.sqlite"))
     """
 
     def __init__(self, db_path: Path) -> None:

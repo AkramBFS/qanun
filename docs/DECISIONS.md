@@ -1,6 +1,6 @@
 # Architectural Decision Records (ADR)
 
-This document records the architectural and engineering decisions for Jurideazor.
+This document records the architectural and engineering decisions for Qanun.
 
 ## ADR Template
 
@@ -286,7 +286,7 @@ Renumbered from D-007 (duplicate number).
 - **Status**: Accepted
 - **Context**: Feature X4 previously existed only as the `llm_call_log` SQLite table and an unconfigured logger in `llm_gateway.py`, with no consistent logging setup across the FastAPI service, `AnswerPipeline`, and CLI entrypoints, no centralized secret/personal-data redaction filter, and no unified call-counter summary showing 24-hour quota consumption against local budgets.
 - **Decision**:
-  1. *Dedicated X4 module (`backend/app/common/app_logging.py`)*: Provide `configure_logging` (idempotent UTC ISO-8601 `stderr` handler on `"jurideazor"`, controlled by `LOG_LEVEL` in `Settings` and `.env.example`, default `INFO`), `get_logger`, `sanitize_log_text`, and `RedactingFilter`.
+  1. *Dedicated X4 module (`backend/app/common/app_logging.py`)*: Provide `configure_logging` (idempotent UTC ISO-8601 `stderr` handler on `"qanun"`, controlled by `LOG_LEVEL` in `Settings` and `.env.example`, default `INFO`), `get_logger`, `sanitize_log_text`, and `RedactingFilter`.
   2. *Defense-in-depth redaction*: Attach `RedactingFilter` on both the managed handler and child loggers so configured secrets (`GROQ_API_KEY`), provider key shapes (`gsk_...`, `AIza...`), `Bearer` tokens, email addresses, Algerian/international phone numbers, and 12–20 digit IDs are replaced with `[REDACTED*]` markers before formatting.
   3. *Safe structured events across API, pipeline, and CLIs*: FastAPI middleware (`backend/app/main.py`) logs only `method`, `path`, `status`, and `duration_ms` (never query strings, headers, or request bodies); `AnswerPipeline._finalize` logs `status`, `confidence`, `language`, `as_of`, `refusal`, `llm_calls`, `cached_calls`, and `elapsed_ms` (never raw question or answer text); Lead CLI entrypoints (`llm_gateway`, `pipeline`, `migrate`, `bm25`, `dense`, `search_cli`, `runner`) call `configure_logging()` on startup.
   4. *Easy-to-read LLM call counter*: Add `CallCounterSnapshot`, `read_call_counter` (delegating all SQL to `repository.py`), and `format_call_counter`, wired into `python tools/run.py llm-stats` to display total real backend calls, 24-hour request and token usage against local daily limits, cache-hit/fake/failure totals, and the per-`(mode, task)` breakdown without breaking existing CLI output assertions.

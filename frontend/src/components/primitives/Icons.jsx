@@ -3,7 +3,7 @@
 // @demo    npm run dev
 
 /**
- * Bespoke custom SVG icon family for Jurideazor.
+ * Bespoke custom SVG icon family for Qanun.
  * No third-party icon packages. 20x20 coordinate grid, 1.5px stroke, round caps & joins,
  * slightly soft corners, and one deliberate detail (notch, ribbon, dot, or tear) per glyph.
  *

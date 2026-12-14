@@ -2,7 +2,7 @@
 
 ## Method
 
-- **Corpus & embeddings:** `data/db/jurideazor.sqlite` (`234` article versions, `BAAI/bge-m3` embeddings loaded offline from `data/embeddings/bge-m3.npz`).
+- **Corpus & embeddings:** `data/db/qanun.sqlite` (`234` article versions, `BAAI/bge-m3` embeddings loaded offline from `data/embeddings/bge-m3.npz`).
 - **Retriever:** `HybridRetriever([Bm25Retriever, DenseRetriever], rrf_k=60)`.
 - **Signal evaluated (`AnswerPipeline._top_relevance_score`):** `item.method_scores["dense"]` (true cosine similarity in `[-1, 1]`) when dense scored the top-1 hit, falling back to `item.score` otherwise. Rank-only RRF scores sit in `[0.014, 0.033]` regardless of semantic similarity and cannot separate in-scope from off-topic queries.
 - **Split discipline (D-021/D-022):** Measured strictly on `data/questions/test_set_v1.dev.json` (`18` in-scope questions + `8` `out_of_scope` questions + `2` dated pre-existence refusals `Q016`, `Q018`). **Zero held-out questions were read or evaluated.**

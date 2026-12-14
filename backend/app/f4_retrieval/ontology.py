@@ -51,7 +51,7 @@ class OntologyService:
     runtime expansion by default (set include_unverified=True to opt in).
     Inputs: db_path containing concept and concept_synonym tables.
     Outputs: OntologyService instance.
-    Example: OntologyService(Path("data/db/jurideazor.sqlite"))
+    Example: OntologyService(Path("data/db/qanun.sqlite"))
     """
 
     def __init__(self, db_path: Path) -> None:

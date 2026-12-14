@@ -1,4 +1,4 @@
-"""API route definitions for Jurideazor backend."""
+"""API route definitions for Qanun backend."""
 
 import inspect
 import json

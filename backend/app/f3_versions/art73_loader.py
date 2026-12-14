@@ -247,7 +247,7 @@ def load_article_73_versions(db_path: Path, manifest_path: Path) -> Art73LoadRep
     Running it twice changes nothing. Embeddings of changed versions are deleted; run
     `make embed` afterwards to rebuild the missing ones.
     Inputs: SQLite path, confirmed manifest path. Outputs: Art73LoadReport.
-    Example: load_article_73_versions(Path("data/db/jurideazor.sqlite"), manifest_path)
+    Example: load_article_73_versions(Path("data/db/qanun.sqlite"), manifest_path)
     """
     manifest = read_confirmed_manifest(manifest_path)
     written = invalidated = 0
@@ -311,10 +311,10 @@ def main(argv: list[str] | None = None) -> int:
     Owner: Anas. Feature F3.2.
 
     Inputs: optional CLI arguments (--db, --manifest). Outputs: exit code 0.
-    Example: main(["--db", "data/db/jurideazor.sqlite"])
+    Example: main(["--db", "data/db/qanun.sqlite"])
     """
     parser = argparse.ArgumentParser(description="Load dated versions of Arts. 73, 73-1, 73-4")
-    parser.add_argument("--db", type=Path, default=Path("data/db/jurideazor.sqlite"))
+    parser.add_argument("--db", type=Path, default=Path("data/db/qanun.sqlite"))
     parser.add_argument(
         "--manifest", type=Path, default=Path("data/manifests/loi-90-11-art73.verified.json")
     )

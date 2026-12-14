@@ -18,8 +18,8 @@ from app.common.repository import (
     list_concepts_with_synonyms,
 )
 
-JURI = Namespace("https://jurideazor.local/vocab#")
-RES = Namespace("https://jurideazor.local/resource/")
+JURI = Namespace("https://qanun.local/vocab#")
+RES = Namespace("https://qanun.local/resource/")
 
 _MUTATION_RE = re.compile(
     r"\b(?:INSERT|DELETE|DROP|CLEAR|LOAD|CREATE|MOVE|COPY|ADD)\b", re.IGNORECASE
@@ -98,9 +98,9 @@ def _add_relations_and_concepts(graph: Graph, conn: object) -> None:
 def build_rdf_graph(db_path: Path) -> Graph:
     """Materialize legal texts, articles, relations, and SKOS concepts into an rdflib Graph.
 
-    Inputs: path to initialized Jurideazor SQLite database.
+    Inputs: path to initialized Qanun SQLite database.
     Outputs: populated rdflib.Graph bound to juri, res, skos, and rdfs prefixes.
-    Example: g = build_rdf_graph(Path("data/db/jurideazor.sqlite"))
+    Example: g = build_rdf_graph(Path("data/db/qanun.sqlite"))
     """
     graph = Graph()
     graph.bind("juri", JURI)
@@ -119,9 +119,9 @@ def build_rdf_graph(db_path: Path) -> Graph:
 def export_rdf_turtle(db_path: Path) -> str:
     """Export the SQLite legal graph and SKOS ontology as a deterministic Turtle string.
 
-    Inputs: path to Jurideazor SQLite database.
+    Inputs: path to Qanun SQLite database.
     Outputs: UTF-8 Turtle (.ttl) serialization string.
-    Example: ttl = export_rdf_turtle(Path("data/db/jurideazor.sqlite"))
+    Example: ttl = export_rdf_turtle(Path("data/db/qanun.sqlite"))
     """
     return str(build_rdf_graph(db_path).serialize(format="turtle"))
 
@@ -161,10 +161,10 @@ def main(argv: list[str] | None = None) -> int:
     """Export RDF Turtle or run a read-only SPARQL SELECT query from the command line.
 
     Inputs: optional CLI arguments (--db, --out, --sparql). Outputs: exit code 0.
-    Example: main(["--db", "data/db/jurideazor.sqlite"])
+    Example: main(["--db", "data/db/qanun.sqlite"])
     """
-    parser = argparse.ArgumentParser(description="Export Jurideazor knowledge graph to RDF/SPARQL")
-    parser.add_argument("--db", type=Path, default=Path("data/db/jurideazor.sqlite"))
+    parser = argparse.ArgumentParser(description="Export Qanun knowledge graph to RDF/SPARQL")
+    parser.add_argument("--db", type=Path, default=Path("data/db/qanun.sqlite"))
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--sparql", type=str, default=None)
     args = parser.parse_args(argv)

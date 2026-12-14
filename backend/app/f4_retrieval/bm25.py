@@ -139,7 +139,7 @@ class Bm25Retriever:
 
     Owner: Lead. Feature F4.1.
     Inputs: db_path to SQLite DB and optional VersionManager. Outputs: Bm25Retriever.
-    Example: Bm25Retriever(Path("data/db/jurideazor.sqlite"))
+    Example: Bm25Retriever(Path("data/db/qanun.sqlite"))
     """
 
     name: str = "bm25"

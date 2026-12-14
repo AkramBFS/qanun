@@ -75,7 +75,7 @@ def test_forbid_secrets_env() -> None:
 
 
 def test_forbid_secrets_sqlite() -> None:
-    errors = check_file("jurideazor.sqlite")
+    errors = check_file("qanun.sqlite")
     assert any("SQLite databases must never be committed" in e for e in errors)
 
 

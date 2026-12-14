@@ -123,7 +123,7 @@ class OntologyTagger:
     Owner: Moundji. Feature F2.5.
     Inputs: db_path to SQLite corpus and optional LLMGateway for semantic tagging fallback.
     Outputs: OntologyTagger instance.
-    Example: OntologyTagger(Path("data/db/jurideazor.sqlite"))
+    Example: OntologyTagger(Path("data/db/qanun.sqlite"))
     """
 
     def __init__(self, db_path: Path, gateway: LLMGateway | None = None) -> None:

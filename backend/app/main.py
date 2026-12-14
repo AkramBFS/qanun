@@ -1,4 +1,4 @@
-"""Main application entry point for the Jurideazor FastAPI service."""
+"""Main application entry point for the Qanun FastAPI service."""
 
 import time
 from collections.abc import Awaitable, Callable
@@ -26,11 +26,11 @@ def create_app() -> FastAPI:
     Example:
         >>> application = create_app()
         >>> application.title
-        'Jurideazor API'
+        'Qanun API'
     """
     configure_logging()
     app = FastAPI(
-        title="Jurideazor API",
+        title="Qanun API",
         description="Answer engine for Algerian labour law",
         version="0.1.0",
     )

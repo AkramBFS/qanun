@@ -228,7 +228,7 @@ class CollectionPipeline:
             db_init(self.db_path)
 
         contact = self.settings.collect_contact or "dry-run"
-        user_agent = f"JurideazorStudentProject/0.1 (university coursework; contact: {contact})"
+        user_agent = f"QanunStudentProject/0.1 (university coursework; contact: {contact})"
 
         collection_report = collect(
             issue_refs,

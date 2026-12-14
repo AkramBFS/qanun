@@ -1,6 +1,6 @@
 # Final Milestone Evaluation Report (`dev` Split, Offline Reproducible)
 
-Generated from live SQLite `qa_run` / `qa_result` records (`runs #7–#11` in `data/db/jurideazor.sqlite`) using `EvalRunner` (`F7.2`), `f7_eval.metrics.summarize` (`F7.3`), and `f7_eval.tables.comparison_table` (`F7.4`).
+Generated from live SQLite `qa_run` / `qa_result` records (`runs #7–#11` in `data/db/qanun.sqlite`) using `EvalRunner` (`F7.2`), `f7_eval.metrics.summarize` (`F7.3`), and `f7_eval.tables.comparison_table` (`F7.4`).
 
 ## Experimental Setup
 

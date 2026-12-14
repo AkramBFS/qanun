@@ -60,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    print("=== [Jurideazor] Feature X4 Demo: Logging & Call Counter ===")
+    print("=== [Qanun] Feature X4 Demo: Logging & Call Counter ===")
     log_buffer = io.StringIO()
     fake_secret = "gsk" + "_" + "FakeDemoKeyNeverReal123456"
     configure_logging("INFO", stream=log_buffer, secrets=(fake_secret,))

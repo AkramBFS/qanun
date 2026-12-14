@@ -1,6 +1,6 @@
 # Stage 1 — Weekly Hours Correction (`ordonnance-97-03` & `loi-90-11` Arts. 22–26)
 
-Generated after completing Stage 1 on branch `feature/f3-2-ord-97-03-weekly-hours` (DB pre-Stage-1 backup: `data/db/jurideazor.pre-stage1-20261204.sqlite.bak`, SHA-256 `7BD6B28F38D2EB54B077B875E772B304D69EE733EAB8BEE8B516CD16A47A0DEC`).
+Generated after completing Stage 1 on branch `feature/f3-2-ord-97-03-weekly-hours` (DB pre-Stage-1 backup: `data/db/qanun.pre-stage1-20261204.sqlite.bak`, SHA-256 `7BD6B28F38D2EB54B077B875E772B304D69EE733EAB8BEE8B516CD16A47A0DEC`).
 
 ## 1. Confirmed Sources and Timeline Effects
 
@@ -32,7 +32,7 @@ Note on LLM-alone baseline (`docs/results/llm_alone_baseline.md` row #7): the ba
 
 ## 3. Time Machine & Cross-Article Comparison (`GET /api/article`, `GET /api/diff`)
 
-Verified against `data/db/jurideazor.sqlite`:
+Verified against `data/db/qanun.sqlite`:
 
 - `GET /api/article/loi-90-11/22?as_of=2026-12-04` → `status="abrogated"`, `abrogated_on="1997-03-12"`, `abrogated_by="ordonnance-97-03"`.
 - `GET /api/article/loi-90-11/22?as_of=1995-01-01` → `status="in_force"`, `reliable=true`, `version_id=29`, `valid_from="1990-04-25"`, `valid_to="1997-03-11"` (`quarante quatre (44) heures`).

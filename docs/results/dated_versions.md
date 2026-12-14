@@ -1,6 +1,6 @@
 # Versions datées des articles modifiés (F3.2 — Semaine 5)
 
-Vérifié sur la base `data/db/jurideazor.sqlite` (état `origin/dev` `ff4f3de`) et les manifestes `data/manifests/loi-90-11-art73.verified.json` et `data/manifests/loi-90-11-art42-44.verified.json`.
+Vérifié sur la base `data/db/qanun.sqlite` (état `origin/dev` `ff4f3de`) et les manifestes `data/manifests/loi-90-11-art73.verified.json` et `data/manifests/loi-90-11-art42-44.verified.json`.
 
 ## Tableau des versions datées
 

@@ -87,8 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         graph_data = svc.export()
         sparql_rows = run_sparql_select(
             db_path,
-            "PREFIX juri: <https://jurideazor.local/vocab#> "
-            "SELECT ?s ?t WHERE { ?s juri:applies ?t }",
+            "PREFIX juri: <https://qanun.local/vocab#> SELECT ?s ?t WHERE { ?s juri:applies ?t }",
         )
         print(f"F4.5 norm-ranked top={ranked[0].ref} conflicts={len(conflicts)}")
         print(f"F4.5 graph nodes={len(graph_data.nodes)} edges={len(graph_data.edges)}")

@@ -22,7 +22,7 @@ Self-contained offline console demonstrations invoked via `make demo F=<ID>` or 
 
 ## Known limits
 - Modules in `backend/app/demos/` are intentionally exempt from `tools/check_tags.py` per `AGENTS.md` section 7.
-- `f4_1.py` uses `data/db/jurideazor.sqlite` when present and automatically falls back to a temporary FAKE database when absent.
+- `f4_1.py` uses `data/db/qanun.sqlite` when present and automatically falls back to a temporary FAKE database when absent.
 
 ## Owner
 Lead (Akram) for demo infrastructure and Lead-owned feature demos; each feature owner maintains their own demo module.

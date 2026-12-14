@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standalone Colab embedding script producing fp16 .npz archives for Jurideazor."""
+"""Standalone Colab embedding script producing fp16 .npz archives for Qanun."""
 
 from __future__ import annotations
 
@@ -122,7 +122,7 @@ def _encode_texts(
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     """Parse CLI arguments for standalone Colab corpus embedding."""
     parser = argparse.ArgumentParser(
-        description="Embed exported Jurideazor articles into .npz."
+        description="Embed exported Qanun articles into .npz."
     )
     parser.add_argument("--in", dest="in_path", type=Path, required=True)
     parser.add_argument("--out", dest="out_path", type=Path, required=True)

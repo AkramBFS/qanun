@@ -950,7 +950,7 @@ function HomeWorkspace() {
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
-        a.download = 'jurideazor-conversation.md'
+        a.download = 'qanun-conversation.md'
         a.click()
         URL.revokeObjectURL(url)
       } catch {
@@ -1474,7 +1474,7 @@ function HomeWorkspace() {
   )
 }
 
-// @feature F6.1  Home - main Jurideazor application workspace wrapped in LocaleProvider
+// @feature F6.1  Home - main Qanun application workspace wrapped in LocaleProvider
 // @tests   frontend/tests/Home.test.jsx
 // @demo    npm run dev
 export function Home() {

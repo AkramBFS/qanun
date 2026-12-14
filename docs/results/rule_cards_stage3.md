@@ -13,7 +13,7 @@
 
 ## 2. End-to-End Practical Case Demonstration (`LLM_MODE=real`)
 
-Executed through `AnswerPipeline.run` (`2` real model calls, `llm_call_log` `80 -> 82`; `rule_card.validated` in `data/db/jurideazor.sqlite` kept at `0`, with `annual_leave_monthly_accrual` enabled strictly in-memory for the demonstration):
+Executed through `AnswerPipeline.run` (`2` real model calls, `llm_call_log` `80 -> 82`; `rule_card.validated` in `data/db/qanun.sqlite` kept at `0`, with `annual_leave_monthly_accrual` enabled strictly in-memory for the demonstration):
 
 - **Question:** *"J'ai travaillé du 2025-01-01 au 2025-07-01 dans une entreprise algérienne. Combien de jours de congé annuel rémunéré ai-je acquis ?"*
 - **Facts extracted (Q1):** `start_date = 2025-01-01`, `end_date = 2025-07-01`

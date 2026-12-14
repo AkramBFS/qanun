@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     _ = argv
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    print("=== [Jurideazor] Feature F6.2 Demo: Citation Panel & Provenance ===")
+    print("=== [Qanun] Feature F6.2 Demo: Citation Panel & Provenance ===")
     prev_db = os.environ.get("DB_PATH")
     try:
         with tempfile.TemporaryDirectory() as tmp_dir:

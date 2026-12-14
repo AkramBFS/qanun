@@ -107,7 +107,7 @@ def _run_pass(
 ) -> None:
     """Run one collect pass against the temporary demo directory and database."""
     limiter = MinIntervalLimiter(0.0, clock=lambda: 0.0, sleep=lambda _s: None)
-    ua = "JurideazorStudentProject/0.1 (demo; contact: demo@example.invalid)"
+    ua = "QanunStudentProject/0.1 (demo; contact: demo@example.invalid)"
     rep = collect(
         pass_issues,
         cfg,
@@ -127,7 +127,7 @@ def _run_pass(
 
 def main() -> int:
     """Run two offline collect passes (initial + idempotent replay) in a temp folder."""
-    print("=== [Jurideazor] Feature F1.2 Demo: Polite JORADP Collector ===")
+    print("=== [Qanun] Feature F1.2 Demo: Polite JORADP Collector ===")
     cfg = _demo_config()
     issues = [
         IssueRef("ar", 1990, 17),

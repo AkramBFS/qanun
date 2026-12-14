@@ -4,7 +4,7 @@
 Cross-platform CLI runner, quality gates, machine-generated documentation builders, oral-defence drill utilities, Playwright smoke tests, retrieval/corpus audit scripts, and Git pre-commit/pre-push hooks. Every command works identically via `make <target>` or `python tools/run.py <target>` (required on Windows without `make`).
 
 ## Input
-- Source trees (`backend/app/`, `frontend/src/`), `backend/migrations/*.sql`, `tools/features.json`, staged Git file paths (in hooks), and local SQLite database (`data/db/jurideazor.sqlite`) for audit/eval commands.
+- Source trees (`backend/app/`, `frontend/src/`), `backend/migrations/*.sql`, `tools/features.json`, staged Git file paths (in hooks), and local SQLite database (`data/db/qanun.sqlite`) for audit/eval commands.
 
 ## Output
 - Automated test, lint, and smoke exit codes.

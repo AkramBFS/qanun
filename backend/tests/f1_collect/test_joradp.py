@@ -255,7 +255,7 @@ def test_requests_client_missing_dependency(monkeypatch: pytest.MonkeyPatch) -> 
 
 def test_robots_checker_rules_and_caching() -> None:
     """Verify allow, Disallow /, folder disallow, 404, 500, exception, and per-origin cache."""
-    ua = "JurideazorStudentProject/0.1 (contact: test@example.invalid)"
+    ua = "QanunStudentProject/0.1 (contact: test@example.invalid)"
     client_allow = _FakeHttpClient(
         {
             "https://allow.invalid/robots.txt": [
@@ -344,7 +344,7 @@ def _download_helper(
     """Run download_issue with fake client, clock, robots, and counting limiter."""
     target_ref = ref or IssueRef("ar", 1990, 17)
     cfg = _make_valid_config()
-    ua = "JurideazorStudentProject/0.1 (university coursework; contact: team@example.invalid)"
+    ua = "QanunStudentProject/0.1 (university coursework; contact: team@example.invalid)"
     client = _FakeHttpClient(routes)
     robots = RobotsChecker(client, ua)
     clock = _FakeClock()
@@ -617,7 +617,7 @@ def test_collect_end_to_end_idempotent_dedup_and_log(tmp_path: Path) -> None:
     out_dir = tmp_path / "raw"
     log_path = tmp_path / "logs" / "collect.jsonl"
     cfg = _make_valid_config()
-    ua = "JurideazorStudentProject/0.1 (contact: team@example.invalid)"
+    ua = "QanunStudentProject/0.1 (contact: team@example.invalid)"
 
     pdf_a = _make_pdf_bytes(2, _long_fake_lines())
     pdf_b = _make_pdf_bytes(3, ["FAKE short text"], pad_bytes=True)

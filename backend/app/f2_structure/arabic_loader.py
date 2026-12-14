@@ -141,7 +141,7 @@ def load_arabic_loi_90_11(
 
     Inputs: SQLite database path and path to verified A1990017_p005.txt transcription.
     Outputs: ArabicLoadReport with counts of inserted articles and abrogations.
-    Example: load_arabic_loi_90_11(Path("data/db/jurideazor.sqlite"))
+    Example: load_arabic_loi_90_11(Path("data/db/qanun.sqlite"))
     """
     raw_text = reference_path.read_text(encoding="utf-8")
     parsed = parse_arabic_articles(raw_text)
@@ -208,10 +208,10 @@ def main(argv: list[str] | None = None) -> int:
     """Run the Arabic loi-90-11 loader from the command line.
 
     Inputs: optional CLI arguments (--db, --ref). Outputs: exit code 0.
-    Example: main(["--db", "data/db/jurideazor.sqlite"])
+    Example: main(["--db", "data/db/qanun.sqlite"])
     """
     parser = argparse.ArgumentParser(description="Load verified Arabic loi-90-11 Arts. 20-33")
-    parser.add_argument("--db", type=Path, default=Path("data/db/jurideazor.sqlite"))
+    parser.add_argument("--db", type=Path, default=Path("data/db/qanun.sqlite"))
     parser.add_argument("--ref", type=Path, default=Path("data/ocr_reference/A1990017_p005.txt"))
     args = parser.parse_args(argv)
     print(load_arabic_loi_90_11(args.db, args.ref))

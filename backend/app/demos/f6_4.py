@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     _ = argv
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    print("=== [Jurideazor] Feature F6.4 Demo: Law Graph API ===")
+    print("=== [Qanun] Feature F6.4 Demo: Law Graph API ===")
 
     app = create_app()
     tc = TestClient(app)

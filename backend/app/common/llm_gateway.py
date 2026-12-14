@@ -771,7 +771,7 @@ def reset_gateway() -> None:
 
 def _cli_parser() -> argparse.ArgumentParser:
     """Build the CLI parser (ping, stats, ask, baseline, cache-export, cache-import)."""
-    parser = argparse.ArgumentParser(description="Jurideazor LLM gateway CLI (Feature X1).")
+    parser = argparse.ArgumentParser(description="Qanun LLM gateway CLI (Feature X1).")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("ping", "stats", "ask", "baseline", "cache-export", "cache-import"):
         cmd = sub.add_parser(name)

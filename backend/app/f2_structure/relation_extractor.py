@@ -528,7 +528,7 @@ def persist_proposed_relations(db_path: Path, proposals: Sequence[ProposedRelati
 
     Inputs: SQLite database path and sequence of ProposedRelation objects.
     Outputs: number of rows inserted into text_relation.
-    Example: persist_proposed_relations(Path("data/db/jurideazor.sqlite"), proposals)
+    Example: persist_proposed_relations(Path("data/db/qanun.sqlite"), proposals)
     """
     inserted = 0
     with connect(db_path) as conn:

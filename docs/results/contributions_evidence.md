@@ -86,7 +86,7 @@ e569787 | 2026-11-16 | F7.1: fill baseline error columns
 - Non-merge commits on `origin/dev`: **3**
 
 ```text
-1ba5f83 | 2026-11-20 | chore: remove raw jurideazor-collector root folder post migration
+1ba5f83 | 2026-11-20 | chore: remove raw qanun-collector root folder post migration
 efcb427 | 2026-11-20 | F1.3: integrate OCR layout detection, issue splitting, and bilingual legal structuring
 f2670c0 | 2026-11-20 | Add complete Arabic and French OCR collector project
 ```

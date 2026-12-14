@@ -2175,7 +2175,7 @@ def inspect_db_health(db_path: Path) -> dict[str, Any]:
 
     Inputs: pathlib.Path pointing to the SQLite database file.
     Outputs: dict with db_exists, db_locked, db_error, counts and index readiness booleans.
-    Example: inspect_db_health(Path("data/db/jurideazor.sqlite"))
+    Example: inspect_db_health(Path("data/db/qanun.sqlite"))
     """
     if not db_path.exists():
         return _empty_db_health(db_exists=False)

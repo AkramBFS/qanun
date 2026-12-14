@@ -40,7 +40,7 @@ Note d'entrée : le fichier brouillon `RapportRCR_semaine5.md` n'était pas join
 ## Tâche 3 — Tableau des versions datées (`42`, `44`, `73`, `73-1`, `73-4`)
 
 - **Élément du rapport** : Suivi temporel d'au moins 3 articles réellement modifiés, vérification des numéros/pages de JO.
-- **Commit vérifié** : `ff4f3de` (`origin/dev`, inspecté en worktree propre `wt_dev`) + base locale `data/db/jurideazor.sqlite`.
+- **Commit vérifié** : `ff4f3de` (`origin/dev`, inspecté en worktree propre `wt_dev`) + base locale `data/db/qanun.sqlite`.
 - **Commandes exécutées** :
   ```powershell
   python inspect_db.py      # lecture seule SQLite sur article_version, legal_text, source_document
@@ -58,12 +58,12 @@ Note d'entrée : le fichier brouillon `RapportRCR_semaine5.md` n'était pas join
 ## Tâche 4 — Réexécution RAG vs Graphe (`Q008`, `Q010`, `Q012`, `Q016`, `Q018`)
 
 - **Élément du rapport** : Tableau RAG vs graphe sur les 5 questions `dev` combinées/datées et comparaison avec la semaine 4 (`0,600`).
-- **Commit vérifié** : `ff4f3de` (`wt_dev`, avec copie de `data/embeddings/bge-m3.npz` et lecture de `data/db/jurideazor.sqlite`).
+- **Commit vérifié** : `ff4f3de` (`wt_dev`, avec copie de `data/embeddings/bge-m3.npz` et lecture de `data/db/qanun.sqlite`).
 - **Commandes exécutées** :
   ```powershell
   $env:HF_HUB_OFFLINE="1"; $env:TRANSFORMERS_OFFLINE="1"; $env:PYTHONPATH="$wt_dev\backend"
-  .venv\Scripts\python.exe "$wt_dev\tools\rag_graph_rerun.py" --db "data\db\jurideazor.sqlite" --csv "$wt_dev\data\questions\test_set_v1.csv" --retriever hybrid
-  .venv\Scripts\python.exe "$wt_dev\tools\rag_graph_rerun.py" --db "data\db\jurideazor.sqlite" --csv "$wt_dev\data\questions\test_set_v1.csv" --retriever bm25
+  .venv\Scripts\python.exe "$wt_dev\tools\rag_graph_rerun.py" --db "data\db\qanun.sqlite" --csv "$wt_dev\data\questions\test_set_v1.csv" --retriever hybrid
+  .venv\Scripts\python.exe "$wt_dev\tools\rag_graph_rerun.py" --db "data\db\qanun.sqlite" --csv "$wt_dev\data\questions\test_set_v1.csv" --retriever bm25
   git -C "$wt_dev" log -p -- data/questions/test_set_v1.csv data/questions/test_set_v1.dev.json
   ```
 - **Fichier de sortie** : `docs/results/rag_graph_week5_rerun.md`.
@@ -134,7 +134,7 @@ Note d'entrée : le fichier brouillon `RapportRCR_semaine5.md` n'était pas join
 
 ## Tâche 8 — Vérification des 5 anciens blocages
 
-- **Élément du rapport** : Ce qui avance vs Ce qui bloque (modèle réel `openai/gpt-oss-120b`, `HF_HUB_OFFLINE=1`, copie temporaire `jurideazor_t8.sqlite`).
+- **Élément du rapport** : Ce qui avance vs Ce qui bloque (modèle réel `openai/gpt-oss-120b`, `HF_HUB_OFFLINE=1`, copie temporaire `qanun_t8.sqlite`).
 - **Commits vérifiés** : `ff4f3de` (`origin/dev`) et `84cf1d0` (`origin/fix/f5-3-fraction-numerator`).
 - **Commandes exécutées** : `python -u run_t8_blockers.py` et `python check_t8_db.py`.
 - **Résultats exacts** :
@@ -149,7 +149,7 @@ Note d'entrée : le fichier brouillon `RapportRCR_semaine5.md` n'était pas join
 ## Tâche 9 — Constitution et hiérarchie des normes
 
 - **Élément du rapport** : Statut de la Constitution, démo hiérarchie des normes, règlement intérieur.
-- **Commit vérifié** : `ff4f3de` (`origin/dev`) + `data/db/jurideazor.sqlite` + `data/raw/SOURCES.md`.
+- **Commit vérifié** : `ff4f3de` (`origin/dev`) + `data/db/qanun.sqlite` + `data/raw/SOURCES.md`.
 - **Commandes exécutées** : `python check_t8_db.py`, lecture de `data/raw/SOURCES.md` et `docs/results/provenance_check.md`.
 - **Faits observés** :
   - **Constitution en base** : uniquement `constitution-1996-extract` (`legal_text.id=1`, `norm_rank=1`, 6 articles `54`–`59`, `snapshot_not_before='1996-12-07'`, page 1 de `loi90-11_1990.pdf` WIPO Lex). Marquée explicitement dans `legal_text.notes` : `"UNVERIFIED ORIGIN: Page 1 of the WIPO Lex PDF (unverified presidential decree 'n° 96438 du 26 Rajab 1417 correspondant au 7 décembre 1996', OCR typo for 96-438). Kept in the corpus marked unverified and excluded from evaluation scoring per D-039."`

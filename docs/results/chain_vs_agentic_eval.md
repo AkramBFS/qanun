@@ -1,6 +1,6 @@
 # Simple Chain vs. Bounded Agentic Loop Evaluation (Stretch Experiment, Dev Split)
 
-Compares Jurideazor's fixed single-pass retrieval chain (`simple_chain`) against a hand-written bounded agentic controller (`bounded_agentic_loop`, max 3 steps: `search` -> conditional `ontology_expand` + RRF -> conditional `graph_expand` + norm ranking; zero orchestration frameworks).
+Compares Qanun's fixed single-pass retrieval chain (`simple_chain`) against a hand-written bounded agentic controller (`bounded_agentic_loop`, max 3 steps: `search` -> conditional `ontology_expand` + RRF -> conditional `graph_expand` + norm ranking; zero orchestration frameworks).
 
 ## Retriever: `bm25` (`n = 18` dev questions)
 

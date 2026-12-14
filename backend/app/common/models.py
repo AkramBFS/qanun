@@ -1,4 +1,4 @@
-"""Core domain models for Jurideazor."""
+"""Core domain models for Qanun."""
 
 import re
 from typing import Any, Literal

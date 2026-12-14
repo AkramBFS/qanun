@@ -5,7 +5,7 @@
   "retriever_info": {
     "retriever": "bm25",
     "variant": "bm25_after_fix",
-    "db": "C:\\Users\\akram\\Desktop\\Qanun\\data\\db\\jurideazor.sqlite",
+    "db": "C:\\Users\\akram\\Desktop\\Qanun\\data\\db\\qanun.sqlite",
     "k_retrieve": 20,
     "prefix_len": null,
     "stopword_count": 78

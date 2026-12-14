@@ -11,7 +11,7 @@ Provides the shared infrastructure used across every backend feature without orc
 - Environment variables from `.env` / process environment (`LLM_MODE`, `GROQ_API_KEY`, `LLM_MODEL`, `DB_PATH`, `ENV`, `LOG_LEVEL`, `LLM_*`, `COLLECT_*`, `PIPELINE_*`, `EMBED_*`).
 - Versioned prompt templates in `prompts/<name>.v<N>.txt` (`LLMRequest`, optional Pydantic schema class).
 - Numbered SQL migrations in `backend/migrations/` (`0001_initial.sql`, `0002_llm_call_log.sql`).
-- SQLite database file path (`data/db/jurideazor.sqlite`) and shared cache snapshots (`data/llm_cache/llm_cache.jsonl`).
+- SQLite database file path (`data/db/qanun.sqlite`) and shared cache snapshots (`data/llm_cache/llm_cache.jsonl`).
 
 ## Output
 - `LLMResult` (validated text or Pydantic instance, token/latency/cache metadata) and non-PII `B-002` stage telemetry captured via `LLMGateway.capture_telemetry()`.

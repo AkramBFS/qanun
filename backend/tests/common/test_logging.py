@@ -89,14 +89,14 @@ def test_configure_logging_format_idempotent_and_redacts() -> None:
     root = configure_logging("INFO", stream=buf, secrets=(secret,))
     configure_logging("INFO", stream=buf, secrets=(secret,))
 
-    managed = [h for h in root.handlers if getattr(h, "_jurideazor_managed", False)]
+    managed = [h for h in root.handlers if getattr(h, "_qanun_managed", False)]
     assert len(managed) == 1
 
     log = get_logger("cli")
     log.info("cli test key=%s mail=%s phone=%s", secret, "alice@example.dz", "0550112233")
     output = buf.getvalue().strip()
 
-    assert re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z INFO jurideazor\.cli ", output)
+    assert re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z INFO qanun\.cli ", output)
     assert secret not in output
     assert "alice@example.dz" not in output
     assert "0550112233" not in output
@@ -111,7 +111,7 @@ def test_configure_logging_format_idempotent_and_redacts() -> None:
 def test_redacting_filter_cleans_exception_text() -> None:
     """Verify RedactingFilter also redacts cached traceback text."""
     flt = RedactingFilter(secrets=("secret-pass",))
-    rec = logging.LogRecord("jurideazor.test", logging.ERROR, "", 1, "boom %s", ("a@b.dz",), None)
+    rec = logging.LogRecord("qanun.test", logging.ERROR, "", 1, "boom %s", ("a@b.dz",), None)
     rec.exc_text = "ValueError: failed with secret-pass and 0550998877"
     assert flt.filter(rec) is True
     assert rec.getMessage() == "boom [REDACTED_EMAIL]"
@@ -150,7 +150,7 @@ def test_api_middleware_logs_request_without_pii() -> None:
         app.dependency_overrides.clear()
 
     logs = buf.getvalue()
-    assert "jurideazor.api http method=POST path=/api/ask status=200 duration_ms=" in logs
+    assert "qanun.api http method=POST path=/api/ask status=200 duration_ms=" in logs
     assert secret_email not in logs
     assert "private.query@example.dz" not in logs
     assert "0550 11 22 33" not in logs
@@ -183,7 +183,7 @@ def test_pipeline_logs_safe_summary_without_question_text(tmp_path: Path) -> Non
     pipe.run(AskRequest(question=f"Question confidentielle de {unique_pii} 0550123456"))
 
     logs = buf.getvalue()
-    assert "jurideazor.pipeline pipeline status=" in logs
+    assert "qanun.pipeline pipeline status=" in logs
     assert "llm_calls=" in logs
     assert unique_pii not in logs
     assert "Question confidentielle" not in logs

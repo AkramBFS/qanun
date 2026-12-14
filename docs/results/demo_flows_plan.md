@@ -1,6 +1,6 @@
 # Plan minimal des flux de démonstration UI (Partie B — Enquête & Plan)
 
-> **Statut : En attente de validation (`à valider avant implémentation`).** Aucun fichier UI, prompt, seuil ou code produit n'a été modifié. Tous les essais ci-dessous ont été exécutés sur des copies en lecture seule de `data/db/jurideazor.sqlite` avec `LLM_MODE=real` (`openai/gpt-oss-120b`), `pipeline_retriever=hybrid` (`BAAI/bge-m3` hors-ligne), exclusivement sur des questions hors held-out (`test_set_v1.dev.json` et `data/questions/baseline_questions.txt`).
+> **Statut : En attente de validation (`à valider avant implémentation`).** Aucun fichier UI, prompt, seuil ou code produit n'a été modifié. Tous les essais ci-dessous ont été exécutés sur des copies en lecture seule de `data/db/qanun.sqlite` avec `LLM_MODE=real` (`openai/gpt-oss-120b`), `pipeline_retriever=hybrid` (`BAAI/bge-m3` hors-ligne), exclusivement sur des questions hors held-out (`test_set_v1.dev.json` et `data/questions/baseline_questions.txt`).
 
 ---
 

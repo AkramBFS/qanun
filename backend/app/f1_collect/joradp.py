@@ -597,7 +597,7 @@ class RobotsChecker:
         RobotsChecker instance.
 
     Example:
-        >>> # checker = RobotsChecker(client, "JurideazorStudentProject/0.1")
+        >>> # checker = RobotsChecker(client, "QanunStudentProject/0.1")
         >>> True
         True
     """
@@ -1573,7 +1573,7 @@ def _run_collect_cli(args: argparse.Namespace, repo_root: Path) -> int:
     db_path = _resolve_repo_path(args.db, repo_root) if args.db else resolve_db_path(settings)
     log_path = _resolve_repo_path(args.log, repo_root) if args.log else None
     contact = settings.collect_contact or "dry-run"
-    ua = f"JurideazorStudentProject/0.1 (university coursework; contact: {contact})"
+    ua = f"QanunStudentProject/0.1 (university coursework; contact: {contact})"
     client: HttpClient = _DryRunClient() if args.dry_run else _make_client(settings)
     if not args.dry_run:
         db_init(db_path)

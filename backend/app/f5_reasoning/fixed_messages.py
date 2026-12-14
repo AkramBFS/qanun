@@ -130,7 +130,7 @@ _REQUIRED_PLACEHOLDERS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 _ACTIVE_BUNDLE: ContextVar[tuple[str, FixedMessagesBundle, bool] | None] = ContextVar(
-    "jurideazor_fixed_messages", default=None
+    "qanun_fixed_messages", default=None
 )
 
 

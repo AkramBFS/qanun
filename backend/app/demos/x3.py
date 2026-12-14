@@ -8,7 +8,7 @@ from app.common.config import get_settings
 def main() -> int:
     """Print current application configuration with API key masked."""
     settings = get_settings()
-    print("=== Jurideazor Configuration (Feature X3) ===")
+    print("=== Qanun Configuration (Feature X3) ===")
     print(f"ENV: {settings.env}")
     print(f"DB_PATH: {settings.db_path}")
     print(f"LOG_LEVEL: {settings.log_level}")

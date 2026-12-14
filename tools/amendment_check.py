@@ -8,7 +8,7 @@ Two steps:
 
 Usage:
     python tools/amendment_check.py extract --ocr-dir data/interim/ocr_fr
-    python tools/amendment_check.py check [--db data/db/jurideazor.sqlite]
+    python tools/amendment_check.py check [--db data/db/qanun.sqlite]
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from app.f3_versions.amendment_parser import parse_amendment_text
 from app.f5_reasoning.verifier import normalize_for_match
 
 TEXTS_DIR = REPO_ROOT / "data" / "amending_texts"
-DEFAULT_DB = REPO_ROOT / "data" / "db" / "jurideazor.sqlite"
+DEFAULT_DB = REPO_ROOT / "data" / "db" / "qanun.sqlite"
 TARGET = "loi-90-11"
 # ref_key -> (JO issue file stem, number as printed). The ref_keys and numbers come from
 # data/manifests/loi90-11.manifest.json ("amended_by"); the issue of each text was read on
