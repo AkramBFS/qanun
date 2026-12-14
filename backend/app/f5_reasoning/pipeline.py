@@ -921,7 +921,7 @@ class AnswerPipeline:
             )
             if not rules:
                 return None, "no matching validated rule cards", {"rule_cards": 0, "fired": 0}
-            enriched_facts, pre_steps = enrich_facts_with_dates(facts)
+            enriched_facts, pre_steps = enrich_facts_with_dates(facts, question=ctx.question)
             rtrace = self.deps.rule_engine.forward_chain(enriched_facts, rules)
             rtrace = apply_rule_computations(rtrace, pre_steps=pre_steps)
             summary = (
@@ -936,7 +936,8 @@ class AnswerPipeline:
 
         rtrace, ctx.traces["Q5"], _ = self._stage("Q5", _rules)
         ctx.rule_trace = rtrace
-        if rtrace is not None and rtrace.missing_facts and not rtrace.fired:
+        is_practical = ctx.analysis is not None and ctx.analysis.difficulty == "practical"
+        if is_practical and rtrace is not None and rtrace.missing_facts and not rtrace.fired:
             eff = self._effective_analysis(ctx).model_copy(
                 update={
                     "difficulty": "practical",

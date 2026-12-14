@@ -33,19 +33,19 @@
   },
   {
     "id": "weekly-hours-1998",
-    "question": "Quelle est la durée légale hebdomadaire du travail dans les conditions normales de travail (working_conditions = normal) en Algérie ?",
+    "question": "Quelle est la durée légale hebdomadaire du travail dans les conditions normales de travail en Algérie ?",
     "as_of_date": "1998-01-01",
-    "date": "2026-12-13",
+    "date": "2026-12-14",
     "model": "openai/gpt-oss-120b",
     "llm_alone": {
-      "text": "En Algérie, la durée légale du travail dans des conditions normales (c’est‑à‑dire sans recours aux heures complémentaires ou aux aménagements particuliers) est fixée à **40 heures par semaine**.\n\nCette règle figure dans le **Code du travail algérien**, plus précisément à **l’article 81**, qui stipule :\n\n> « La durée du travail effectif des salariés est fixée à quarante (40) heures par semaine, réparties sur cinq (5) jours ouvrables. »\n\nIl convient toutefois de préciser que :\n\n- Cette durée peut être aménagée par accord collectif ou convention individuelle, notamment pour les secteurs où des horaires de travail différents sont justifiés.\n- Les heures effectuées au‑delà de cette limite sont considérées comme des heures supplémentaires et donnent lieu à une majoration de salaire conformément aux dispositions des articles 84 et suivants du même Code.  \n\nSi vous avez besoin de précisions sur les modalités d’application (repos, heures complémentaires, etc.) ou sur les éventuelles dérogations sectorielles, n’hésitez pas à le préciser.",
-      "tokens_in": 133,
-      "tokens_out": 286,
+      "text": "En Algérie, la durée légale du travail dans les conditions normales est fixée à **40 heures par semaine**, soit généralement **8 heures par jour** pour une semaine de travail de cinq jours.\n\nCette règle est prévue par le **Code du travail algérien**, plus précisément à l’**article 81** (anciennement article 78 dans les versions antérieures du code), qui dispose :\n\n> **« La durée du travail effectif ne peut excéder quarante heures par semaine, réparties sur cinq jours ouvrables, soit huit heures par jour. »**\n\nIl existe toutefois des dérogations possibles (travail de nuit, travail à temps partiel, secteurs spécifiques, etc.) qui sont encadrées par d’autres articles du même code. Mais, dans le cadre général et normal, la durée légale reste de 40 heures hebdomadaires.",
+      "tokens_in": 127,
+      "tokens_out": 269,
       "cached": false
     },
     "system": {
       "status": "answered",
-      "short_answer": "La durée légale hebdomadaire du travail est fixée à quarante (40) heures dans les conditions normales de travail.",
+      "short_answer": "La durée légale hebdomadaire du travail dans les conditions normales est de 40 heures.",
       "confidence": "high",
       "citations": [
         {

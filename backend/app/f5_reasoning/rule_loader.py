@@ -24,6 +24,94 @@ _START_KEYS = ("start_date", "hire_date", "employment_start_date", "work_start_d
 _END_KEYS = ("end_date", "reference_date", "employment_end_date", "work_end_date")
 _MONTH_KEYS = ("months_worked", "worked_months", "seniority_months", "duration_months")
 
+_WORD_NUMBERS: dict[str, int] = {
+    "un": 1,
+    "une": 1,
+    "deux": 2,
+    "trois": 3,
+    "quatre": 4,
+    "cinq": 5,
+    "six": 6,
+    "sept": 7,
+    "huit": 8,
+    "neuf": 9,
+    "dix": 10,
+    "onze": 11,
+    "douze": 12,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+}
+_NUM_TOKEN_PAT = r"(?:\d+(?:[.,]\d+)?|" + "|".join(_WORD_NUMBERS.keys()) + r")"
+_MONTHS_PHRASE_RE = re.compile(
+    rf"\b({_NUM_TOKEN_PAT})\s+(?:mois|months?)\b",
+    re.IGNORECASE,
+)
+_YEARS_PHRASE_RE = re.compile(
+    rf"\b({_NUM_TOKEN_PAT})\s+(?:an|ans|ann[eé]es?|years?)\b",
+    re.IGNORECASE,
+)
+_NORMAL_CONDITIONS_RE = re.compile(
+    r"(?:conditions?\s+(?:normales?|ordinaires?)|normal\s+(?:working\s+)?conditions?|"
+    r"شروط\s+العمل\s+العادية|الظروف\s+العادية)",
+    re.IGNORECASE,
+)
+_OVERTIME_PHRASE_RE = re.compile(
+    rf"\b({_NUM_TOKEN_PAT})\s+(?:heures?\s+suppl[eé]mentaires?|heures?\s+supp\.?|overtime\s+hours?)\b",
+    re.IGNORECASE,
+)
+
+
+def _token_to_number(token: str) -> int | float | None:
+    """Convert a digit string or FR/EN number word into int or float."""
+    low = token.strip().lower()
+    if low in _WORD_NUMBERS:
+        return _WORD_NUMBERS[low]
+    try:
+        val = float(low.replace(",", "."))
+    except ValueError:
+        return None
+    return int(val) if val == int(val) else val
+
+
+def _extract_nl_facts(question: str, enriched: dict[str, Scalar]) -> None:
+    """Extract canonical rule-card facts from natural-language phrasing without variable names."""
+    if not question:
+        return
+    if "months_worked" not in enriched:
+        m_mo = _MONTHS_PHRASE_RE.search(question)
+        if m_mo:
+            num = _token_to_number(m_mo.group(1))
+            if num is not None:
+                enriched["months_worked"] = num
+        elif "شهرين" in question:
+            enriched["months_worked"] = 2
+        elif "شهر" in question and not re.search(r"\d", question):
+            enriched["months_worked"] = 1
+        else:
+            m_yr = _YEARS_PHRASE_RE.search(question)
+            if m_yr:
+                num = _token_to_number(m_yr.group(1))
+                if num is not None:
+                    total = num * 12
+                    enriched["months_worked"] = int(total) if total == int(total) else total
+    if "working_conditions" not in enriched and _NORMAL_CONDITIONS_RE.search(question):
+        enriched["working_conditions"] = "normal"
+    if "overtime_hours" not in enriched:
+        m_ot = _OVERTIME_PHRASE_RE.search(question)
+        if m_ot:
+            num = _token_to_number(m_ot.group(1))
+            if num is not None:
+                enriched["overtime_hours"] = num
+
 
 def _parse_float(value: Scalar | None) -> float | None:
     """Convert numeric scalar (excluding bool) to float, or return None."""
@@ -48,12 +136,14 @@ def _fmt_num(val: float) -> str:
 # @demo    make demo F=F5.4
 def enrich_facts_with_dates(
     facts: Mapping[str, Scalar],
+    *,
+    question: str = "",
 ) -> tuple[dict[str, Scalar], list[DerivationStep]]:
-    """Derive canonical months_worked from start_date/end_date or numeric month aliases.
+    """Derive canonical rule facts from ISO dates, fact aliases, and natural-language phrases.
 
-    Inputs: extracted facts mapping.
+    Inputs: extracted facts mapping and optional raw natural-language question.
     Outputs: (enriched facts dict, computation steps list). Never mutates input facts.
-    Example: enrich_facts_with_dates({"start_date": "2025-01-01", "end_date": "2025-07-01"})
+    Example: enrich_facts_with_dates({}, question="J'ai travaillé un mois complet")
     """
     enriched: dict[str, Scalar] = dict(facts)
     steps: list[DerivationStep] = []
@@ -64,6 +154,14 @@ def enrich_facts_with_dates(
             if num is not None:
                 enriched["months_worked"] = int(num) if num == int(num) else num
                 break
+
+    if "working_conditions" not in enriched:
+        for val in enriched.values():
+            if isinstance(val, str) and re.search(r"\bnormal|\bordinaire", val, re.IGNORECASE):
+                enriched["working_conditions"] = "normal"
+                break
+
+    _extract_nl_facts(question, enriched)
 
     start_val = next(
         (str(enriched[k]) for k in _START_KEYS if isinstance(enriched.get(k), str)),
